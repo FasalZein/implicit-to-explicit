@@ -8,10 +8,10 @@ The idea is Tobi Lütke's, from his talk with David Senra (22 November 2026, fro
 
 ```sh
 npx skills add FasalZein/pi-pstack --skill statechart create-formal-verification-skill maintain-formal-verification-skill -g
-npx skills add /path/to/implicit-to-explicit --skill implicit-to-explicit -g
+npx skills add FasalZein/implicit-to-explicit -g
 ```
 
-The skill works through the three pi-pstack skills in the first line and reads them from the folders beside its own, so install all four in the same place. It needs Node with `npx`: `statechart` runs everystate through it, and the pictures come from the `statelyai` command. No Java and no account are needed.
+The skill works through the three pi-pstack skills in the first line and reads them from the folders beside its own, so install all four in the same place. It needs Node with `npx` for the pictures, which the `statelyai` command draws on your machine with no account. `statechart` runs the TLA+ checker; see pi-pstack for the engine that its version uses.
 
 ## Use
 
@@ -30,16 +30,6 @@ In pi: `/skill:implicit-to-explicit`, with an area of the code if you want less 
 - **TLA+ and everystate check.** The model has one variable for each stored value and one action for each write, so it reaches races between two writers, crashes between two writes, and events that arrive twice or late.
 - **XState draws, and in JavaScript or TypeScript it is the code.** The picture of each machine comes from an XState config. After the refactor, a JavaScript or TypeScript machine is an XState 5 machine, and the picture is drawn from its source file. Other languages get one state type and one step function.
 - **A verify skill guards.** Each machine that matters keeps its model and a check for later changes.
-
-## Against Stately's skill
-
-[statelyai/skills](https://github.com/statelyai/skills/tree/main/skills/stately) does the same job with its own checker and XState 6. One paired run on a small order service with 8 planted bugs (same agent, same brief, measures written first) gave this:
-
-- Finding bugs was a tie: both found and reproduced all 8, and each found a real bug that the other missed.
-- In the refactor, this skill kept the stored data as it was, made the move and the fixes separate commits, passed 7 of 7 hidden acceptance tests, and left a verify skill. Stately's run passed 6 of 7 because it renamed a stored field, was twice as fast, and left less code.
-- Stately's skill also reviews pull requests and has an editor. This skill does neither.
-
-It is one run of each, so small differences mean little.
 
 ## Credits
 

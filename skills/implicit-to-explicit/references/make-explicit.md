@@ -19,9 +19,10 @@ Follow the steps for one machine at a time, in rank order. The sections after th
 
 Done for a machine when every write to its state goes through the one place for steps, the project's suite passes, the characterization test differs from step 1 in the answered cells only, each finding's test passes or its finding is marked kept or open, each test that is still marked as an expected failure fails on its own assertion, and the model describes the new code and passes.
 
-After the first machine, offer this line for the project's AGENTS.md, and add it when the user agrees:
+After the first machine, offer these lines for the project's AGENTS.md, with the real path of the ledger, and add them when the user agrees:
 
 ```md
+- State machines: `docs/state-machines.md` lists each machine with its states, its steps, and its open questions. Before you change a machine, read its row. After, update the row and its picture.
 - Give a lifecycle with more than two phases, or a phase that crosses an await, a timer, a retry, or a second writer, one type for its states and one place for its steps (in JavaScript or TypeScript, an XState machine). Send every write through that place.
 ```
 

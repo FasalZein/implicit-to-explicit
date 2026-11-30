@@ -1,6 +1,6 @@
 ---
 name: implicit-to-explicit
-description: "Find every state machine in a codebase, check each one with TLA+ and everystate, draw it, report the cases that nobody decided, then make each machine explicit in the code."
+description: "Find every state machine in a codebase, model-check each one in TLA+, draw it, report the cases that nobody decided, then make each machine explicit in the code."
 disable-model-invocation: true
 ---
 
@@ -12,7 +12,7 @@ This skill takes a codebase from the first form to the second: sweep for every m
 
 Three skills do part of the work. Read each one when a step names it:
 
-- [`/statechart`](../statechart/SKILL.md) checks a TLA+ model with everystate, which needs no Java, and gives each broken rule as its shortest path.
+- [`/statechart`](../statechart/SKILL.md) checks a TLA+ model and gives each broken rule as its shortest path. It runs everystate, unless the machine sets another engine.
 - [`/create-formal-verification-skill`](../create-formal-verification-skill/SKILL.md) holds the rules for a model that is true to the code, and leaves a check for later changes.
 - [`/maintain-formal-verification-skill`](../maintain-formal-verification-skill/SKILL.md) brings an old model back in line with the code.
 
