@@ -15,6 +15,7 @@ Requirements: bun (the app and its tests), git, and node 22.18 or later or bun f
 | `key/key.json` | bugs, traps and machines, with code locations | the judge only |
 | `key/tests/` | one hidden test per bug (fails on the app) and per trap (passes) | the judge only |
 | `key/fixes/` | one reference patch per bug | the judge only |
+| `key/unguard/` | one patch per trap that removes its protection | the judge only |
 | `key/verify-key` | proves the key | - |
 | `key/sample-run/` | two made-up judged runs | - |
 | `score`, `scorer/` | the scorer and its tests | - |
@@ -55,6 +56,6 @@ Read `found` and `reproduced` as recall, and `trapsReported + otherWrongClaims` 
 
 - The code is invented and is one application of 81 TypeScript source files with one storage layer. A skill tuned to this bench may not do as well on real code. Do not tune a skill against this key.
 - The judge is an agent. "Found" and "same failure" are its judgement. The scorer only checks claim ids and locations. Judge with an agent other than the one that ran, and read any refused or cannot-tell entries.
-- Interleavings in this app go through `ctx.hooks` extension points and the in-process lock. A skill that only reasons about database transactions sees fewer of them.
+- Interleavings in this app go through its trace points (`ctx.hooks.run`, 66 of them across 15 modules) and the in-process lock. A skill that only reasons about database transactions sees fewer of them.
 - A skill that has seen this repository, or the key, has seen the answers. Run it only on prepared folders.
-- `verify-key` proves that each bug is real and that each fix is enough for its test, and that each trap test passes. It does not prove that the key lists every bug in the app.
+- `verify-key` proves that each bug is real and that each fix is enough for its test, and that each trap test passes with its protection and fails without it (`key/unguard/`). It does not prove that the key lists every bug in the app.
