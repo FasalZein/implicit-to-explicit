@@ -6,7 +6,7 @@ export function isoDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-export function weekKey(ms: number): string {
+export function weekLabel(ms: number): string {
   const d = new Date(ms);
   const start = Date.UTC(d.getUTCFullYear(), 0, 1);
   const week = Math.floor((ms - start) / (7 * DAY)) + 1;

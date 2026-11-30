@@ -1,5 +1,5 @@
 import type { AppContext } from "../core/context";
-import { weekKey } from "../core/time";
+import { weekLabel } from "../core/time";
 import { addEntry, balanceOf } from "./ledger";
 import { payoutClaims, payouts, type Payout } from "./payout";
 
@@ -19,7 +19,7 @@ export async function payOutSeller(ctx: AppContext, sellerId: string, period: st
 }
 
 export async function weeklyPayouts(ctx: AppContext, sellerIds: readonly string[]): Promise<Payout[]> {
-  const period = weekKey(ctx.clock.now());
+  const period = weekLabel(ctx.clock.now());
   const done: Payout[] = [];
   for (const sellerId of sellerIds) {
     const payout = await payOutSeller(ctx, sellerId, period);
