@@ -484,7 +484,8 @@ export function validate(input: unknown, ctx: Context): Findings {
           if (outcome === "could not build") path(a, "test", aq, false, false);
           else path(a, "test", aq, false);
           if (outcome === "refused by the code") {
-            const at = oneAt(a, "at", aq);
+            if (!has(a, "at")) err(4, aq + ".at", "missing: required when the code refused the attempt");
+            const at = has(a, "at") ? oneAt(a, "at", aq) : [];
             cites.push(...at);
             const cb = Array.isArray(o.clearedBy) ? o.clearedBy : [];
             if (at.length && !cb.includes(at[0].at)) err(4, q + ".clearedBy", "a lead refused by the code lists the attempt's line " + show(at[0].at) + " in clearedBy");

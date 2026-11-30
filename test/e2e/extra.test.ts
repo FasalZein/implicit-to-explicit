@@ -99,3 +99,26 @@ test("e2e 4: hostile SVG in the page block runs no script and loads nothing in a
     fs.rmSync(dir, { recursive: true });
   }
 });
+
+test("outline on the fixture after all: the path's steps, the assumed step, the rule and the loss", () => {
+  const s = setup();
+  const all = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " all docs/state-machines.json");
+  if (all.status !== 0) throw new Error(all.out);
+  const r = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " outline docs/state-machines.json order/L-double-cancel");
+  if (r.status !== 0) throw new Error(r.out);
+  // reference: the checked path of the finding run, from the ledger written by runs
+  const m = JSON.parse(fs.readFileSync(s.ledger, "utf8")).machines[0];
+  const path0 = m.model.runs.find((x: Record<string, any>) => x.config === "MC_finding_refunded_once.cfg").checked.path;
+  let at = 0;
+  for (let i = 1; i < path0.length; i++) {
+    const k = r.out.indexOf("\n" + i + ". " + path0[i].step + " (event: ", at);
+    if (k < 0) throw new Error("step " + i + " missing:\n" + r.out);
+    at = k + 1;
+  }
+  // the late payment on a cancelled order is the unspecified cell: its steps are assumed
+  if (!/a late payment arrives \(event: the customer pays\)[^\n]*ASSUMED: prove this in the real code first/.test(r.out)) throw new Error(r.out);
+  if (!r.out.includes("The rule that must break: RefundedOnce") || !r.out.includes("The loss to assert on: " + m.loss)) throw new Error(r.out);
+  const bad = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " outline docs/state-machines.json order/L-nope");
+  if (bad.status !== 1 || !bad.out.includes('"L-nope"')) throw new Error(bad.out);
+  fs.rmSync(s.dir, { recursive: true });
+});
