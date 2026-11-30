@@ -1,0 +1,43 @@
+# DESIGN: the state-machine page (skills/implicit-to-explicit/assets/viewer.html)
+Direction: calm and exact. Instrument Sans on a cool grey ramp with one blue accent; colour only on marks, each mark with an icon and words. The memorable choice: the map is a pinned card that pulls the camera to the state you pick, so a busy machine is readable where you look.
+
+Tree:
+- Screen / overall look -> round 3 version, approved as built (round 3, 2026-11-30). Replaces "Briefing" (round 1), which the owner rejected after seeing it.
+- Primitive / typeface -> Instrument Sans, with JetBrains Mono for code places and ids only (round 3, 2026-11-30)
+- Screen / machine page layout -> the map card is pinned at the top (above 1000 x 700) and the panel scrolls under it (round 1, kept in round 3)
+- Screen / camera -> a click on a state frames it and its neighbours at 85% to 100% when the fitted map is under 75%; in Walk and Play the camera follows the current step; Fit shows the whole map (round 1, extended and shown in round 3)
+- Screen / overview -> the reproduced finding leads with its story and two buttons; beside it, the count of waiting questions and the count of files read; then one ranked machine table; then "What was read" and "Still open" (shown in round 3)
+- Screen / answering -> a Questions page, one question at a time, a progress row, a review step that holds Save; the tally and a "Review and save" link at the foot of the side list; a sticky bar below 860px on the Questions page or once a pick exists; a leave warning while picks are unsaved (shown in round 3)
+- Component / answer choices -> a question's own options; "Do what is recommended" only when it lists none; "Keep the code as it is"; "My own answer" with a text field; nothing pre-selected; "Clear my answer" (shown in round 3)
+- Component / a run that reaches an outcome -> its own group "Proof that it works" in the path picker, a green mark, "Reached, as meant"; the mode is named "Play a path" on a machine that has such a run, else "Play a bug path" (shown in round 3)
+- Closed before the rounds (owner): the map is the Pele drawing, left to right, the event on each arrow, live (click, hover, walk, play, zoom, fit); it opens fitted with nothing faded; one file, local, no network; plain words; the hand-over block { ledger, maps, charts } keeps its shape; the data element ships empty
+
+Tokens (OKLCH, hue 260 for neutrals and accent):
+- Light: bg 0.972/0.004; surface 0.995/0.002; surface-2 0.95/0.006; sunken 0.958/0.005; line 0.905/0.007; line-strong 0.81/0.011; text 0.21/0.016; muted 0.42/0.016; faint 0.51/0.015; accent text 0.47/0.17 (257); accent fill 0.5/0.18, hover 0.45/0.18; accent-soft 0.94/0.032; red 0.5/0.17 (27) on 0.95/0.028; amber 0.47/0.1 (68) on 0.95/0.05 (88), wash 0.978/0.022 (88), edge 0.88/0.06 (85); green 0.44/0.11 (152) on 0.945/0.045; map line 0.58/0.014
+- Dark: bg 0.168/0.009; surface 0.208/0.011; surface-2 0.25/0.013; sunken 0.142/0.008; line 0.272/0.012; line-strong 0.37/0.014; text 0.945/0.005; muted 0.745/0.012; faint 0.64/0.013; accent text 0.76/0.12 (255); accent fill 0.55/0.17, hover 0.6/0.17; accent-soft 0.3/0.07; red 0.76/0.13 (25) on 0.28/0.06; amber 0.82/0.12 (82) on 0.28/0.05, wash 0.215/0.022, edge 0.34/0.05; green 0.78/0.13 (152) on 0.27/0.05; map line 0.6/0.014
+- The theme follows the system setting (prefers-color-scheme); both themes pass contrast.
+- Radius: 6 controls and chips, 8 option rows and inner boxes, 12 cards. Shadow: light 0 1px 2px at 6%; dark none (depth from surface steps). Overlay: two-layer shadow.
+- Spacing on a 4px grid: card inset 20 to 24; row padding 12 to 14; section gap 40; header to map 12.
+- Motion: opacity fades of 120ms on the map only; none under reduced motion.
+
+Type: Instrument Sans Variable (OFL-1.1, fontsource latin wght woff2, embedded as a data URL), JetBrains Mono Variable (OFL-1.1, same) for code places, ids and the stored values; system stacks as fallback. Body 15px/1.55; small 13px; labels 12px; h1 28px/1.15 -0.02em (machine page 24px); h2 20px -0.012em; h3 16px; panel title 18px. Weights 400, 500, 600 only. Tabular figures on counts and ranks.
+
+Layout: shell 272px side list + content; top bar 48px (side-list toggle, crumbs, previous and next machine); content padding 8/32/80; overview max 1120px, machine page full width. Below 1100px the overview grids stack and the table drops to two columns; below 860px one column, the side list becomes a "Machines and questions" disclosure, controls 44px.
+
+Components:
+- Side list: Overview, Questions (with a count pill of unanswered), "Machines" with a count, each machine as rank, name (wraps), marks as dots with an aria-label; the save box at its foot.
+- Marks: icon + words; bug (red) "reproduced finding", flask (amber) "breaks only in the model", question (accent) "open question", dashed circle (amber) "cases nobody decided", check (faint) "Nothing found", hourglass (faint) "Not traced yet". Icons: Phosphor regular, 16px, one set (MIT, embedded paths).
+- Harm: a three-bar meter + "High", "Medium" or "Low" (+ " harm" on the machine page), with the scale in a title.
+- Machine table: rank, name + loss, harm + how it was checked, marks; a header row above 1100px.
+- Map card: modes as a segmented control, zoom as icon buttons (minus, value, plus, fit), the map on the sunken surface, a foot with the legend and the states reached only with a guard removed (as dashed chips).
+- Panel: title, meaning, a copy-reference icon; "What can happen here" rows in two columns (event and who triggers it; outcome line with icon, what it does, code places, lead link); an undecided row on the amber wash with an amber edge.
+- Copy reference: an icon button with the reference in its label and title.
+- Questions: card with the question, the recommendation box, the choices, "Where this comes from" folded.
+State colours never carry meaning alone.
+
+States: answers none, some, saved, changed (save box text and button change; leave warning while unsaved or changed); a ledger with no questions shows no Questions entry count and no save box; a machine not traced shows its empty card; a map with no drawing shows the states as buttons.
+
+Copy: plain words; no code names, model values or action names in what the owner reads. Strings as in the reference build ("Read how it goes wrong", "Explore the machine", "questions wait for your answer", "Answer them", "files in the scope, all read in full", "See what was read", "Review and save", "Save answers file", "Proof that it works", "Play a path").
+
+Open for the build: none.
+References: none (the dmd reference styles were marketing sites and were not used).
