@@ -310,7 +310,7 @@ details.lead .body{padding:16px 20px 20px;display:grid;gap:12px;font-size:0.875r
 .q .opts{margin:0;padding-inline-start:18px;display:grid;gap:4px;max-width:76ch}
 .q .kv{max-width:860px}
 .qchanges,.qchanges ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
-.qchanges ul{padding-inline-start:14px;margin-top:2px}
+.qchanges ul{margin-top:2px}
 .q-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:24px;max-width:860px}
 .q-ask code{font-family:var(--mono);font-size:0.8125rem;background:var(--sunken);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px;overflow-wrap:anywhere;min-width:0}
 .q-count{margin:0 0 12px;color:var(--faint)}
@@ -540,14 +540,16 @@ function qChanges(q) {
     return h("li", null, h("a", { href: "#" + mid }, machineName(mid)),
       h("ul", null, lids.map((lid) => { const l = x && x.leads.get(lid); return h("li", null, h("a", { href: "#" + mid + "/" + lid }, l ? leadShort(l) : "Lead " + lid)); }))); }));
 }
+// With options, recommended names one by its id; a reader sees that option's words.
+function recText(q) { const o = (q.options || []).find((x) => x.id === q.recommended); return o ? o.text : q.recommended; }
 function questionCard(q) {
   const open = isOpen(q);
   return h("article", { class: "card q" + (open ? "" : " done"), id: "q-" + q.id },
     h("div", { class: "chips", style: "justify-content:space-between" }, qStatus(q), ref(q.id)),
     h("p", { class: "asks" }, q.asks),
     open ? null : h("p", { class: "answer" }, "Answer: " + answerText(q.answer)),
-    h("div", { class: "rec" }, h("p", null, h("strong", null, open ? "Recommended: " : "It was recommended: "), q.recommended), h("p", { class: "small muted", style: "margin-top:4px" }, "Why: " + q.because)),
-    has(q.options) ? h("div", null, h("p", { class: "q-sub" }, "The options"), h("ul", { class: "opts" }, q.options.map((o) => h("li", null, o.text)))) : null,
+    h("div", { class: "rec" }, h("p", null, h("strong", null, open ? "Recommended: " : "It was recommended: "), recText(q)), h("p", { class: "small muted", style: "margin-top:4px" }, "Why: " + q.because)),
+    has(q.options) ? h("div", null, h("p", { class: "q-sub" }, "The options"), h("ul", { class: "opts" }, q.options.map((o) => h("li", null, o.text, o.id === q.recommended ? h("span", { class: "chip accent", style: "margin-inline-start:8px" }, "Recommended") : null)))) : null,
     h("dl", { class: "kv small" },
       h("dt", null, "What it changes"), h("dd", null, qChanges(q)),
       has(q.at) ? [h("dt", null, "Evidence"), h("dd", null, locs(q.at))] : null));

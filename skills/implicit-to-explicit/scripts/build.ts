@@ -1,4 +1,6 @@
 // Pure builders: the picture config, the parse of /statechart output, the report and the page.
+import { recommendedText } from "./agent.ts";
+
 type J = Record<string, any>;
 
 // ---------- pictures ----------
@@ -316,7 +318,7 @@ export function renderReport(l: J, ledgerDir: string): string {
     o.push("### " + e(q.id) + ": " + e(q.asks), "");
     o.push("- Leads: " + q.leads.map(e).join(", "));
     for (const op of q.options ?? []) o.push("- Option " + e(op.id) + ": " + e(op.text));
-    o.push("- Recommended: " + e(q.recommended), "- Because: " + e(q.because));
+    o.push("- Recommended: " + e(recommendedText(q)), "- Because: " + e(q.because));
     if (q.at) o.push("- At: " + list(q.at));
     o.push("- Answer: " + (q.answer === null ? "not answered" : e(q.answer)), "");
   }

@@ -131,6 +131,12 @@ export function ready(l: J): string[] {
   return l.questions.filter((q: J) => q.answer === null && (q.after ?? []).every((x: string) => answered.has(x))).map((q: J) => q.id);
 }
 
+// What a reader sees as the recommendation: with options, the words of the option that recommended names.
+export function recommendedText(q: J): string {
+  const o = (q.options ?? []).find((x: J) => x.id === q.recommended);
+  return o ? o.text : q.recommended;
+}
+
 export type Choice = { option: string } | { text: string } | { keep: true };
 // One answer, checked. Returns the next ledger (the input is not changed) and the machines and leads it names.
 export function applyAnswer(l: J, id: string, c: Choice): { error: string } | { ledger: J; report: string } {

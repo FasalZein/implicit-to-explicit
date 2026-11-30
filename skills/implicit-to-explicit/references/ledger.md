@@ -175,7 +175,7 @@ Fields of verifyChecked: `result`, `engine`, `states`, `summary`.
 Values of verifyResult: `pass`, `fail`.
 
 Fields of question: `id`, `leads`, `after?`, `asks`, `options?`, `recommended`, `because`, `at?`, `answer`.
-A product decision the code cannot answer. `leads` are `machine-id/lead-id` and may span machines. `answer` is null until the owner answers, then the answer text or "keep". `after` (optional) lists the questions the owner answers first; a question is *ready* when it has no answer and every question in its `after` has one; a cycle is a rule 2 error. `options` (optional) are the answers the page offers, each `{ id, text }` with a lower-kebab id unique in the question.
+A product decision the code cannot answer. `leads` are `machine-id/lead-id` and may span machines. `answer` is null until the owner answers, then the answer text or "keep". `after` (optional) lists the questions the owner answers first; a question is *ready* when it has no answer and every question in its `after` has one; a cycle is a rule 2 error. `options` (optional) are the answers the page offers, each `{ id, text }` with a lower-kebab id unique in the question. `recommended` is the id of one option when the question has options, and the recommendation in words when it has none; the report, the page and `next` show the option's text.
 
 Fields of option: `id`, `text`.
 

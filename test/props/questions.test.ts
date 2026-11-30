@@ -6,7 +6,9 @@ import * as path from "node:path";
 import * as hegel from "@hegeldev/hegel";
 import type { TestCase } from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
-import { ready } from "../../skills/implicit-to-explicit/scripts/agent.ts";
+import { ready, recommendedText } from "../../skills/implicit-to-explicit/scripts/agent.ts";
+import { renderReport } from "../../skills/implicit-to-explicit/scripts/build.ts";
+import { next } from "../../skills/implicit-to-explicit/scripts/next.ts";
 import { validate } from "../../skills/implicit-to-explicit/scripts/validate.ts";
 import { main, type Tools } from "../../skills/implicit-to-explicit/scripts/ledger.ts";
 import { drawLedger, ctxOf } from "./gen.ts";
@@ -28,7 +30,10 @@ function drawQuestions(tc: TestCase, l: J): void {
     const after = Array.from({ length: i }, (_, k) => "Q" + (k + 1)).filter(() => tc.draw(gs.booleans(), "after"));
     const q: J = { id: "Q" + (i + 1), leads: i === 0 ? q1Leads : [], asks: "a", recommended: "r", because: "b", answer: tc.draw(gs.booleans(), "answered") ? "keep" : null };
     if (after.length) q.after = after;
-    if (tc.draw(gs.booleans(), "options")) q.options = [{ id: "yes", text: "Yes." }, { id: "no", text: "No." }];
+    if (tc.draw(gs.booleans(), "options")) {
+      q.options = [{ id: "yes", text: "Yes." }, { id: "no", text: "No." }];
+      q.recommended = "yes";
+    }
     l.questions.push(q);
   }
 }
@@ -43,6 +48,31 @@ test("ready is exactly the open questions whose after are all answered", () =>
     if (show(ready(g.ledger)) !== show(want)) throw new Error("ready " + show(ready(g.ledger)) + " want " + show(want));
     // a ledger with open questions always has a ready one
     if (g.ledger.questions.some((q: J) => q.answer === null) && want.length === 0) throw new Error("open questions and none ready");
+  }));
+
+test("recommended: with options it is the id of one (rule 2 otherwise), and the report and next give that option's words", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    tc.assume(g.ledger.questions.length === 1 && validate(g.ledger, ctxOf(g)).errors.length === 0);
+    const q = g.ledger.questions[0];
+    q.options = [{ id: "cap-total", text: "Keep all refunds within what was paid" }, { id: "keep", text: "Keep it as it is" }];
+    q.recommended = "cap-total";
+    const f = validate(g.ledger, ctxOf(g));
+    if (f.errors.length) throw new Error("an option id is refused: " + show(f.errors));
+    if (recommendedText(q) !== "Keep all refunds within what was paid") throw new Error(recommendedText(q));
+    // a reader never sees the id
+    const report = renderReport(g.ledger, "");
+    if (!report.includes("- Recommended: Keep all refunds within what was paid") || report.includes("- Recommended: cap-total")) throw new Error("report: " + report.slice(report.indexOf("## Questions")).slice(0, 400));
+    const n = next(g.ledger, f, "L.json");
+    if ([n.do, ...n.also].some((s) => s.includes("Recommended: cap-total"))) throw new Error("next shows the id: " + n.do);
+    // words where an id belongs: one rule 2 error at the field
+    q.recommended = tc.draw(gs.sampledFrom(["Keep all refunds within what was paid", "cap", "keep it", "Cap-Total"]), "bad");
+    const bad = validate(g.ledger, ctxOf(g)).errors;
+    if (bad.length !== 1 || bad[0].rule !== 2 || bad[0].path !== "questions[0].recommended") throw new Error("words for an id: " + show(bad));
+    // without options it is the recommendation in words
+    delete q.options;
+    q.recommended = "Refuse the second refund";
+    if (validate(g.ledger, ctxOf(g)).errors.length || recommendedText(q) !== "Refuse the second refund") throw new Error("free text refused");
   }));
 
 test("after: an unknown question and a cycle are rule 2 errors", () =>

@@ -1,5 +1,5 @@
 // next: the one table of what to do about each kind of open item, and the choice of the next item.
-import { ready } from "./agent.ts";
+import { ready, recommendedText } from "./agent.ts";
 import type { Findings, Item } from "./validate.ts";
 
 type J = Record<string, any>;
@@ -89,7 +89,7 @@ export function next(l: J, f: Findings, file: string): Next {
   if (questionsOpen && readyIds.length) {
     const asks = readyIds.map((id) => {
       const q = l.questions.find((x: J) => x.id === id);
-      return { id, path: "questions[" + l.questions.indexOf(q) + "]", text: q.asks + " Recommended: " + q.recommended + " Because: " + q.because };
+      return { id, path: "questions[" + l.questions.indexOf(q) + "]", text: q.asks + " Recommended: " + recommendedText(q) + " Because: " + q.because };
     });
     return { kind: "ready question", path: asks[0].path, do: fill("ready question", { question: asks[0].id, message: asks[0].text }), remaining, also: asks.slice(1).map((a) => fill("ready question", { question: a.id, message: a.text })) };
   }
