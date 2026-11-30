@@ -5,7 +5,7 @@ import * as hegel from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import * as pele from "pele";
 import { marked } from "marked";
-import { machineMermaid, machineMap, renderReport, buildPage, parseStatechart, splitStep } from "../../skills/implicit-to-explicit/scripts/build.ts";
+import { machineMermaid, machineMap, renderReport, buildPage, parseStatechart, plainLegend, splitStep } from "../../skills/implicit-to-explicit/scripts/build.ts";
 import { drawLedger } from "./gen.ts";
 
 type J = Record<string, any>;
@@ -211,6 +211,29 @@ test("47 and 48 page: the JSON block round-trips and the rest is the template", 
     if (show(JSON.parse(block)) !== show(data)) throw new Error("round trip");
     if (html.slice(0, start) + html.slice(end) !== TEMPLATE) throw new Error("template changed");
     if (block.includes("<!--")) throw new Error("comment opener");
+  }));
+
+test("plain legend: every legend line of the checker's chart names its rules by the ledger's sentence, Pele reads the result, and nothing outside the legend changes", () =>
+  hegel.test((tc) => {
+    const n = tc.draw(gs.integers({ minValue: 1, maxValue: 3 }), "rules");
+    // sentences with the characters that end or split a Mermaid label
+    const tails = ["", ".", ": twice", '; "never"', " #1 [x] {y}", " -->", " or less"];
+    const rules = Array.from({ length: n }, (_, i) => ({ id: "Rule" + String.fromCharCode(65 + i) + "Holds", says: "A customer is refunded " + i + " times" + tc.draw(gs.sampledFrom(tails), "tail" + i) }));
+    const ids = rules.map((r) => r.id).join(" or ");
+    const body = "  [*] --> s0\n  s0: Waiting for payment\n  s0 --> s1: a payment arrives\n  s1: Paid\n  class s1 breaks\n";
+    const mmd = "stateDiagram-v2\n  state \"Legend\" as legend {\n    lg0: Breaks " + ids + "\n    lg1: Breaks " + ids + " in some cases\n    lg2: Path to the " + ids + " bug\n    lg3: Repeats forever, so " + ids + " breaks\n    lg4: Deciding\n  }\n  class lg0 breaks\n" + body;
+    const out = plainLegend(mmd, rules);
+    const lines = out.split("\n");
+    for (const r of rules) if (lines.slice(2, 6).some((l) => l.includes(r.id))) throw new Error("a rule id is left: " + out);
+    if (lines[6] !== "    lg4: Deciding" || !out.endsWith("  }\n  class lg0 breaks\n" + body) || lines.length !== mmd.split("\n").length) throw new Error("changed outside the rule lines: " + out);
+    // Pele reads it, with the same states and arrows as before, and each sentence arrives whole
+    const g = (pele.parse(out) as J).graph;
+    const g0 = (pele.parse(mmd) as J).graph;
+    if (show(g.nodes.map((x: J) => x.id)) !== show(g0.nodes.map((x: J) => x.id)) || g.edges.length !== g0.edges.length) throw new Error("the graph changed: " + out);
+    const svg = (pele.render(out) as J).svg.replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, "");
+    for (const r of rules) if (!svg.includes(r.says.replace(/[.!?]+$/, "").replace(/\s+/g, ""))) throw new Error("the sentence of " + r.id + " is not in the drawing: " + svg.slice(0, 400));
+    // a rule the ledger does not list keeps its name
+    if (plainLegend(mmd, []) !== mmd.replace("Breaks " + ids + "\n", "Breaks#58; " + ids.replaceAll(" or ", " / ") + "\n").replace("Breaks " + ids + " in some cases", "Breaks in some cases#58; " + ids.replaceAll(" or ", " / ")).replace("Path to the " + ids + " bug", "Path to the break of#58; " + ids.replaceAll(" or ", " / ")).replace("Repeats forever, so " + ids + " breaks", "Repeats for ever and breaks#58; " + ids.replaceAll(" or ", " / "))) throw new Error("unlisted rules: " + plainLegend(mmd, []));
   }));
 
 test("50 page template loads nothing from the network", () => {
