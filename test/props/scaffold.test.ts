@@ -198,3 +198,18 @@ test("scaffold on a ledger: creates the model, adds only what is absent, changes
     if (fs.readFileSync(file, "utf8") !== bytes) throw new Error("ledger changed on a refusal");
     fs.rmSync(root, { recursive: true });
   }, { testCases: 20 }));
+
+// the reachable end and the stuck state, which random machines reach only now and then
+test("scaffold: an end state may stay, a reachable state with no way out is the deadlock the code run expects", () => {
+  for (const stuckKind of ["end", "normal"]) {
+    const m = { id: "m", name: "M", leads: [], states: [{ id: "a", name: "A", kind: "start" }, { id: "b", name: "B", kind: stuckKind }], events: [{ id: "go", name: "go" }],
+      cells: [{ state: "a", event: "go", results: [{ outcome: "moves", to: "b" }] }, { state: "b", event: "go", results: [{ outcome: "refused" }] }] };
+    const sc = scaffold(m, "M1.tla");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-scaffold-dl-"));
+    for (const f of sc.files) fs.writeFileSync(path.join(dir, f.name), merge(f.name, null, f.comment, f.body, f.head, f.tail));
+    const res = JSON.parse(checker(dir, "MC_code.cfg", "M1.tla", ["-json"]));
+    const expect = (sc.runs[0].rules as J[]).find((r) => r.rule === "NoDeadlock").expect;
+    if (expect !== (stuckKind === "end" ? "holds" : "breaks") || res.status !== (stuckKind === "end" ? "ok" : "deadlock")) throw new Error(stuckKind + ": expect " + expect + ", checker " + show(res));
+    fs.rmSync(dir, { recursive: true });
+  }
+});
