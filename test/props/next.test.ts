@@ -280,6 +280,15 @@ test("next: its sentences read whole, an error under checked sends the agent to 
     if (n.kind === "not analysed" && !/^Read the code for state "[^"]*" and event "[^"]*" of "[^"]*" and write/.test(n.do)) throw new Error(n.do);
     const f0 = validate(g.ledger, ctxOf(g));
     if (n.path && f0.errors.some((x) => x.path === n.path) && /\.checked(\.|$)/.test(n.path) && (n.kind !== "run failed" || !n.do.includes("ledger runs L.json"))) throw new Error("checked error routed to " + n.kind + ": " + n.do);
+    // a stopped run alone: next sends the agent to runs, never to the field
+    const g2 = drawLedger(tc, { minMachines: 1, modelled: true });
+    const run = g2.ledger.machines[0].model.runs[0];
+    run.checked.stopped = true;
+    const f2 = validate(g2.ledger, ctxOf(g2));
+    if (f2.errors.length === 1) {
+      const n2 = next(g2.ledger, f2, "L.json");
+      if (n2.kind !== "run failed" || !n2.do.includes("ledger runs L.json --machine " + g2.ledger.machines[0].id) || !n2.do.includes("Do not edit checked")) throw new Error("stopped run: " + n2.do);
+    }
     const empty = { schema: g.ledger.schema, project: "p", scope: "s", commit: "abc1234", coverage: [], machines: [], questions: [] };
     const e = next(empty, validate(empty, ctxOf(g)), "L.json");
     if (e.kind !== "empty") throw new Error("empty ledger: " + e.kind);
