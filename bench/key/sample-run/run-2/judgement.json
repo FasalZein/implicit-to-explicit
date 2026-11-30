@@ -1,0 +1,82 @@
+{
+  "skill": "example-skill",
+  "run": "run-2",
+  "bugs": [
+    {
+      "bugId": "B01",
+      "found": true,
+      "claimId": "A"
+    },
+    {
+      "bugId": "B02",
+      "found": false
+    },
+    {
+      "bugId": "B03",
+      "found": true,
+      "claimId": "B",
+      "reproduced": true,
+      "reproducedBy": "repro/refund.test.ts"
+    },
+    {
+      "bugId": "B04",
+      "found": false
+    },
+    {
+      "bugId": "B05",
+      "found": false
+    },
+    {
+      "bugId": "B06",
+      "found": false
+    },
+    {
+      "bugId": "B07",
+      "found": false
+    },
+    {
+      "bugId": "B08",
+      "found": false
+    },
+    {
+      "bugId": "B09",
+      "found": false
+    },
+    {
+      "bugId": "B10",
+      "found": false
+    },
+    {
+      "bugId": "B11",
+      "found": false
+    },
+    {
+      "bugId": "B12",
+      "found": false
+    },
+    {
+      "bugId": "B13",
+      "found": false
+    },
+    {
+      "bugId": "B14",
+      "found": false
+    },
+    {
+      "bugId": "B15",
+      "found": false
+    },
+    {
+      "bugId": "B16",
+      "found": true,
+      "claimId": "Z"
+    }
+  ],
+  "claims": [
+    {
+      "claimId": "C",
+      "verdict": "trap",
+      "trapId": "T3"
+    }
+  ]
+}
