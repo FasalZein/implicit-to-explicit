@@ -93,7 +93,13 @@ test("e2e 4: hostile SVG in the page block runs no script and loads nothing in a
   const evil =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" onload="window.__pwned=1"><script>window.__pwned=2</script><image href="https://example.com/x.png"/>' +
     '<g class="pele-node pele-state" data-id="s0" onclick="window.__pwned=4"><rect width="50" height="20"/><text>shop</text></g>' +
-    '<a href="javascript:window.__pwned=5"><text y="40">link</text></a><foreignObject><img src="https://example.com/y.png" onerror="window.__pwned=6"/></foreignObject></svg>';
+    '<a href="javascript:window.__pwned=5"><text y="40">link</text></a><foreignObject><img src="https://example.com/y.png" onerror="window.__pwned=6"/></foreignObject>' +
+    // four ways past a list of banned elements: an HTML image outside a foreignObject, a quoted URL with no url(, a CSS escape that
+    // spells url(, and a refresh that takes the tab elsewhere (hosts under .invalid never resolve, so a red run sends nothing out)
+    '<img xmlns="http://www.w3.org/1999/xhtml" src="https://img.ledger-test.invalid/a.png"/>' +
+    '<rect width="5" height="5" style="background-image:image-set(\'https://set.ledger-test.invalid/b.png\' 1x)"/>' +
+    '<rect width="5" height="5" style="border-image-source:\\75 rl(https://esc.ledger-test.invalid/c.png)"/>' +
+    '<meta xmlns="http://www.w3.org/1999/xhtml" http-equiv="refresh" content="1;url=https://refresh.ledger-test.invalid/"/></svg>';
   const machine = {
     id: "m", name: "M <!--", treatment: "modelled", loss: "l", scores: { harm: "high" }, states: [{ id: "a", name: "A", means: "x" }], events: [], cells: [], kinds: [], leads: [], carriers: [], writers: [],
     model: { bounds: "b", leavesOut: "l", rules: [], runs: [{ config: "a.cfg", kind: "code", rules: [], checked: { verdicts: [], states: 1 } }] },
@@ -116,11 +122,15 @@ test("e2e 4: hostile SVG in the page block runs no script and loads nothing in a
     ab("click", "svg [data-id=s0]");
     const probe =
       "JSON.stringify({ pwned: String(window.__pwned), drawn: document.querySelectorAll('svg [data-id=s0]').length > 0 && document.body.textContent.includes('shop'), name: document.querySelector('h1').textContent, " +
-      "bad: document.querySelectorAll('svg script, svg image, svg img, svg foreignObject, [href^=javascript]').length + [...document.querySelectorAll('svg, svg *')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name))).length })";
+      "bad: document.querySelectorAll('svg script, svg image, svg img, svg meta, svg foreignObject, [href^=javascript]').length + [...document.querySelectorAll('svg, svg *')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name) || /ledger-test/.test(a.value))).length, at: location.protocol })";
     const state = ab("eval", probe).stdout.trim();
     const got = JSON.parse(JSON.parse(state));
     // drawn: the hostile drawing is really in the page, so the checks below are not empty
-    if (got.pwned !== "undefined" || got.drawn !== true || got.name !== "M <!--" || got.bad !== 0) throw new Error("page state: " + state);
+    // the refresh would fire after one second: wait past it, then the page must still be the file
+    ab("wait", "1500");
+    if (got.pwned !== "undefined" || got.drawn !== true || got.name !== "M <!--" || got.bad !== 0 || got.at !== "file:") throw new Error("page state: " + state);
+    const still = ab("eval", "location.protocol").stdout.trim();
+    if (!still.includes("file:")) throw new Error("the page left for " + still);
     const net = ab("network", "requests").stdout;
     if (/https?:\/\//.test(net.replace(/data:[^\s]*/g, ""))) throw new Error("network request: " + net.slice(0, 500));
   } finally {
