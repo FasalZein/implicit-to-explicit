@@ -1,0 +1,227 @@
+// Eighth batch: next. It names an item check reports (or a ready question), it says "nothing open" exactly
+// when check --done passes, doing what it says removes the item and brings back no earlier kind, and every
+// kind of its table is reached.
+import { test } from "node:test";
+import * as hegel from "@hegeldev/hegel";
+import type { TestCase } from "@hegeldev/hegel";
+import * as gs from "@hegeldev/hegel/generators";
+import { validate } from "../../skills/implicit-to-explicit/scripts/validate.ts";
+import { KINDS } from "../../skills/implicit-to-explicit/scripts/kinds.ts";
+import { ready } from "../../skills/implicit-to-explicit/scripts/agent.ts";
+import { next, NEXT, kindOf } from "../../skills/implicit-to-explicit/scripts/next.ts";
+import { drawLedger, ctxOf, type Gen } from "./gen.ts";
+
+type J = Record<string, any>;
+const show = (x: unknown) => JSON.stringify(x);
+const ORDER = new Map(NEXT.map((n, i) => [n.kind, i]));
+
+// injections that open one kind of item on a drawn ledger; each returns false when the ledger has no site
+const INJECT: Record<string, (tc: TestCase, l: J) => boolean> = {
+  "no model": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.treatment === "modelled");
+    if (!m) return false;
+    m.model = null;
+    for (const ld of m.leads) delete ld.rule;
+    return true;
+  },
+  error: (_tc, l) => ((l.scope = "has_snake_case"), true),
+  pending: (_tc, l) => (l.machines.push({ id: "late", name: "Late", loss: "l", treatment: "pending", why: "w" }), true),
+  "not analysed": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.cells?.length);
+    if (!m) return false;
+    m.cells[0].results = [{ outcome: "not analysed" }];
+    return true;
+  },
+  "kind not considered": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.treatment === "modelled");
+    if (!m) return false;
+    m.kinds.pop();
+    return true;
+  },
+  "lead without result": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.cells?.length);
+    if (!m) return false;
+    delete m.leads[0].result;
+    delete m.leads[0].attempt;
+    m.leads[0].mark = "read";
+    return true;
+  },
+  "run not checked": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.model);
+    if (!m) return false;
+    delete m.model.runs[0].checked;
+    return true;
+  },
+  "project check fails": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.verify);
+    if (!m) return false;
+    m.verify.checked.result = "fail";
+    return true;
+  },
+  "never seen to fail": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.model);
+    if (!m) return false;
+    m.model.runs = m.model.runs.filter((r: J) => r.kind !== "reaches");
+    return true;
+  },
+  "no attempt": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.cells?.length);
+    if (!m) return false;
+    m.scores.harm = "high";
+    Object.assign(m.leads[0], { result: "cleared", mark: "checked" });
+    delete m.leads[0].attempt;
+    return true;
+  },
+  "area not read in full": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.treatment === "modelled");
+    if (!m) return false;
+    const c = l.coverage.find((x: J) => x.area === "src/" + m.id);
+    c.read = "in part";
+    c.note = "n";
+    return true;
+  },
+  "ready question": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.cells?.length);
+    if (!m) return false;
+    const at = m.carriers[0].at[0];
+    m.leads.push({ id: "LQ", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at }], missing: { does: "d", at }, harm: "h", question: "Q9", attempt: { outcome: "reproduced", test: "t.ts", harmShown: true } });
+    l.questions.push({ id: "Q8", leads: [], asks: "first?", recommended: "r", because: "b", answer: null });
+    l.questions.push({ id: "Q9", leads: [m.id + "/LQ"], after: ["Q8"], asks: "then?", recommended: "r", because: "b", answer: null });
+    return true;
+  },
+};
+
+function drawOpen(tc: TestCase): Gen {
+  const g = drawLedger(tc, { minMachines: 1, modelled: true });
+  for (const k of Object.keys(INJECT)) if (tc.draw(gs.booleans(), "inject " + k)) INJECT[k](tc, g.ledger);
+  return g;
+}
+
+test("next: 'nothing open' exactly when check --done passes, and it names an item check reports or a ready question", () =>
+  hegel.test((tc) => {
+    const g = drawOpen(tc);
+    const f = validate(g.ledger, ctxOf(g));
+    const n = next(g.ledger, f, "L.json");
+    if ((n.kind === "nothing open") !== (f.errors.length === 0 && f.open.length === 0)) throw new Error("next " + n.kind + " with " + f.errors.length + " errors, " + f.open.length + " open");
+    if (n.kind === "nothing open") return;
+    const paths = [...f.errors, ...f.open].map((i) => i.path);
+    if (n.kind === "ready question") {
+      const id = g.ledger.questions[Number(/questions\[(\d+)\]/.exec(n.path as string)?.[1])].id;
+      if (!ready(g.ledger).includes(id)) throw new Error("named question " + id + " is not ready");
+    } else if (!paths.includes(n.path as string)) throw new Error("next names " + n.path + ", which check does not report");
+    if (!n.do || n.do.includes("{")) throw new Error("instruction not filled: " + n.do);
+  }));
+
+// what an agent does about each kind, simulated on the ledger
+function repair(l: J, kind: string, p: string): void {
+  const mi = Number(/^machines\[(\d+)\]/.exec(p)?.[1]);
+  const m = l.machines[mi];
+  const at = (m?.carriers?.[0]?.at?.[0] as string) ?? "src/m0/f.ts:1";
+  const li = Number(/\.leads\[(\d+)\]/.exec(p)?.[1]);
+  if (kind === "pending") Object.assign(m, { treatment: "left as is", scores: { harm: "low", interleavings: 0, noMeaning: 0, modules: 1 }, carriers: [], writers: [], states: [], events: [], cells: [], kinds: [], leads: [] });
+  else if (kind === "not analysed") {
+    const ci = /\.cells\[(\d+)\]\.results\[(\d+)\]/.exec(p);
+    if (ci) m.cells[Number(ci[1])].results[Number(ci[2])] = { outcome: "cannot happen", ...(m.cells[Number(ci[1])].results.length > 1 ? { when: "w" + ci[2] } : {}) };
+    else
+      for (const s of m.states)
+        for (const e of m.events) if (s.kind !== "broken only" && !m.cells.some((c: J) => c.state === s.id && c.event === e.id)) m.cells.push({ state: s.id, event: e.id, results: [{ outcome: "cannot happen" }] });
+  } else if (kind === "kind not considered") {
+    for (const k of KINDS) if (!m.kinds.some((x: J) => x.kind === k)) m.kinds.push({ kind: k, leads: [], none: "n" });
+  } else if (kind === "lead without result") Object.assign(m.leads[li], { result: "cleared", mark: "checked" });
+  else if (kind === "run not checked") {
+    const run = m.model.runs[Number(/\.runs\[(\d+)\]/.exec(p)?.[1])];
+    const label = m.model.chartStates.find((c: J) => c.state !== null) ?? m.model.chartStates[0];
+    run.checked = { engine: "e", states: 1, verdicts: run.rules.map((r: J) => ({ rule: r.rule, verdict: r.expect })), chart: null, chartNote: "n" };
+    if (run.rules.some((r: J) => r.expect === "breaks")) run.checked.path = [{ step: null, label: label.label, state: label.state }];
+  } else if (kind === "project check fails") m.verify.checked.result = "pass";
+  else if (kind === "never seen to fail") {
+    const label = m.model.chartStates.find((c: J) => c.state !== null) ?? m.model.chartStates[0];
+    const checked = (rs: J[]) => ({ engine: "e", states: 1, verdicts: rs.map((r) => ({ rule: r.rule, verdict: r.expect })), ...(rs.some((r) => r.expect === "breaks") ? { path: [{ step: null, label: label.label, state: label.state }] } : {}), chart: null, chartNote: "n" });
+    const ri = /\.rules\[(\d+)\]/.exec(p);
+    const n = m.model.runs.length;
+    if (!ri) {
+      m.model.rules.push({ id: "NeverFixed", kind: "rule", says: "s" });
+      const rr = [{ rule: "NeverFixed", expect: "breaks" }];
+      m.model.runs.push({ config: "MC_fix_" + n + ".cfg", kind: "reaches", differs: "d", rules: rr, checked: checked(rr) });
+    } else {
+      const rule = m.model.rules[Number(ri[1])].id;
+      if (!m.model.runs.some((r: J) => r.kind === "code" && r.rules.some((x: J) => x.rule === rule))) {
+        const rr = [{ rule, expect: "holds" }];
+        m.model.runs.push({ config: "MC_fix_" + n + ".cfg", kind: "code", rules: rr, checked: checked(rr) });
+      }
+      const rb = [{ rule, expect: "breaks" }];
+      m.model.runs.push({ config: "MC_fix_b" + n + ".cfg", kind: "broken on purpose", differs: "d", rules: rb, checked: checked(rb) });
+    }
+  } else if (kind === "no attempt") {
+    const ld = m.leads[li];
+    if (p.endsWith(".harmShown")) ld.attempt.harmShown = true;
+    else {
+      Object.assign(ld, { result: "cleared", mark: "checked", clearedBy: [at], attempt: { outcome: "refused by the code", test: "t.ts", at, harmShown: false } });
+      if (ld.question) {
+        const q = l.questions.find((x: J) => x.id === ld.question);
+        q.leads = q.leads.filter((x: string) => x !== m.id + "/" + ld.id);
+        delete ld.question;
+      }
+    }
+  } else if (kind === "area not read in full") {
+    const area = /in the area "([^"]+)"/.exec(p)?.[1];
+    void area;
+  } else if (kind === "ready question") {
+    const q = l.questions[Number(/questions\[(\d+)\]/.exec(p)?.[1])];
+    q.answer = "keep";
+  }
+}
+
+test("next: doing what it says removes that item and brings back no earlier kind", () =>
+  hegel.test((tc) => {
+    const g = drawOpen(tc);
+    let f = validate(g.ledger, ctxOf(g));
+    tc.assume(f.errors.length === 0);
+    for (let step = 0; step < 6; step++) {
+      const n = next(g.ledger, f, "L.json");
+      if (n.kind === "nothing open" || n.kind === "error" || n.kind === "no model") return;
+      const before = [...f.open].map((i) => kindOf(i, false) + " " + i.path);
+      if (n.kind === "area not read in full") {
+        const i = f.open.find((x) => x.path === n.path) as J;
+        const area = /in the area "([^"]+)"/.exec(i.message)?.[1];
+        const c = g.ledger.coverage.find((x: J) => x.area === area);
+        c.read = "in full";
+        delete c.note;
+      } else repair(g.ledger, n.kind, n.path as string);
+      f = validate(g.ledger, ctxOf(g));
+      if (f.errors.length) throw new Error("repair of " + n.kind + " gave errors " + show(f.errors));
+      const after = [...f.open].map((i) => kindOf(i, false) + " " + i.path);
+      if (n.kind !== "ready question" && after.includes(n.kind + " " + n.path)) throw new Error(n.kind + " at " + n.path + " still open after its repair");
+      const k = ORDER.get(n.kind) as number;
+      const back = after.filter((x) => !before.includes(x) && (ORDER.get(x.slice(0, x.lastIndexOf(" machines") > 0 ? x.indexOf(" machines") : x.indexOf(" "))) as number) < k);
+      if (back.length) throw new Error("repairing " + n.kind + " brought back " + show(back));
+    }
+  }, { testCases: 80 }));
+
+test("next: every kind of its table is reached by some ledger, and --json carries the same", () => {
+  const seen = new Set<string>();
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    // only one kind open, so that it is the one next names
+    const kind = tc.draw(gs.sampledFrom(Object.keys(INJECT)), "kind");
+    // clear what the drawn ledger has open, then inject
+    for (let k = 0; k < 20; k++) {
+      const f = validate(g.ledger, ctxOf(g));
+      const n = next(g.ledger, f, "L.json");
+      if (n.kind === "nothing open" || n.kind === "error") break;
+      if (n.kind === "area not read in full") {
+        const area = /in the area "([^"]+)"/.exec((f.open.find((x) => x.path === n.path) as J).message)?.[1];
+        const c = g.ledger.coverage.find((x: J) => x.area === area);
+        c.read = "in full";
+        delete c.note;
+      } else repair(g.ledger, n.kind, n.path as string);
+    }
+    tc.assume(INJECT[kind](tc, g.ledger));
+    const n = next(g.ledger, validate(g.ledger, ctxOf(g)), "L.json");
+    if (n.kind === kind) seen.add(kind);
+    if (JSON.stringify(JSON.parse(JSON.stringify(n))) !== JSON.stringify(n)) throw new Error("json");
+  }, { testCases: 300 });
+  seen.add("nothing open");
+  const missing = NEXT.map((x) => x.kind).filter((k) => !seen.has(k));
+  if (missing.length) throw new Error("kinds never reached: " + show(missing));
+});
