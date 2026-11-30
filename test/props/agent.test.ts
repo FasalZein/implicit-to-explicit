@@ -184,6 +184,9 @@ test("outline --fast-check: one command per step in order, the table's states, m
       if (lines[i - 1].startsWith("// ASSUMED: prove this in the real code first") !== assumed) throw new Error("step " + k + " assumed=" + assumed);
     }
     if (lines.some((x) => x.startsWith("class Step" + n + " "))) throw new Error("one command too many");
+    // the scheduled run takes the commands in the path's order
+    const want = "      const commands = [" + Array.from({ length: n - 1 }, (_, k) => "new Step" + (k + 1) + "()").join(", ") + "];";
+    if (!lines.includes(want)) throw new Error("commands not in the path's order");
     // the assumptions are marked first, before the code
     const firstAssumed = lines.findIndex((x) => x.startsWith("// ASSUMED"));
     const anyAssumed = Boolean(m.leads[0].assumes) || lines.some((x) => x.startsWith("// ASSUMED: prove this in the real code first;"));
