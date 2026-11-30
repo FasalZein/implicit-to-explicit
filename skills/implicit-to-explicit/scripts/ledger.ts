@@ -9,6 +9,7 @@ import { buildPage, machineMap, machineMermaid, parseStatechart, plainLegend, re
 import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
 import { applyAnswer, changesSince, classify, outline, outlineFastCheck } from "./agent.ts";
 import { merge, moduleName, scaffold } from "./scaffold.ts";
+import { mergeLedgers, partOf } from "./merge.ts";
 import { next, nextText } from "./next.ts";
 import { part, partText, rowText, rows } from "./read.ts";
 import { generatedBase, validate, type Findings } from "./validate.ts";
@@ -126,13 +127,38 @@ function load(file: string, tools: Tools = {} as Tools): Loaded {
   } catch (e) {
     return { file: abs, root, ledgerDir, text, ledger: {}, findings: { errors: [{ rule: 1, path: "$", message: "$: not JSON: " + (e as Error).message }], open: [] } };
   }
+  return { file: abs, root, ledgerDir, text, ledger, findings: findingsOf(ledger, root, ledgerDir, tools) };
+}
+
+function findingsOf(ledger: J, root: string, ledgerDir: string, tools: Tools): Findings {
   const list = tools.listFiles;
   const count = list && typeof ledger.commit === "string" ? (area: string) => {
     const files = list(root, ledger.commit, area);
     return files.length === 0 ? null : files.filter((f) => !isTestFile(f)).length;
   } : undefined;
-  const findings = validate(ledger, { ledgerDir, exists: (p) => fs.statSync(path.join(root, p), { throwIfNoEntry: false })?.isFile() === true, count });
-  return { file: abs, root, ledgerDir, text, ledger, findings };
+  return validate(ledger, { ledgerDir, exists: (p) => fs.statSync(path.join(root, p), { throwIfNoEntry: false })?.isFile() === true, count });
+}
+
+// a ledger file for init --from and merge: loaded and with no error (rules 1 to 8), else the messages
+function loadClean(op: string, file: string, tools: Tools): Loaded | string[] {
+  if (!fs.existsSync(file)) return [op + ": no file " + file];
+  let l: Loaded;
+  try {
+    l = load(file, tools);
+  } catch (e) {
+    return [op + ": " + file + ": " + (e as Error).message];
+  }
+  if (l.findings.errors.length === 0) return l;
+  return [...l.findings.errors.map((e) => op + ": " + file + ": error (rule " + e.rule + ") " + e.message), op + ": " + file + " has " + l.findings.errors.length + " errors; run ledger check " + file];
+}
+
+// a part lies in the folder of the main ledger, under another name
+function partPlace(op: string, part: string, file: string): string | null {
+  const p = path.resolve(part);
+  const f = path.resolve(file);
+  if (p === f) return op + ": the part " + part + " is the main ledger " + file;
+  if (path.dirname(p) !== path.dirname(f)) return op + ": the part " + part + " is not in the folder of " + file + " (" + path.dirname(file) + ")";
+  return null;
 }
 
 function save(l: Loaded): void {
@@ -544,10 +570,66 @@ function answerCmd(l: Loaded, io: Io, args: string[]): number {
   return 0;
 }
 
+// init PART --from FILE --machine ID...: a part ledger that hands pending machines of FILE to a helper.
+function initFromCmd(part: string, rest: string[], tools: Tools, io: Io): number {
+  const fail = (msgs: string[]) => (io.err(msgs.join("\n") + "\n"), 1);
+  const value = (i: number) => (rest[i + 1] === undefined || rest[i + 1].startsWith("--") ? null : rest[i + 1]);
+  const from = value(rest.indexOf("--from"));
+  if (from === null) return fail(["init: --from needs the path of the main ledger"]);
+  const bad = ["--scope", "--project", "--date"].filter((f) => rest.includes(f));
+  if (bad.length) return fail(["init: " + bad.join(", ") + " cannot go with --from; a part takes them from " + from]);
+  if (fs.existsSync(part)) return fail(["init: " + part + " exists; init never overwrites a ledger"]);
+  const place = partPlace("init", part, from);
+  if (place) return fail([place]);
+  const ids: string[] = [];
+  rest.forEach((x, i) => {
+    if (x === "--machine") ids.push(value(i) as string);
+  });
+  const l = loadClean("init", from, tools);
+  if (Array.isArray(l)) return fail(l);
+  const r = partOf(l.ledger, ids);
+  if ("errors" in r) return fail(r.errors);
+  fs.writeFileSync(path.resolve(part), JSON.stringify(r.ledger, null, 2) + "\n");
+  io.out("init: wrote " + part + " with " + r.ledger.machines.map((m: J) => m.id).join(", ") + " from " + from + "; run ledger next " + part + "\n");
+  return 0;
+}
+
+// merge FILE PART...: puts the parts back into FILE, all or nothing.
+function mergeCmd(file: string, partNames: string[], tools: Tools, io: Io): number {
+  const fail = (msgs: string[]) => (io.err(msgs.join("\n") + "\nmerge: nothing written\n"), 1);
+  const problems: string[] = [];
+  if (partNames.length === 0) problems.push("merge: give at least one part: ledger merge FILE PART...");
+  const seen = new Set<string>();
+  for (const p of partNames) {
+    if (seen.has(path.resolve(p))) problems.push("merge: the part " + p + " is given twice");
+    seen.add(path.resolve(p));
+    const place = partPlace("merge", p, file);
+    if (place) problems.push(place);
+  }
+  const main = loadClean("merge", file, tools);
+  if (Array.isArray(main)) problems.push(...main);
+  const parts: { name: string; ledger: J }[] = [];
+  for (const p of new Set(partNames)) {
+    const l = loadClean("merge", p, tools);
+    if (Array.isArray(l)) problems.push(...l);
+    else parts.push({ name: p, ledger: l.ledger });
+  }
+  if (problems.length || Array.isArray(main)) return fail(problems);
+  const r = mergeLedgers(file, main.ledger, parts);
+  if ("clashes" in r) return fail(r.clashes);
+  const f = findingsOf(r.ledger, main.root, main.ledgerDir, tools);
+  if (f.errors.length) return fail([...f.errors.map((e) => "merge: the merged ledger: error (rule " + e.rule + ") " + e.message), "merge: the merged ledger would have " + f.errors.length + " errors"]);
+  main.ledger = r.ledger;
+  save(main);
+  io.out(r.lines.map((x) => x + "\n").join("") + "run ledger next " + file + "\n");
+  return 0;
+}
+
 // The first ledger: schema, project, the scope given, the commit from git, the date given, empty lists. Never overwrites.
 function initCmd(file: string, rest: string[], io: Io): number {
   const abs = path.resolve(file);
   if (fs.existsSync(abs)) return io.err("init: " + file + " exists; init never overwrites a ledger\n"), 1;
+  if (rest.includes("--machine")) return io.err("init: --machine goes only with --from FILE\n"), 1;
   const opt = (flag: string) => {
     const i = rest.indexOf(flag);
     return i >= 0 ? rest[i + 1] : undefined;
@@ -580,7 +662,7 @@ function initCmd(file: string, rest: string[], io: Io): number {
   return 0;
 }
 
-export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list", "areas", "note", "init"];
+export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list", "areas", "note", "init", "merge"];
 
 export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
   const [cmd, file, ...rest] = argv;
@@ -589,14 +671,15 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   const only = mi >= 0 ? rest[mi + 1] : null;
   const known = COMMANDS;
   if (!known.includes(cmd) || !file) {
-    io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answer FILE QUESTION (--option ID | --text TEXT | --keep)\n       ledger init FILE --scope TEXT [--project NAME] [--date YYYY-MM-DD]\n");
+    io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answer FILE QUESTION (--option ID | --text TEXT | --keep)\n       ledger init FILE --scope TEXT [--project NAME] [--date YYYY-MM-DD]\n       ledger init PART --from FILE --machine ID [--machine ID]...\n       ledger merge FILE PART...\n");
     return 1;
   }
   if (mi >= 0 && (only === undefined || only === null || only.startsWith("--"))) {
     io.err("ledger: --machine needs an id\n");
     return 1;
   }
-  if (cmd === "init") return initCmd(file, rest, io);
+  if (cmd === "init") return rest.includes("--from") ? initFromCmd(file, rest, tools, io) : initCmd(file, rest, io);
+  if (cmd === "merge") return mergeCmd(file, rest, tools, io);
   if (cmd === "next" && !fs.existsSync(file)) {
     io.out("Next: no ledger at " + file + "\nRun ledger init " + file + " --scope TEXT to write the first ledger (TEXT says in plain words what part of the code this run covers and what it leaves out), then run ledger next " + file + " again.\n");
     return 0;
