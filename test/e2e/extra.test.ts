@@ -88,22 +88,38 @@ test("all succeeds with the network blocked once Pele is in its cache (sandbox-e
 
 test("e2e 4: hostile SVG in the page block runs no script and loads nothing in a browser", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-page-"));
-  const evil = '<svg xmlns="http://www.w3.org/2000/svg" onload="window.__pwned=1"><script>window.__pwned=2</script><image href="https://example.com/x.png"/><text>shop</text></svg>';
+  // every way an SVG can run code or fetch: a load handler, a script, an outside image, a click handler, a javascript link, an HTML image inside
+  const evil =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" onload="window.__pwned=1"><script>window.__pwned=2</script><image href="https://example.com/x.png"/>' +
+    '<g class="pele-node pele-state" data-id="s0" onclick="window.__pwned=4"><rect width="50" height="20"/><text>shop</text></g>' +
+    '<a href="javascript:window.__pwned=5"><text y="40">link</text></a><foreignObject><img src="https://example.com/y.png" onerror="window.__pwned=6"/></foreignObject></svg>';
+  const machine = {
+    id: "m", name: "M <!--", treatment: "modelled", loss: "l", scores: { harm: "high" }, states: [{ id: "a", name: "A", means: "x" }], events: [], cells: [], kinds: [], leads: [], carriers: [], writers: [],
+    model: { bounds: "b", leavesOut: "l", rules: [], runs: [{ config: "a.cfg", kind: "code", rules: [], checked: { verdicts: [], states: 1 } }] },
+  };
   const data = {
-    ledger: { project: "</script><script>window.__pwned=3</script>", machines: [{ id: "m", name: "M <!--", treatment: "modelled", loss: "l", model: { runs: [{ config: "a.cfg" }] } }] },
-    maps: { m: { wide: { svg: evil, nodes: {}, edges: [] }, tall: { svg: evil, nodes: {}, edges: [] } } },
-    charts: { "m/a": evil },
+    ledger: { schema: "implicit-to-explicit/ledger@1", project: "</script><script>window.__pwned=3</script>", scope: "s", commit: "abc1234", coverage: [], questions: [], machines: [machine] },
+    maps: { m: { wide: { svg: evil, nodes: { a: "s0" }, edges: [] }, tall: { svg: evil, nodes: { a: "s0" }, edges: [] } } },
+    charts: { "m/a.cfg": evil },
   };
   const page = path.join(dir, "index.html");
   fs.writeFileSync(page, buildPage(fs.readFileSync(path.join(REPO, "skills/implicit-to-explicit/assets/viewer.html"), "utf8"), data));
   const session = "ledger-e2e4-" + process.pid;
   const ab = (...a: string[]) => spawnSync("agent-browser", ["--session", session, ...a], { encoding: "utf8", timeout: 60_000 });
   try {
-    const open = ab("open", "file://" + page);
+    // the machine's own view, where the page puts the drawing into the document
+    const open = ab("open", "file://" + page + "#m");
     if (open.status !== 0) throw new Error(open.stdout + open.stderr);
-    ab("wait", "--fn", "document.images.length === 2 && [...document.images].every(i => i.complete)");
-    const pwned = ab("eval", "String(window.__pwned) + ' ' + document.title + ' ' + document.querySelectorAll('h2').length").stdout.trim();
-    if (!pwned.includes("undefined") || !pwned.includes(" 1")) throw new Error("page state: " + pwned);
+    ab("wait", "--fn", "!!document.querySelector('svg [data-id=s0]')");
+    // a click on the hostile state, as a reader would
+    ab("click", "svg [data-id=s0]");
+    const probe =
+      "JSON.stringify({ pwned: String(window.__pwned), drawn: document.querySelectorAll('svg [data-id=s0]').length > 0 && document.body.textContent.includes('shop'), name: document.querySelector('h1').textContent, " +
+      "bad: document.querySelectorAll('svg script, svg image, svg img, svg foreignObject, [href^=javascript]').length + [...document.querySelectorAll('svg, svg *')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name))).length })";
+    const state = ab("eval", probe).stdout.trim();
+    const got = JSON.parse(JSON.parse(state));
+    // drawn: the hostile drawing is really in the page, so the checks below are not empty
+    if (got.pwned !== "undefined" || got.drawn !== true || got.name !== "M <!--" || got.bad !== 0) throw new Error("page state: " + state);
     const net = ab("network", "requests").stdout;
     if (/https?:\/\//.test(net.replace(/data:[^\s]*/g, ""))) throw new Error("network request: " + net.slice(0, 500));
   } finally {

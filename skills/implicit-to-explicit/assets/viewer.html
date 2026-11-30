@@ -787,8 +787,13 @@ function chartButton(x, r) {
 function cleanSvg(text) {
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
   const svg = doc.documentElement; if (!svg || svg.nodeName !== "svg") return h("p", { class: "muted" }, "The picture could not be read.");
-  svg.querySelectorAll("script,style,foreignObject").forEach((n) => n.remove());
-  for (const el of svg.querySelectorAll("*")) for (const a of [...el.attributes]) if (/^on/i.test(a.name)) el.removeAttribute(a.name);
+  // A drawing is shapes and text. Nothing in it may run code or fetch: no script, no handler, no link, no outside picture, no animation that could set one.
+  svg.querySelectorAll("script,style,foreignObject,image,a,use,iframe,object,embed,audio,video,animate,animateTransform,animateMotion,set").forEach((n) => n.remove());
+  const outside = (v) => /url\(\s*["']?(?!#)/i.test(v);
+  for (const el of [svg, ...svg.querySelectorAll("*")]) for (const a of [...el.attributes]) {
+    const n = a.name.toLowerCase();
+    if (/^on/.test(n) || ((n === "href" || n.endsWith(":href")) && !a.value.trim().startsWith("#")) || outside(a.value)) el.removeAttribute(a.name);
+  }
   return document.importNode(svg, true);
 }
 function openSvg(title, sub, text) {

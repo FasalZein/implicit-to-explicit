@@ -143,7 +143,8 @@ test("e2e 5 and 6: all in a git worktree (.git is a file) writes a report and a 
   // the report draws the machine as a Mermaid block, the same text as order.mmd
   if (!md.includes("```mermaid\n" + fs.readFileSync(path.join(shop, "docs/state-machines/order/order.mmd"), "utf8") + "```")) throw new Error("report lacks the Mermaid block");
   const outside = html.replace(block, "");
-  if (/https?:|@import|src=["']\/\//.test(outside)) throw new Error("network reference");
+  // the SVG and XHTML namespace names are identifiers that a browser never fetches
+  if (/https?:|@import|src=["']\/\//.test(outside.replaceAll(/http:\/\/www\.w3\.org\/(2000\/svg|1999\/xlink|1999\/xhtml)/g, ""))) throw new Error("network reference");
   const check = ledger(dir, ["check", file, "--done"], shop);
   if (check.status !== 2) throw new Error("fixture should have open work, exit " + check.status + "\n" + check.out);
   fs.rmSync(dir, { recursive: true });
