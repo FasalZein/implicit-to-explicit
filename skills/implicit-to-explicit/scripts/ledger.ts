@@ -7,7 +7,7 @@ import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildPage, machineMap, machineMermaid, parseStatechart, renderReport, splitStep, type PeleGraph } from "./build.ts";
 import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
-import { applyAnswers, changesSince, classify, outline } from "./agent.ts";
+import { applyAnswers, changesSince, classify, outline, outlineFastCheck } from "./agent.ts";
 import { merge, moduleName, scaffold } from "./scaffold.ts";
 import { generatedBase, validate, type Findings } from "./validate.ts";
 
@@ -456,10 +456,10 @@ async function tryCmd(l: Loaded, tools: Tools, io: Io, only: string | null, runs
   return status;
 }
 
-function outlineCmd(l: Loaded, io: Io, ref: string | undefined): number {
+function outlineCmd(l: Loaded, io: Io, ref: string | undefined, fastCheck: boolean): number {
   if (!guard(l, io, "outline")) return 1;
   try {
-    io.out(outline(l.ledger, ref ?? ""));
+    io.out((fastCheck ? outlineFastCheck : outline)(l.ledger, ref ?? ""));
     return 0;
   } catch (e) {
     io.err((e as Error).message + "\n");
@@ -534,7 +534,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
     }
   }
   if (cmd === "scaffold") return scaffoldCmd(l, io, rest[0]);
-  if (cmd === "outline") return outlineCmd(l, io, rest[0]);
+  if (cmd === "outline") return outlineCmd(l, io, rest.find((x) => !x.startsWith("--")), flags.has("--fast-check"));
   if (cmd === "answers") return answersCmd(l, io, rest[0]);
   // all: each step reloads the ledger, so that it sees what the step before wrote
   if (l.findings.errors.length) {

@@ -10,8 +10,11 @@ function runFor(m: J, rule: string): J | null {
   return runs.sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
-// The test outline of a lead, from its checked bug path. Throws with the bad value when it cannot.
-export function outline(l: J, ref: string): string {
+type Step = { step: string; before: J; after: J; events: string[]; lines: string[]; assumed: string | null };
+type Plan = { m: J; lead: J; run: J; rule: J; steps: Step[]; stateName: (id: string | null, label: string) => string };
+
+// The lead, its run and the steps of its checked bug path. Throws with the bad value when it cannot.
+function plan(l: J, ref: string): Plan {
   const parts = ref.split("/");
   if (parts.length !== 2) throw new Error("outline: write machine-id/lead-id, got " + show(ref));
   const m = l.machines.find((x: J) => x.id === parts[0]);
@@ -26,12 +29,8 @@ export function outline(l: J, ref: string): string {
     const name = m.states.find((s: J) => s.id === id).name;
     return name === label ? name : name + " (" + label + ")";
   };
-  const rule = m.model.rules.find((r: J) => r.id === lead.rule);
-  const o: string[] = [];
-  o.push("Test outline for " + m.id + "/" + lead.id + ": " + lead.text);
-  o.push("From the bug path of the run " + run.config + ". Write it as a test of the project's own kind.", "");
   const path: J[] = run.checked.path;
-  o.push("Start: " + stateName(path[0].state, path[0].label) + ".");
+  const steps: Step[] = [];
   for (let i = 1; i < path.length; i++) {
     const before = path[i - 1];
     const after = path[i];
@@ -39,17 +38,89 @@ export function outline(l: J, ref: string): string {
     const cells = (m.cells ?? []).filter((c: J) => c.state === before.state && c.results.some((r: J) => (r.outcome === "moves" || r.outcome === "unspecified") && r.to === after.state));
     const events = cells.map((c: J) => m.events.find((e: J) => e.id === c.event).name);
     const lines = cells.flatMap((c: J) => c.results.filter((r: J) => r.to === after.state && r.at).flatMap((r: J) => r.at));
-    const assumed = cells.length === 0 || cells.some((c: J) => c.results.some((r: J) => r.outcome === "unspecified" && r.to === after.state));
-    let line = i + ". " + after.step + " (event: " + (events.length ? events.join(" or ") : "no cell of the table takes this step") + "): from " + stateName(before.state, before.label) + " to " + stateName(after.state, after.label) + ".";
-    line += lines.length ? " Code: " + lines.join(", ") + "." : "";
-    if (assumed) {
-      line += " ASSUMED: prove this in the real code first" + (cells.length === 0 ? "; the table has no cell that takes this step" : "; the code leaves this step unspecified") + ".";
-    }
-    o.push(line);
+    const unspecified = cells.some((c: J) => c.results.some((r: J) => r.outcome === "unspecified" && r.to === after.state));
+    const assumed = cells.length === 0 ? "the table has no cell that takes this step" : unspecified ? "the code leaves this step unspecified" : null;
+    steps.push({ step: after.step, before, after, events, lines, assumed });
   }
+  return { m, lead, run, rule: m.model.rules.find((r: J) => r.id === lead.rule), steps, stateName };
+}
+
+// The test outline of a lead, as text for an agent.
+export function outline(l: J, ref: string): string {
+  const { m, lead, run, rule, steps, stateName } = plan(l, ref);
+  const o: string[] = [];
+  o.push("Test outline for " + m.id + "/" + lead.id + ": " + lead.text);
+  o.push("From the bug path of the run " + run.config + ". Write it as a test of the project's own kind.", "");
+  const first = run.checked.path[0];
+  o.push("Start: " + stateName(first.state, first.label) + ".");
+  steps.forEach((s, k) => {
+    let line = k + 1 + ". " + s.step + " (event: " + (s.events.length ? s.events.join(" or ") : "no cell of the table takes this step") + "): from " + stateName(s.before.state, s.before.label) + " to " + stateName(s.after.state, s.after.label) + ".";
+    line += s.lines.length ? " Code: " + s.lines.join(", ") + "." : "";
+    if (s.assumed) line += " ASSUMED: prove this in the real code first; " + s.assumed + ".";
+    o.push(line);
+  });
   if (lead.assumes) o.push("", "ASSUMED by the lead: " + lead.assumes + " Prove this in the real code first.");
   o.push("", "The rule that must break: " + rule.id + ": " + rule.says);
   o.push("The loss to assert on: " + m.loss + (lead.harm ? " (" + lead.harm + ")" : ""));
+  return o.join("\n") + "\n";
+}
+
+// a comment that stays one comment: no line terminator of any kind
+const cm = (s: string) => s.replace(/[\r\n\u2028\u2029]+/g, " ");
+// a string literal; U+2028 and U+2029 escaped too, for older parsers
+const lit = (s: string) => JSON.stringify(s).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+
+// The test of a lead as TypeScript on fast-check's commands and scheduler. Text only: the tool does not
+// depend on fast-check. The model side comes from the table; the real side is a marked place.
+export function outlineFastCheck(l: J, ref: string): string {
+  const { m, lead, run, rule, steps, stateName } = plan(l, ref);
+  const first = run.checked.path[0];
+  const o: string[] = [];
+  o.push("// Test for " + cm(m.id + "/" + lead.id) + ": " + cm(lead.text));
+  o.push("// From the bug path of the run " + cm(run.config) + " (rule " + cm(rule.id) + ": " + cm(rule.says) + ").");
+  o.push("// Ask the owner before adding fast-check to the project. The scheduler orders only the waits this test");
+  o.push("// wraps with it (s.schedule, s.scheduleFunction), not another process.");
+  const assumed = steps.map((s, k) => [s, k] as const).filter(([s]) => s.assumed);
+  if (lead.assumes || assumed.length) {
+    o.push("// ASSUMED: prove this in the real code first:");
+    if (lead.assumes) o.push("//   " + cm(lead.assumes));
+    for (const [s, k] of assumed) o.push("//   step " + (k + 1) + " (" + cm(s.step) + "): " + s.assumed);
+  }
+  o.push('import assert from "node:assert/strict";', 'import { test } from "node:test";', 'import fc, { type AsyncCommand } from "fast-check";', "");
+  o.push("type Model = { state: string | null };");
+  o.push("type Real = Record<string, unknown>; // TODO(real code): the project's objects under test", "");
+  steps.forEach((s, k) => {
+    o.push("// step " + (k + 1) + ": " + cm(s.step) + (s.events.length ? " (event: " + cm(s.events.join(" or ")) + ")" : "") + (s.lines.length ? "; code: " + cm(s.lines.join(", ")) : ""));
+    if (s.assumed) o.push("// ASSUMED: prove this in the real code first; " + s.assumed + ".");
+    o.push("class Step" + (k + 1) + " implements AsyncCommand<Model, Real> {");
+    o.push("  check(m: Readonly<Model>): boolean {");
+    o.push("    return m.state === " + (s.before.state === null ? "null" : lit(s.before.state)) + "; // " + cm(stateName(s.before.state, s.before.label)));
+    o.push("  }");
+    o.push("  async run(m: Model, real: Real): Promise<void> {");
+    o.push("    // TODO(real code): " + cm(s.step) + ": call the project's code here, through the scheduler for each wait");
+    o.push("    void real;");
+    o.push("    m.state = " + (s.after.state === null ? "null" : lit(s.after.state)) + "; // " + cm(stateName(s.after.state, s.after.label)));
+    o.push("  }");
+    o.push("  toString(): string {");
+    o.push("    return " + lit(s.step) + ";");
+    o.push("  }");
+    o.push("}", "");
+  });
+  o.push("// the loss to assert on: " + cm(m.loss));
+  o.push("function lossHappened(real: Real): boolean {");
+  o.push('  throw new Error("TODO(real code): read from the project whether the loss happened: " + JSON.stringify(real));');
+  o.push("}", "");
+  o.push("test(" + lit(lead.text) + ", async () => {");
+  o.push("  await fc.assert(");
+  o.push("    fc.asyncProperty(fc.scheduler(), async (s) => {");
+  o.push("      const model: Model = { state: " + (first.state === null ? "null" : lit(first.state)) + " }; // " + cm(stateName(first.state, first.label)));
+  o.push("      const real: Real = {}; // TODO(real code): set up the project's objects in that state");
+  o.push("      const commands = [" + steps.map((_, k) => "new Step" + (k + 1) + "()").join(", ") + "];");
+  o.push("      await fc.scheduledModelRun(s, () => ({ model, real }), commands);");
+  o.push("      assert.equal(lossHappened(real), false, " + lit(m.loss) + ");");
+  o.push("    }),");
+  o.push("  );");
+  o.push("});");
   return o.join("\n") + "\n";
 }
 

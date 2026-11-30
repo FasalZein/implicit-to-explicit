@@ -3,7 +3,12 @@ import { test } from "node:test";
 import * as hegel from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import { validate } from "../../skills/implicit-to-explicit/scripts/validate.ts";
-import { outline } from "../../skills/implicit-to-explicit/scripts/agent.ts";
+import { outline, outlineFastCheck } from "../../skills/implicit-to-explicit/scripts/agent.ts";
+import { stripTypeScriptTypes } from "node:module";
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { drawLedger, ctxOf, words } from "./gen.ts";
 
 type J = Record<string, any>;
@@ -136,3 +141,77 @@ test("outline: an unknown machine or lead, or a malformed reference, is an error
     const bad = parts.length !== 2 ? ref : !g.ledger.machines.some((x: J) => x.id === parts[0]) ? parts[0] : parts[1];
     if (!msg.includes(show(bad))) throw new Error(show(ref) + " gave " + show(msg));
   }));
+
+// Seventh batch: outline --fast-check. Every generated test is also type-checked once, at the end, with the
+// typescript development dependency (tsc), against a stub of the part of fast-check it uses.
+const tsDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-fc-"));
+let tsCount = 0;
+const litOf = (s: string) => JSON.stringify(s).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+test("outline --fast-check: one command per step in order, the table's states, marked places, assumed steps, the loss", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const m = g.ledger.machines[0];
+    const run = m.model.runs.find((r: J) => r.kind === "broken on purpose");
+    tc.assume(run !== undefined);
+    m.leads[0].rule = run.rules[0].rule;
+    if (tc.draw(gs.booleans(), "null label")) m.model.chartStates.push({ label: "spans states", state: null, note: "n" });
+    if (tc.draw(gs.booleans(), "assumes")) m.leads[0].assumes = words(tc, "assumes");
+    m.loss = words(tc, "loss") + " \u2028 */ \" ` $" + "{x}";
+    const labels: J[] = m.model.chartStates;
+    const n = tc.draw(gs.integers({ minValue: 2, maxValue: 7 }), "steps");
+    const p = Array.from({ length: n }, (_, i) => {
+      const c = labels[tc.draw(gs.integers({ minValue: 0, maxValue: labels.length - 1 }), "label " + i)];
+      return { step: i === 0 ? null : words(tc, "step") + " " + i, label: c.label, state: c.state };
+    });
+    run.checked.path = p;
+    const text = outlineFastCheck(g.ledger, m.id + "/L1");
+    stripTypeScriptTypes(text); // throws on a syntax error
+    fs.writeFileSync(path.join(tsDir, "t" + tsCount++ + ".ts"), text);
+    const lines = text.split("\n");
+    const at = (k: number) => lines.findIndex((x) => x.startsWith("class Step" + k + " "));
+    for (let k = 1; k < n; k++) {
+      const i = at(k);
+      if (i < 0 || (k > 1 && i < at(k - 1))) throw new Error("command " + k + " missing or out of order");
+      const body = lines.slice(i, i + 13).join("\n");
+      const lit = (s: string | null) => (s === null ? "null" : litOf(s));
+      if (!body.includes("return m.state === " + lit(p[k - 1].state) + ";")) throw new Error("step " + k + " check");
+      if (!body.includes("m.state = " + lit(p[k].state) + ";")) throw new Error("step " + k + " model side");
+      if (!body.includes("// TODO(real code): ")) throw new Error("step " + k + " has no marked place");
+      if (!body.includes("return " + litOf(p[k].step as string) + ";")) throw new Error("step " + k + " name");
+      const b = p[k - 1].state;
+      const rs = (m.cells as J[]).filter((c) => c.state === b).flatMap((c) => c.results).filter((r: J) => (r.outcome === "moves" || r.outcome === "unspecified") && r.to === p[k].state);
+      const assumed = rs.length === 0 || rs.some((r: J) => r.outcome === "unspecified");
+      if (lines[i - 1].startsWith("// ASSUMED: prove this in the real code first") !== assumed) throw new Error("step " + k + " assumed=" + assumed);
+    }
+    if (lines.some((x) => x.startsWith("class Step" + n + " "))) throw new Error("one command too many");
+    // the assumptions are marked first, before the code
+    const firstAssumed = lines.findIndex((x) => x.startsWith("// ASSUMED"));
+    const anyAssumed = Boolean(m.leads[0].assumes) || lines.some((x) => x.startsWith("// ASSUMED: prove this in the real code first;"));
+    if (anyAssumed && (firstAssumed < 0 || firstAssumed > lines.findIndex((x) => x.startsWith("import ")))) throw new Error("the assumed step is not marked first");
+    if (!text.includes("assert.equal(lossHappened(real), false, " + litOf(m.loss) + ");")) throw new Error("the final assertion is not on the loss");
+  }, { testCases: 40 }));
+
+test.after(() => {
+  // the typescript development dependency checks every generated test; only fast-check itself is missing
+  // the part of fast-check's API the printed test uses, as fast-check 3 and 4 document it (a stub: fast-check
+  // is not a dependency of this repository, and the printed test is never run here)
+  fs.writeFileSync(path.join(tsDir, "fast-check.d.ts"), [
+    'declare module "fast-check" {',
+    "  export interface Scheduler { schedule<T>(p: PromiseLike<T>, label?: string): Promise<T> }",
+    "  export interface Arbitrary<T> { readonly _t?: T }",
+    "  export interface AsyncCommand<Model extends object, Real> { check(m: Readonly<Model>): boolean | Promise<boolean>; run(m: Model, r: Real): Promise<void>; toString(): string }",
+    "  export interface AsyncPropertyWithHooks<Ts> { readonly _ts?: Ts }",
+    "  function scheduler(): Arbitrary<Scheduler>;",
+    "  function asyncProperty<T>(a: Arbitrary<T>, f: (t: T) => Promise<unknown>): AsyncPropertyWithHooks<[T]>;",
+    "  function assert<Ts>(p: AsyncPropertyWithHooks<Ts>): Promise<void>;",
+    "  function scheduledModelRun<Model extends object, Real>(s: Scheduler, setup: () => { model: Model; real: Real }, cmds: Iterable<AsyncCommand<Model, Real>>): Promise<void>;",
+    "  const fc: { scheduler: typeof scheduler; asyncProperty: typeof asyncProperty; assert: typeof assert; scheduledModelRun: typeof scheduledModelRun };",
+    "  export default fc;",
+    "}",
+  ].join("\n") + "\n");
+  const files = fs.readdirSync(tsDir).map((f) => path.join(tsDir, f));
+  const r = spawnSync(path.resolve("node_modules/.bin/tsc"), ["--ignoreConfig", "--noEmit", "--strict", "--skipLibCheck", "--target", "es2022", "--module", "nodenext", "--moduleResolution", "nodenext", "--types", "node", "--typeRoots", path.resolve("node_modules/@types"), ...files], { encoding: "utf8" });
+  const bad = (r.stdout + r.stderr).split("\n").filter((x) => /error TS/.test(x));
+  fs.rmSync(tsDir, { recursive: true });
+  if (tsCount === 0 || bad.length) throw new Error("tsc on " + tsCount + " generated tests:\n" + bad.slice(0, 5).join("\n"));
+});
