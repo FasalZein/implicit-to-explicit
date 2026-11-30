@@ -1,6 +1,6 @@
 # The ways a machine goes wrong
 
-Run every kind and every parity below over each machine. Each hit is a lead in the ledger. A state bug needs an earlier event, a second actor, or stored data from an earlier run. A call that fails on fresh state is another sort of bug and is outside this skill.
+Run every kind and every parity below over each machine. Each hit is a lead. Each kind and parity gets its `kinds` entry in the ledger, named by its bold name in lower case: its leads, or why it cannot occur here. A state bug needs an earlier event, a second actor, or stored data from an earlier run. A call that fails on fresh state is another sort of bug and is outside this skill.
 
 ## Kinds
 
@@ -27,8 +27,23 @@ A missing line does not show up when you read the lines that are there. Compare 
 - **Siblings.** List every writer of one value, and the calls that each makes beside the write: save, notify, invalidate, release. A writer that skips a call that its siblings make is a lead.
 - **Pairs.** Where the code has both sides of a pair, each path that runs one side must reach the other.
 - **Suspensions.** For each await whose continuation writes shared state, list what can run meanwhile: the same operation again, a close, a reset, a new attempt. Each one that the continuation does not detect is a lead of its own, and an action in the model.
-- **Overlaps.** For each pair of writers of one record that can run at the same time, a writer with itself included, ask what the later write erases. Each pair is a lead of its own.
+- **Overlaps.** For each pair of writers of one record that can run at the same time, a writer with itself included, find the gap where the second one gets in, and ask what the later write erases. Each pair with a gap is a lead of its own. A pair with no gap runs in one piece: say so in the entry's `none`, with the line that shows it.
 - **Cases.** For each status value, list every place that branches on its siblings.
+
+## The hand part of a model
+
+`scaffold` writes the table: one variable for the state, one action for each event, a guard constant for each branch of a cell. Add what a lead needs outside its markers:
+
+- **The state as the code stores it**: one variable for each flag, field or column that a lead needs. A single variable for the intended state reaches only the intended states.
+- **One action for each write site**: a read and the later write are two actions, unless a lock is held across both, the write is conditional on the value read, or the transaction is serializable. A transaction at the default isolation leaves them two.
+- **Guards from lines of code**: each guard cites its `file:line` in a comment. A check that the code lacks stays out of the model, so the action stays enabled there; this is how an `unspecified` cell becomes a path the checker finds. Where a branch of a cell depends on a stored value, define its `When_…` constant from that variable.
+- **The world acts**: a second caller, a crash between two writes, a retry, an event that comes twice, late or out of order, each as an action. Wherever code can run at the same time as itself, model two callers, and bound the world with a `CONSTRAINT`, so that a state where the bound ran out is not checked as a dead end.
+- **Two machines in one model** when a lead crosses them: all of the one, and of the other only the values and steps that the lead needs.
+- **One rule for each lead**, written from what the machine should do, apart from what the code does; each kind above names its rule.
+- **An assumption as a run of its own**: a step the code does not settle becomes a guard constant, switched on in a run of kind `lead` whose `differs` says what it assumes. A break there marks the lead `checked under an assumption`, and its `assumes` names the step.
+- **Plain words for the new parts**: extend the view's `state` and `step` for each variable and action you add.
+
+Small bounds find most design bugs: two callers and two or three retries.
 
 ## What clears a lead
 
