@@ -1,0 +1,26 @@
+diff --git a/src/invoices/service.ts b/src/invoices/service.ts
+index 69b61ea..85645a2 100644
+--- a/src/invoices/service.ts
++++ b/src/invoices/service.ts
+@@ -40,16 +40,19 @@ export async function issueInvoice(ctx: AppContext, id: string): Promise<Invoice
+   if (invoice.status === "issued" || invoice.status === "paid") return invoice;
+   if (invoice.status !== "draft") throw new DomainError("invoice.not_draft", `invoice ${id} is ${invoice.status}`);
+   assertWithinCredit(customers(ctx.db).require(invoice.customerId), invoice.totalCents);
+-  return finalizeIssue(ctx, id);
++  return finalizeIssue(ctx, id, true);
+ }
+ 
+ /** Assigns the number and books the amount on the customer's balance. */
+-export async function finalizeIssue(ctx: AppContext, id: string): Promise<Invoice> {
++export async function finalizeIssue(ctx: AppContext, id: string, checkCredit = false): Promise<Invoice> {
+   const draft = invoices(ctx.db).require(id);
+   await ctx.hooks.run("invoices.finalizeIssue.loaded");
+   if (draft.status !== "draft") throw new DomainError("invoice.not_draft", `invoice ${id} is ${draft.status}`);
+   const number = await nextInvoiceNumber(ctx);
+   const issued = ctx.db.transaction(() => {
++    const current = invoices(ctx.db).require(id);
++    if (current.status !== "draft") throw new DomainError("invoice.not_draft", `invoice ${id} is ${current.status}`);
++    if (checkCredit) assertWithinCredit(customers(ctx.db).require(current.customerId), current.totalCents);
+     const row = invoices(ctx.db).update(id, { status: "issued", number, issuedAt: ctx.clock.now() });
+     adjustBalance(ctx, row.customerId, row.totalCents);
+     return row;

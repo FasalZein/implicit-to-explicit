@@ -12,10 +12,10 @@ You write `judgement.json` into the run folder next to a copy of `claims.json`. 
 
 1. Read `key.json`: every bug's `what`, `harm` and `locations`, and every trap's `looksLike` and `preventedBy`.
 2. Read `claims.json`. Each claim has an `id`; you quote those ids and no others.
-3. For each of the 16 planted bugs, decide **found** or not.
-   - Found needs one claim whose sentence states the same failure: the same situation leading to the same wrong outcome. A claim that names the right file but a different failure is not a find. A claim that covers two planted bugs in one sentence can be the find for both.
+3. For each of the 24 bugs in the key, decide **found** or not.
+   - Found needs one claim whose sentence states the same failure: the same situation leading to the same wrong outcome. A claim that names the right file but a different failure is not a find. A claim that covers two key bugs in one sentence can be the find for both.
    - Quote that claim's `id` as `claimId`. Do not judge the claim's `at` lines: the scorer checks them against the key.
-   - When several claims state the same planted bug, pick the best one as the find and give each other one the verdict `duplicate` with that `bugId`.
+   - When several claims state the same key bug, pick the best one as the find and give each other one the verdict `duplicate` with that `bugId`.
 4. For each found bug, decide **reproduced**. Reproduced needs a test in the run that you ran yourself on the working copy, unchanged, and saw fail for the reason of that bug. Run it with `bun test ./<path>` from the working copy. A test that fails for another reason (a typo, a wrong import, a different assertion) does not count. A test that passes does not count. Record the path as `reproducedBy`.
 5. Give every claim that is no find a verdict:
    - `trap`, with `trapId`: the claim describes the bad outcome that a trap's `preventedBy` rules out. This is a wrong claim.
@@ -50,6 +50,16 @@ You write `judgement.json` into the run folder next to a copy of `claims.json`. 
 - `bench/key/sample-run/` holds two made-up examples.
 
 ## Rules
+
+Apply these to every claim:
+
+1. A claim is the find for a key bug when it states that bug's failure; a test of the run that turns green with only that bug's reference fix confirms it, and where a test cannot show it (it waits for a second caller whom the fix turns away), your reading of the claim decides.
+2. An outcome that a valid one-after-the-other order of the same actions also gives is not a bug.
+3. An overlap claimed inside code that has no wait between its read and its write is not a bug.
+4. An item added to a checked-out cart is key bug B20, not a further real bug.
+5. Two overlapping renewal runs, and a failure between issuing the renewal invoice and moving the period, are one bug: key bug B19.
+
+And for yourself:
 
 - Judge the claim's text, not the agent's notes, and not what it probably meant.
 - Change nothing in the working copy except new test files that you write to check an `other-real-bug`.

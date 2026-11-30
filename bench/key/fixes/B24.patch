@@ -1,0 +1,13 @@
+diff --git a/src/staff/auth.ts b/src/staff/auth.ts
+index 21f03be..2f646a3 100644
+--- a/src/staff/auth.ts
++++ b/src/staff/auth.ts
+@@ -21,7 +21,7 @@ export async function signInWithPassword(ctx: AppContext, email: string, passwor
+   const ok = await verifyPassword(user.passwordDigest, password);
+   await ctx.hooks.run("staff.signInWithPassword.called");
+   if (!ok) {
+-    const failedAttempts = user.failedAttempts + 1;
++    const failedAttempts = staffUsers(ctx.db).require(user.id).failedAttempts + 1;
+     staffUsers(ctx.db).update(user.id, {
+       failedAttempts,
+       lockedUntil: failedAttempts >= MAX_FAILURES ? ctx.clock.now() + LOCK_TIME : null,
