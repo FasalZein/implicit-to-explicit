@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>State machines</title>
 <!-- The page of the implicit-to-explicit skill. One file, no network: the build tool fills #ledger-data with
-     { "ledger": <ledger>, "pictures": { "<machine id>": "<svg>" }, "charts": { "<machine id>/<config without .cfg>": "<svg>" } }.
+     { "ledger": <ledger>, "maps": { "<machine id>": { "svg": "<Pele svg>", "nodes": { "<svg data-id>": "<state id>" }, "edges": [ { "id", "from", "to", "events", "undecided" } ] } }, "charts": { "<machine id>/<config without .cfg>": "<svg>" } }.
      Escape every "<" in the JSON as \u003c so the data cannot close this script element. -->
 <style>
 :root{color-scheme:light dark;
