@@ -139,11 +139,13 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       if (tc.draw(gs.booleans(), "null label")) chartStates.push({ label: "spans states", state: null, note: words(tc, "note") });
       if (chartStates.length && tc.draw(gs.booleans(), "label lead")) chartStates[0].lead = "L1";
       const withChart = tc.draw(gs.booleans(), "chart");
+      // the label of the path step: any chart label, the one with no single state too (A4)
+      const stepLabel = chartStates.length ? chartStates[tc.draw(gs.integers({ minValue: 0, maxValue: chartStates.length - 1 }), "path label")] : null;
       const checked = (rs: J[]) => ({
         engine: "TLC2 Version 2.19 (everystate 0.4.3)",
         states: 7,
         verdicts: rs.map((r) => ({ rule: r.rule, verdict: r.expect })),
-        ...(rs.some((r) => r.expect === "breaks") ? { path: chartStates.length ? [{ step: null, label: chartStates[0].label, state: chartStates[0].state }] : [] } : {}),
+        ...(rs.some((r) => r.expect === "breaks") ? { path: stepLabel ? [{ step: null, label: stepLabel.label, state: stepLabel.state }] : [] } : {}),
         ...(withChart ? { chart: dir + "/charts/x.svg" } : { chart: null, chartNote: words(tc, "chart note") }),
       });
       const codeRules = rules.map((r) => ({ rule: r.id, expect: "holds" }));

@@ -300,7 +300,7 @@ export function renderReport(l: J, ledgerDir: string): string {
           o.push(c.chart !== null ? "- Chart: [" + e(run.config) + "](" + link(c.chart) + ")" : "- No chart: " + e(c.chartNote));
           if (c.path?.length) {
             o.push("", "Bug path:", "");
-            c.path.forEach((s: J, k: number) => o.push(k + 1 + ". " + (s.step !== null ? e(s.step) + ": " : "") + e(s.label) + " (" + e(s.state) + ")"));
+            c.path.forEach((s: J, k: number) => o.push(k + 1 + ". " + (s.step !== null ? e(s.step) + ": " : "") + e(s.label) + (s.state !== null ? " (" + e(s.state) + ")" : "")));
           }
         }
         o.push("");
