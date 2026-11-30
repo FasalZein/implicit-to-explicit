@@ -27,14 +27,14 @@ Pictures and charts are drawn with Pele, at the version held in `scripts/render.
 - **id**: machine, state and event ids match `^[a-z0-9]+(-[a-z0-9]+)*$`; lead ids `^[A-Za-z][A-Za-z0-9-]*$`, best a name that says what the lead is ("L-approve-twice"); question ids `^Q[0-9]+$`; rule ids `^[A-Za-z][A-Za-z0-9]*$`. Each is unique in its list. Lead, state, event and rule ids are local to their machine; a question names a lead as `machine-id/lead-id`.
 - **path**: POSIX, relative to the repository root, with no `./`, no `..`, no leading or trailing `/`.
 - **at**: a list of `path:N` or `path:N-M` strings with 1 ≤ N ≤ M. `steps[].at` and `missing.at` hold one such string.
-- **reader text**: every string except ids, enum values, paths, `at`, `clearedBy`, `stored`, `command`, `config`, `engine`, `commit`, `project`, `schema` and `updated`. Write it for a reader who reads no code, in the project's own nouns.
+- **reader text**: every string except ids, enum values, paths, `at`, `clearedBy`, `stored`, `command`, `config`, `engine`, `commit`, `project`, `schema`, `updated` and a question's `answer` (the owner's own words). Write it for a reader who reads no code, in the project's own nouns.
 - **(tool)**: written only by the tool: `picture` and `run.checked`.
 - **Fields of** lines list every key an object may have. A plain field is required; `?` marks an optional field; `*` marks a field that a condition stated beside it makes required, or absent. Every required string is non-empty. Every key not listed is an error (rule 1).
 
 ## Objects
 
 Fields of top: `schema`, `project`, `scope`, `commit`, `updated`, `coverage`, `machines`, `questions`.
-`schema` is `"implicit-to-explicit/ledger@1"`. `commit` is the code the ledger describes. `machines` are in rank order, the worst harm first.
+`schema` is `"implicit-to-explicit/ledger@1"`. `commit` is the code the ledger describes: a commit hash of 7 to 40 lowercase hexadecimal digits (rule 1), which `changed` passes to git as data. `machines` are in rank order, the worst harm first.
 
 Fields of coverage: `area`, `inScope`, `files`, `read`, `by`, `note*`, `machines`.
 One entry for each area the run read, also an area outside the scope that a machine draws on (`inScope: false`). An area is a folder or one file. `files` counts non-test files. "cited lines": only the lines the ledger cites were read; it is allowed only outside the scope. `note` is required unless `read` is "in full". `machines` lists machine ids, `[]` when none was found.
@@ -143,7 +143,7 @@ Errors: the file is wrong. Every error names its JSON path, such as `machines[2]
 1. **Rule 1, shape.** It parses; every required field is present and non-empty, and a field marked absent is absent; every enum value is known; no unknown key; ids, paths and at strings have their form; a machine with cells has one start state; at most one event creates; "otherwise" only on a last result; "cited lines" only outside the scope; at most one rule of a run expects "breaks"; `checked.path` exactly when a rule breaks. The conditional fields of coverage, results, kinds, chart labels and `checked` are rule 1; those of leads are rule 4; `differs` is rule 5.
 2. **Rule 2, references.** Ids are unique in their list; every reference resolves inside its own machine; a question's leads are `machine-id/lead-id` and agree with each lead's `question`; no second cell for a pair, no config twice in a machine, no two states or events of a machine with one name, no chart label twice; no result moves into or out of a "broken only" state.
 3. **Rule 3, witnesses.** Every "unspecified" result names a lead; every "no meaning" state is in the `states` of a lead of its machine; every "broken only" state is the `state` of a chart label.
-4. **Rule 4, leads.** Every lead has the fields its result and mark require.
+4. **Rule 4, leads.** Every lead has the fields its result and mark require; a finding of a high-harm machine has an `attempt`; an attempt's outcome agrees with the lead's result and mark.
 5. **Rule 5, runs.** A "finding" run has a lead of its machine with that run's breaking rule and the mark "replayed" or "replayed (fault)"; a "reaches" run expects a rule to break; `differs` is present exactly on "reaches", "lead", "broken on purpose" and "possible fix" runs.
 6. **Rule 6, plain words.** Reader text holds no `|->`, `<<`, `@@`, whole-word `TRUE` or `FALSE`, SCREAMING_SNAKE word or snake_case word. Acronyms such as API pass.
 7. **Rule 7, verdicts.** In `checked`, each rule of the run has one verdict, equal to its `expect`; "not checked" is an error; a verdict for a rule the run does not list is an error; `stopped: true` (the checker stopped) is an error; a breaking rule with an empty `path` is an error; each path label is in `chartStates`, and each path step's `state` is its label's state.
@@ -155,7 +155,7 @@ Open work: the file is right, the run is not done. `check --done` exits 2 while 
 10. **Rule 10, decisions.** A machine is "pending"; a lead has no result; a question that a finding names has no answer.
 11. **Rule 11, rules checked.** A rule of kind "rule" has no "code" run; a rule of kind "rule" or "deadlock" holds on the code with no "broken on purpose" run that expects it to break; a modelled machine has no "reaches" run. A "type" rule is exempt.
 12. **Rule 12, kinds and attempts.** A modelled machine has no `kinds` entry for a kind or parity; a checked lead of a high-harm machine has no `attempt`; a finding of a high-harm machine has `harmShown: false`.
-13. **Rule 13, runs done.** A run has no `checked`.
+13. **Rule 13, runs done.** A run has no `checked` (also after a re-run that failed: `runs` removes the earlier result first); a "verify skill" machine's `verify.checked.result` is "fail".
 14. **Rule 14, read in full.** A modelled machine cites a line in an in-scope area not read "in full": one item for each machine and area. The longest area that contains the file decides; areas outside the scope are not reported.
 
 ## Pictures and the page
