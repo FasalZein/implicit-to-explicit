@@ -671,7 +671,7 @@ export function validate(input: unknown, ctx: Context): Findings {
         if (kind === "finding") {
           if (breaking === null) err(5, rq + ".rules", "a finding run expects one rule to break");
           else {
-            const replayed = leadList.filter((l) => isObj(l) && l.rule === breaking && (l.mark === "replayed" || l.mark === "replayed (fault)"));
+            const replayed = leadList.filter((l): l is J => isObj(l) && l.rule === breaking && (l.mark === "replayed" || l.mark === "replayed (fault)"));
             // a fixed lead's rule holds on the code now: it carries no finding run
             if (replayed.length === 0) err(5, rq, "no lead of " + show(mid) + " with rule " + show(breaking) + " is marked \"replayed\" or \"replayed (fault)\"");
             else if (replayed.every((l) => l.result === "fixed"))
