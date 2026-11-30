@@ -249,3 +249,27 @@ test("35 and 37 runs: verdicts, state count and the path are read exactly from /
       if (show(got.map((x) => x?.label)) !== show(steps)) throw new Error("path " + show(got));
     }
   }));
+
+test("tenth batch: the wide and the tall drawing each map exactly, and hold the same states and arrows", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1 });
+    for (const m of g.ledger.machines) {
+      if (!m.cells?.length) continue;
+      const maps = (["LR", "TB"] as const).map((dir) => {
+        const d = machineMermaid(m, dir);
+        if (!d.text.includes("\n  direction " + dir + "\n")) throw new Error("direction " + dir);
+        const svg = svgOf(d.text);
+        const map = machineMap(m.id, d, graphOf(d.text), svg);
+        // exact: each edge id is the one Pele drew between these two nodes, in this drawing
+        const byId = new Map(graphOf(d.text).edges.map((e: J) => [e.id, e]));
+        for (const e of map.edges) {
+          const pe = byId.get(e.id) as J;
+          if (map.nodes[pe.start] !== e.from || map.nodes[pe.end] !== e.to || !svg.includes('data-id="' + e.id + '"')) throw new Error(dir + " edge " + e.id);
+        }
+        for (const nid of Object.keys(map.nodes)) if (!svg.includes('data-id="' + nid + '"')) throw new Error(dir + " node " + nid);
+        return map;
+      });
+      const shape = (x: J) => show([Object.values(x.nodes).sort(), x.edges.map((e: J) => e.from + ">" + e.to + ":" + e.events.join(",") + ":" + e.undecided).sort()]);
+      if (shape(maps[0]) !== shape(maps[1])) throw new Error("wide and tall differ");
+    }
+  }, { testCases: 40 }));

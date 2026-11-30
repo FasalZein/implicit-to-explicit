@@ -95,7 +95,13 @@ test("e2e 2: pictures draws each machine with the cache's Pele: Mermaid text, SV
   const base = path.join(shop, "docs/state-machines/order/order");
   const mmd = fs.readFileSync(base + ".mmd", "utf8");
   const svg = fs.readFileSync(base + ".svg", "utf8");
-  const map = JSON.parse(fs.readFileSync(base + ".map.json", "utf8"));
+  const both = JSON.parse(fs.readFileSync(base + ".map.json", "utf8"));
+  const map = both.wide;
+  // tenth batch: the tall drawing holds the same states and arrows, and its ids are in its own SVG
+  const tallSvg = fs.readFileSync(base + ".tall.svg", "utf8");
+  const pairs = (x: J) => JSON.stringify([Object.values(x.nodes).sort(), x.edges.map((e: J) => e.from + ">" + e.to + ":" + e.events.join(",")).sort()]);
+  if (pairs(both.tall) !== pairs(both.wide)) throw new Error("tall and wide differ");
+  for (const id of [...Object.keys(both.tall.nodes), ...both.tall.edges.map((x: J) => x.id)]) if (!tallSvg.includes('data-id="' + id + '"')) throw new Error("tall svg lacks " + id);
   if (!mmd.startsWith("stateDiagram-v2\n  direction LR\n")) throw new Error("mmd " + mmd);
   // the reference: the ledger's own cells, read here independently of the tool
   const m = JSON.parse(fs.readFileSync(file, "utf8")).machines[0];
@@ -127,7 +133,8 @@ test("e2e 5 and 6: all in a git worktree (.git is a file) writes a report and a 
   if (!data.charts["order/MC_code"] || !data.charts["order/MC_finding_refunded_once"] || !data.charts["order/MC_reaches_shipped"] || !data.charts["order/MC_reaches_cancelled"]) throw new Error("page charts " + Object.keys(data.charts));
   if (Object.keys(data).join() !== "ledger,maps,charts" || Object.keys(data.maps).join() !== "order") throw new Error("page block keys " + Object.keys(data));
   const onDisk = JSON.parse(fs.readFileSync(path.join(shop, "docs/state-machines/order/order.map.json"), "utf8"));
-  if (data.maps.order.svg !== fs.readFileSync(path.join(shop, "docs/state-machines/order/order.svg"), "utf8") || JSON.stringify({ nodes: data.maps.order.nodes, edges: data.maps.order.edges }) !== JSON.stringify(onDisk)) throw new Error("page map differs from the pictures");
+  const o = data.maps.order;
+  if (Object.keys(o).join() !== "wide,tall" || o.wide.svg !== fs.readFileSync(path.join(shop, "docs/state-machines/order/order.svg"), "utf8") || o.tall.svg !== fs.readFileSync(path.join(shop, "docs/state-machines/order/order.tall.svg"), "utf8") || JSON.stringify({ wide: { nodes: o.wide.nodes, edges: o.wide.edges }, tall: { nodes: o.tall.nodes, edges: o.tall.edges } }) !== JSON.stringify(onDisk)) throw new Error("page map differs from the pictures");
   // the report draws the machine as a Mermaid block, the same text as order.mmd
   if (!md.includes("```mermaid\n" + fs.readFileSync(path.join(shop, "docs/state-machines/order/order.mmd"), "utf8") + "```")) throw new Error("report lacks the Mermaid block");
   const outside = html.replace(block, "");

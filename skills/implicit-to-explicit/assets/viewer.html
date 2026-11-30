@@ -27,7 +27,7 @@ if (data.ledger) {
   for (const m of data.ledger.machines) {
     const s = el("section");
     s.append(el("h2", m.name + " (" + m.treatment + ")"), el("p", m.loss));
-    if (data.maps[m.id]) s.append(svg(data.maps[m.id].svg));
+    if (data.maps[m.id]) s.append(svg(data.maps[m.id].wide.svg));
     for (const run of (m.model && m.model.runs) || []) {
       const key = m.id + "/" + run.config.replace(/\.cfg$/, "");
       s.append(el("h3", run.config));

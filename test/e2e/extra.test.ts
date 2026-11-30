@@ -91,7 +91,7 @@ test("e2e 4: hostile SVG in the page block runs no script and loads nothing in a
   const evil = '<svg xmlns="http://www.w3.org/2000/svg" onload="window.__pwned=1"><script>window.__pwned=2</script><image href="https://example.com/x.png"/><text>shop</text></svg>';
   const data = {
     ledger: { project: "</script><script>window.__pwned=3</script>", machines: [{ id: "m", name: "M <!--", treatment: "modelled", loss: "l", model: { runs: [{ config: "a.cfg" }] } }] },
-    maps: { m: { svg: evil, nodes: {}, edges: [] } },
+    maps: { m: { wide: { svg: evil, nodes: {}, edges: [] }, tall: { svg: evil, nodes: {}, edges: [] } } },
     charts: { "m/a": evil },
   };
   const page = path.join(dir, "index.html");

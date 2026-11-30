@@ -171,25 +171,31 @@ async function pictures(l: Loaded, tools: Tools, io: Io): Promise<number> {
   const base = generatedBase(l.ledgerDir);
   for (const m of l.ledger.machines) {
     const dir = abs(l, base + "/" + m.id);
-    for (const f of [".mmd", ".svg", ".map.json"]) fs.rmSync(path.join(dir, m.id + f), { force: true });
+    for (const f of [".mmd", ".svg", ".tall.svg", ".map.json"]) fs.rmSync(path.join(dir, m.id + f), { force: true });
     if (!m.cells || m.cells.length === 0) {
       // a machine with no cells has no picture: its old files and field go
       delete m.picture;
       continue;
     }
-    const d = machineMermaid(m);
-    let map;
+    // two drawings: wide (left to right, the report's) and tall (top to bottom); the page picks
+    const d = machineMermaid(m, "LR");
+    const t = machineMermaid(m, "TB");
+    let wide, tall;
     try {
-      const r = await tools.renderMermaid(d.text);
-      map = machineMap(m.id, d, r.graph, r.svg);
+      const rw = await tools.renderMermaid(d.text);
+      wide = machineMap(m.id, d, rw.graph, rw.svg);
+      const rt = await tools.renderMermaid(t.text);
+      tall = machineMap(m.id, t, rt.graph, rt.svg);
     } catch (e) {
       io.err("pictures: machine " + JSON.stringify(m.id) + ": " + (e as Error).message + "\n" + d.text);
       return 1;
     }
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, m.id + ".mmd"), d.text);
-    fs.writeFileSync(path.join(dir, m.id + ".svg"), map.svg);
-    fs.writeFileSync(path.join(dir, m.id + ".map.json"), JSON.stringify({ nodes: map.nodes, edges: map.edges }, null, 2) + "\n");
+    fs.writeFileSync(path.join(dir, m.id + ".svg"), wide.svg);
+    fs.writeFileSync(path.join(dir, m.id + ".tall.svg"), tall.svg);
+    const both = { wide: { nodes: wide.nodes, edges: wide.edges }, tall: { nodes: tall.nodes, edges: tall.edges } };
+    fs.writeFileSync(path.join(dir, m.id + ".map.json"), JSON.stringify(both, null, 2) + "\n");
     m.picture = base + "/" + m.id + "/" + m.id + ".svg";
   }
   save(l);
@@ -342,10 +348,11 @@ function page(l: Loaded, io: Io): number {
   for (const m of l.ledger.machines) {
     if (m.picture !== undefined) {
       const svg = read(m.picture);
+      const tallSvg = read(m.picture.replace(/\.svg$/, ".tall.svg"));
       const map = read(m.picture.replace(/\.svg$/, ".map.json"));
-      if (svg === null || map === null) return 1;
-      const { nodes, edges } = JSON.parse(map);
-      maps[m.id] = { svg, nodes, edges };
+      if (svg === null || tallSvg === null || map === null) return 1;
+      const both = JSON.parse(map);
+      maps[m.id] = { wide: { svg, ...both.wide }, tall: { svg: tallSvg, ...both.tall } };
     }
     for (const run of m.model?.runs ?? [])
       if (run.checked && run.checked.chart !== null) {

@@ -231,7 +231,7 @@ test("pictures removes the picture field and files of a machine that no longer h
     if ((await main(["pictures", file], t, quiet().io)) !== 0) throw new Error("pictures failed");
     const l = JSON.parse(fs.readFileSync(file, "utf8"));
     const m = l.machines[0];
-    const files = [".mmd", ".svg", ".map.json"].map((x) => path.join(root, "docs/state-machines", m.id, m.id + x));
+    const files = [".mmd", ".svg", ".tall.svg", ".map.json"].map((x) => path.join(root, "docs/state-machines", m.id, m.id + x));
     if (!m.picture || !files.every((f) => fs.existsSync(f))) throw new Error("no picture to start from");
     m.cells = [];
     fs.writeFileSync(file, JSON.stringify(l, null, 2) + "\n");

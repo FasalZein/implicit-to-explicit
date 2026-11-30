@@ -14,7 +14,8 @@ const pairKey = (a: string, b: string) => a + "\u0000" + b;
 
 // The machine as a Mermaid stateDiagram-v2: one node per state except 'broken only', one arrow per
 // pair of states that a 'moves' or 'unspecified' result joins, none for a result that stays put.
-export function machineMermaid(m: J): MachineDiagram {
+// direction "LR" is the wide drawing (the report and GitHub show it), "TB" the tall one.
+export function machineMermaid(m: J, direction: "LR" | "TB" = "LR"): MachineDiagram {
   const node = new Map<string, string>(); // state id -> Mermaid id
   const nodes = new Map<string, string>(); // Mermaid id -> state id
   m.states.forEach((s: J, i: number) => {
@@ -40,7 +41,7 @@ export function machineMermaid(m: J): MachineDiagram {
         (undecidedEvents.get(k) as Set<string>).add(c.event);
       }
     }
-  const o = ["stateDiagram-v2", "  direction LR", "  classDef nomeaning fill:#fff3e6,stroke:#e8730c", "  classDef end stroke-width:3px"];
+  const o = ["stateDiagram-v2", "  direction " + direction, "  classDef nomeaning fill:#fff3e6,stroke:#e8730c", "  classDef end stroke-width:3px"];
   for (const s of m.states) if (node.has(s.id)) o.push("  " + node.get(s.id) + ": " + mermaidText(s.name));
   const start = m.states.find((s: J) => s.kind === "start");
   if (start) o.push("  [*] --> " + node.get(start.id));
