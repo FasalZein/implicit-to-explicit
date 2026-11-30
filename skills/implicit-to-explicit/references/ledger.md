@@ -110,7 +110,7 @@ Fields of runRule: `rule`, `expect`.
 Values of expect: `holds`, `breaks`.
 
 Fields of checked: `engine`, `states`, `verdicts`, `path`, `chart`, `chartNote`.
-*(tool)*. `engine` is the first line of `tlc.out` as printed; `states` the distinct states; `verdicts` one per rule of the run; `path`, present only when a rule breaks, the shortest path of the rule expected to break (else of the first rule that breaks), each step `{ step, label, state }` with `step` null on the first and `state` the label's state in `chartStates`; `chart` a path, or null with `chartNote` (also when Pele could not draw the chart).
+*(tool)*. `engine` is the first line of `tlc.out` as printed; `states` the distinct states TLC reached (when it stopped at the first break above 500 states, the states it had found by then); `verdicts` one per rule of the run; `path`, present only when a rule breaks, the shortest path of the rule expected to break (else of the first rule that breaks), each step `{ step, label, state }` with `step` null on the first and `state` the label's state in `chartStates`; `chart` a path, or null with `chartNote` (also when Pele could not draw the chart).
 
 Fields of verdict: `rule`, `verdict`.
 Values of verdict: `holds`, `breaks`, `not checked`.

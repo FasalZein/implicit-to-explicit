@@ -99,9 +99,14 @@ export type Parsed = {
 export function parseStatechart(report: string, tlcOut: string): Parsed {
   const engine = tlcOut.split("\n")[0].replace(/\r$/, "");
   if (engine === "") throw new Error("parse tlc.out: the first line is empty");
+  // "TLC reached N states ..." gives the count; when TLC stopped at the first break above the chart
+  // budget the report says "TLC reached more states than ...", and the count is the last
+  // "N distinct states found" of tlc.out: the states found by then
   const reached = /TLC reached ([0-9,]+) states?/.exec(report);
-  if (!reached) throw new Error("parse report.md: no line \"TLC reached N states\"");
-  const states = Number(reached[1].replaceAll(",", ""));
+  const found = [...tlcOut.matchAll(/([0-9,]+) distinct states? found/g)].pop();
+  const count = reached ? reached[1] : found ? found[1] : null;
+  if (count === null) throw new Error("parse report.md and tlc.out: no state count (no \"TLC reached N states\", no \"N distinct states found\")");
+  const states = Number(count.replaceAll(",", ""));
   const verdicts = new Map<string, "holds" | "breaks" | "not checked">();
   const paths = new Map<string, { step: string | null; text: string }[]>();
   let stopped = false;

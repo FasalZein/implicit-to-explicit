@@ -1,0 +1,101 @@
+// Section 3 tests that the first part left open: the 100,000-state bound, a checker error, a Pele error,
+// hostile SVG in the page block (in a browser), and a run with the network blocked.
+import { test } from "node:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { parseStatechart, buildPage } from "../../skills/implicit-to-explicit/scripts/build.ts";
+
+const REPO = path.resolve(import.meta.dirname, "..", "..");
+const STATECHART = process.env.STATECHART_SKILL ?? path.join(os.homedir(), ".agents", "skills", "statechart");
+const ENV = { HOME: os.homedir(), USER: process.env.USER ?? "", LOGNAME: process.env.USER ?? "", TERM: "dumb", SHELL: "/bin/zsh" };
+const q = (a: string) => "'" + a.replace(/'/g, "'\\''") + "'";
+
+function setup(): { dir: string; shop: string; ledger: string; tool: string } {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-extra-")));
+  fs.mkdirSync(path.join(dir, "skills"));
+  fs.cpSync(path.join(REPO, "skills", "implicit-to-explicit"), path.join(dir, "skills", "implicit-to-explicit"), { recursive: true });
+  fs.symlinkSync(STATECHART, path.join(dir, "skills", "statechart"));
+  const shop = path.join(dir, "shop");
+  fs.cpSync(path.join(REPO, "test", "fixture", "shop"), shop, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: shop });
+  return { dir, shop, ledger: path.join(shop, "docs", "state-machines.json"), tool: path.join(dir, "skills", "implicit-to-explicit", "scripts", "ledger") };
+}
+const zsh = (cmd: string, prefix: string[] = []) => {
+  const r = spawnSync(prefix.length ? prefix[0] : "/bin/zsh", [...prefix.slice(1), ...(prefix.length ? ["/bin/zsh"] : []), "-l", "-c", cmd + " 2>&1"], { env: ENV, encoding: "utf8", timeout: 600_000 });
+  return { status: r.status ?? 1, out: r.stdout + r.stderr };
+};
+
+test("differential: after the first break, a rule past the 100,000-state bound is under Rules not checked", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-bound-"));
+  fs.writeFileSync(path.join(dir, "S.tla"), "---- MODULE S ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 150000 THEN x + 1 ELSE x\nEarly == x < 3\nLate == x # 140000\n====\n");
+  fs.writeFileSync(path.join(dir, "S.cfg"), "INIT Init\nNEXT Next\nINVARIANTS\n  Early\n  Late\n");
+  fs.writeFileSync(path.join(dir, "view.mjs"), "export const state = (v) => 'at ' + v.x;\n");
+  const r = zsh("cd " + q(dir) + " && " + q(path.join(STATECHART, "scripts", "statechart")) + " S.tla --config S.cfg --view view.mjs --out out");
+  const report = fs.readFileSync(path.join(dir, "out", "report.md"), "utf8");
+  const p = parseStatechart(report, fs.readFileSync(path.join(dir, "out", "tlc.out"), "utf8"));
+  if (p.verdicts.get("Early") !== "breaks" || p.verdicts.get("Late") !== "not checked") throw new Error(JSON.stringify([...p.verdicts]) + "\n" + report + r.out);
+  // above the chart budget the report gives no count; the count is what tlc.out says TLC found
+  if (!report.includes("TLC reached more states than") || p.states !== 4) throw new Error("states " + p.states + "\n" + report);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("runs exits 1 naming the machine and config when the checker fails on a config", () => {
+  const s = setup();
+  fs.writeFileSync(path.join(s.shop, "docs/state-machines/order/MC_code.cfg"), "SPECIFICATION Spec\nINVARIANTS\n  NoSuchRule\n");
+  const r = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " runs docs/state-machines.json");
+  if (r.status !== 1 || !r.out.includes('machine "order", config "MC_code.cfg"')) throw new Error(r.status + "\n" + r.out);
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("the real Pele throws a PeleError on Mermaid it cannot read, which runs turns into exit 1", async () => {
+  const s = setup();
+  const mod = await import(path.join(s.dir, "skills", "implicit-to-explicit", "scripts", "ledger.ts"));
+  let err = "";
+  try {
+    await mod.realTools.renderMermaid("stateDiagram-v2\n  state x {\n");
+  } catch (e) {
+    err = (e as Error).name + ": " + (e as Error).message;
+  }
+  if (!/Pele/i.test(err)) throw new Error("no PeleError: " + JSON.stringify(err));
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("all succeeds with the network blocked once Pele is in its cache (sandbox-exec, outbound denied)", () => {
+  const s = setup();
+  const profile = path.join(s.dir, "nonet.sb");
+  fs.writeFileSync(profile, '(version 1)\n(allow default)\n(deny network-outbound (remote ip "*:*"))\n');
+  const probe = spawnSync("sandbox-exec", ["-f", profile, "curl", "-sS", "-m", "5", "https://example.com", "-o", "/dev/null"]);
+  if (probe.status === 0) throw new Error("the sandbox does not block the network");
+  const r = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " all docs/state-machines.json", ["/usr/bin/sandbox-exec", "-f", profile]);
+  if (r.status !== 0) throw new Error(r.out);
+  if (!fs.existsSync(path.join(s.shop, "docs/state-machines/index.html"))) throw new Error("no page");
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("e2e 4: hostile SVG in the page block runs no script and loads nothing in a browser", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-page-"));
+  const evil = '<svg xmlns="http://www.w3.org/2000/svg" onload="window.__pwned=1"><script>window.__pwned=2</script><image href="https://example.com/x.png"/><text>shop</text></svg>';
+  const data = {
+    ledger: { project: "</script><script>window.__pwned=3</script>", machines: [{ id: "m", name: "M <!--", treatment: "modelled", loss: "l", model: { runs: [{ config: "a.cfg" }] } }] },
+    maps: { m: { svg: evil, nodes: {}, edges: [] } },
+    charts: { "m/a": evil },
+  };
+  const page = path.join(dir, "index.html");
+  fs.writeFileSync(page, buildPage(fs.readFileSync(path.join(REPO, "skills/implicit-to-explicit/assets/viewer.html"), "utf8"), data));
+  const session = "ledger-e2e4-" + process.pid;
+  const ab = (...a: string[]) => spawnSync("agent-browser", ["--session", session, ...a], { encoding: "utf8", timeout: 60_000 });
+  try {
+    const open = ab("open", "file://" + page);
+    if (open.status !== 0) throw new Error(open.stdout + open.stderr);
+    ab("wait", "--fn", "document.images.length === 2 && [...document.images].every(i => i.complete)");
+    const pwned = ab("eval", "String(window.__pwned) + ' ' + document.title + ' ' + document.querySelectorAll('h2').length").stdout.trim();
+    if (!pwned.includes("undefined") || !pwned.includes(" 1")) throw new Error("page state: " + pwned);
+    const net = ab("network", "requests").stdout;
+    if (/https?:\/\//.test(net.replace(/data:[^\s]*/g, ""))) throw new Error("network request: " + net.slice(0, 500));
+  } finally {
+    ab("close");
+    fs.rmSync(dir, { recursive: true });
+  }
+});

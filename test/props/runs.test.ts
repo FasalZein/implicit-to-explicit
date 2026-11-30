@@ -77,7 +77,8 @@ const drawTruth = (tc: Parameters<Parameters<typeof hegel.testAsync>[0]>[0], fai
   verdict,
   deadlock: tc.draw(gs.sampledFrom(["holds", "breaks"]), "deadlock"),
   engine: tc.draw(gs.sampledFrom(["TLC2 Version 2.19 of 08 August 2024 (everystate 0.4.3)", "  padded engine line  ", "TLC2 Version 2.19 (rev: 5a47802)"]), "engine"),
-  stopped: faithful ? false : tc.draw(gs.booleans(), "stopped"),
+  // a TLC stop also comes with verdicts that all match, so that only the stop can fail the run
+  stopped: tc.draw(gs.booleans(), "stopped"),
   chart: tc.draw(gs.booleans(), "chart"),
   };
 };
