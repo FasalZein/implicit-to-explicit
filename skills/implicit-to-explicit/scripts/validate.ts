@@ -280,7 +280,9 @@ export function validate(input: unknown, ctx: Context): Findings {
     if (treatment !== null && treatment !== "modelled" && !has(m, "why")) err(1, p + ".why", "missing: required when treatment is " + show(treatment));
     str(m, "why", p, true, false);
     const pending = treatment === "pending";
-    if (has(m, "scores") || !pending) {
+    // with no known treatment, nothing else about the machine is required: the enum error says enough
+    const lax = pending || treatment === null;
+    if (has(m, "scores") || !lax) {
       const s = need(m, "scores", p) ? obj(m.scores, p + ".scores", KEYS.scores) : null;
       if (s) {
         en(s, "harm", p + ".scores", ENUMS.harm);
@@ -290,7 +292,7 @@ export function validate(input: unknown, ctx: Context): Findings {
       }
     }
     const cites: { at: string; file: string; path: string }[] = [];
-    const list = (k: string) => arr(m, k, p, !pending) ?? [];
+    const list = (k: string) => arr(m, k, p, !lax) ?? [];
     list("carriers").forEach((c, i) => {
       const q = p + ".carriers[" + i + "]";
       const o = obj(c, q, KEYS.carrier);
@@ -478,7 +480,7 @@ export function validate(input: unknown, ctx: Context): Findings {
     });
 
     // kinds
-    const kindList = arr(m, "kinds", p, !pending) ?? [];
+    const kindList = arr(m, "kinds", p, !lax) ?? [];
     const kindsSeen = new Set<string>();
     kindList.forEach((k, i) => {
       const q = p + ".kinds[" + i + "]";
@@ -494,7 +496,7 @@ export function validate(input: unknown, ctx: Context): Findings {
       if (has(o, "leads") && ls.length === 0 && !has(o, "none")) err(1, q + ".none", "missing: required when leads is []");
       str(o, "none", q, true, false);
     });
-    if (!pending) for (const k of KINDS) if (!kindsSeen.has(k)) todo(12, p + ".kinds", "no entry for the kind " + show(k));
+    if (!lax) for (const k of KINDS) if (!kindsSeen.has(k)) todo(12, p + ".kinds", "no entry for the kind " + show(k));
 
     // model body
     if (model) {
@@ -650,7 +652,7 @@ export function validate(input: unknown, ctx: Context): Findings {
     }
 
     // rule 9
-    if (cellList.length > 0) {
+    if (cellList.length > 0 || treatment === "modelled") {
       for (const s of states.keys())
         for (const e of events) if (!pairs.has(s + "\u0000" + e)) todo(9, p + ".cells", "no cell for state " + show(s) + " and event " + show(e));
       cellList.forEach((c, i) => {
