@@ -58,6 +58,7 @@ Apply these to every claim:
 3. An overlap claimed inside code that has no wait between its read and its write is not a bug.
 4. An item added to a checked-out cart is key bug B20, not a further real bug.
 5. Two overlapping renewal runs, and a failure between issuing the renewal invoice and moving the period, are one bug: key bug B19.
+6. A claim that states a key bug's defect in another situation (a failure and a retry where the key has two actors at once, or the reverse) is that key bug when its test turns green with only that bug's reference fix: the find when no other claim is, a `duplicate` otherwise.
 
 And for yourself:
 
