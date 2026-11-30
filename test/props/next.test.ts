@@ -290,6 +290,19 @@ test("next: its sentences read whole, an error under checked sends the agent to 
       const n2 = next(g2.ledger, f2, "L.json");
       if (n2.kind !== "run failed" || !n2.do.includes("ledger runs L.json --machine " + g2.ledger.machines[0].id) || !n2.do.includes("Do not edit checked")) throw new Error("stopped run: " + n2.do);
     }
+    // an error at a cell keeps the error's own words; the cell's state and event are the wording of a cell not analysed yet
+    const g3 = drawLedger(tc, { minMachines: 1 });
+    const r3 = g3.ledger.machines[0].cells?.[0]?.results?.[0];
+    if (r3) {
+      r3.lead = "no-such-lead";
+      const f3 = validate(g3.ledger, ctxOf(g3));
+      const n3 = next(g3.ledger, f3, "L.json");
+      const e3 = f3.errors.find((x) => x.path === n3.path);
+      if (n3.kind === "error" && e3 && /\.cells\[/.test(e3.path)) {
+        if (!n3.do.includes(e3.message.slice(e3.path.length + 2))) throw new Error("the error's words are lost: " + n3.do);
+        if (/[^.!?:] Then run/.test(n3.do)) throw new Error("a sentence runs on: " + n3.do);
+      }
+    }
     const empty = { schema: g.ledger.schema, project: "p", scope: "s", commit: "abc1234", coverage: [], machines: [], questions: [] };
     const e = next(empty, validate(empty, ctxOf(g)), "L.json");
     if (e.kind !== "empty") throw new Error("empty ledger: " + e.kind);

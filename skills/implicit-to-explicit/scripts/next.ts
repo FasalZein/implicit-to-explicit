@@ -55,12 +55,13 @@ export function next(l: J, f: Findings, file: string): Next {
   const readyIds = ready(l);
   const questionsOpen = f.open.some((i) => kindOf(i, false) === "ready question");
   if (questionsOpen) remaining["ready question"] = readyIds.length;
-  const vars = (i: Item): Record<string, string> => {
+  const vars = (i: Item, kind: string): Record<string, string> => {
     const mi = machineOf(i.path);
     const m = l.machines?.[mi];
     const li = /\.leads\[(\d+)\]/.exec(i.path);
     const ci = /\.cells\[(\d+)\]/.exec(i.path);
-    const cell = ci && m ? m.cells[Number(ci[1])] : null;
+    // only "not analysed" reads "the code for <cell>"; every other kind keeps the item's own words
+    const cell = kind === "not analysed" && ci && m ? m.cells[Number(ci[1])] : null;
     const missing = /no cell for state ("[^"]*") and event ("[^"]*")/.exec(i.message);
     const raw = i.message.slice(i.path.length + 2);
     // a message the template goes on after is not ended; one that ends a sentence gets its full stop
@@ -78,12 +79,12 @@ export function next(l: J, f: Findings, file: string): Next {
     // an error in what runs wrote comes after the others: fixing the model first may change the run
     const i = f.errors.find((x) => kindOf(x, true) !== "run failed") ?? f.errors[0];
     const kind = kindOf(i, true);
-    return { kind, path: i.path, do: fill(kind, vars(i)), remaining, also: [] };
+    return { kind, path: i.path, do: fill(kind, vars(i, kind)), remaining, also: [] };
   }
   const open = items.filter((x) => x.kind !== "ready question");
   if (open.length) {
     const first = [...open].sort((a, b) => machineOf(a.i.path) - machineOf(b.i.path) || (ORDER.get(a.kind) as number) - (ORDER.get(b.kind) as number))[0];
-    return { kind: first.kind, path: first.i.path, do: fill(first.kind, vars(first.i)), remaining, also: [] };
+    return { kind: first.kind, path: first.i.path, do: fill(first.kind, vars(first.i, first.kind)), remaining, also: [] };
   }
   if (questionsOpen && readyIds.length) {
     const asks = readyIds.map((id) => {
