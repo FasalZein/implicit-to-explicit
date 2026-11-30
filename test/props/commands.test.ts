@@ -10,13 +10,7 @@ import * as gs from "@hegeldev/hegel/generators";
 import { main, type Tools } from "../../skills/implicit-to-explicit/scripts/ledger.ts";
 import { drawLedger } from "./gen.ts";
 import { mermaidText } from "../../skills/implicit-to-explicit/scripts/build.ts";
-import * as pele from "pele";
-
-// The real Pele of the development dependencies, as the tool calls it.
-export const realPele = async (text: string) => {
-  const g = (pele.parse(text) as J).graph;
-  return { svg: pele.render(text, {}).svg as string, graph: { nodes: g.nodes.map((n: J) => n.id), edges: g.edges.map((e: J) => ({ id: e.id, start: e.start, end: e.end })) } };
-};
+import { realPele } from "./pele.ts";
 
 type J = Record<string, any>;
 const show = (x: unknown) => JSON.stringify(x);

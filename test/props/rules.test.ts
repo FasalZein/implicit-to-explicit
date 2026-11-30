@@ -41,6 +41,21 @@ const ROWS: [string, (m: J) => { path: string; rule: number }][] = [
   ["checked.chartNote", (m) => ((m.model.runs[0].checked.chart = null), delete m.model.runs[0].checked.chartNote, { path: "machines[0].model.runs[0].checked.chartNote", rule: 1 })],
   ["model.view", (m) => (delete m.model.view, { path: "machines[0].model.view", rule: 1 })],
   ["run.differs absent on code", (m) => ((m.model.runs[0].differs = "x"), { path: "machines[0].model.runs[0].differs", rule: 5 })],
+  ["lead.clearedBy", (m) => ((m.leads[0].mark = "read"), { path: "machines[0].leads[0].clearedBy", rule: 4 })],
+  ["finding steps", (m) => ((m.leads[0].result = "finding"), (m.leads[0].mark = "replayed"), (m.leads[0].replay = "t.ts"), { path: "machines[0].leads[0].steps", rule: 4 })],
+  ["finding missing", (m) => ((m.leads[0].result = "finding"), (m.leads[0].mark = "replayed"), (m.leads[0].replay = "t.ts"), { path: "machines[0].leads[0].missing", rule: 4 })],
+  ["finding harm", (m) => ((m.leads[0].result = "finding"), (m.leads[0].mark = "replayed"), (m.leads[0].replay = "t.ts"), { path: "machines[0].leads[0].harm", rule: 4 })],
+  ["finding mark", (m) => ((m.leads[0].result = "finding"), { path: "machines[0].leads[0].mark", rule: 4 })],
+  ["lead.replay", (m) => ((m.leads[0].mark = "replayed"), { path: "machines[0].leads[0].replay", rule: 4 })],
+  ["result.at", (m) => ((m.cells[0].results = [{ outcome: "refused", does: "x" }]), { path: "machines[0].cells[0].results[0].at", rule: 1 })],
+  ["result.lead", (m) => ((m.cells[0].results = [{ outcome: "unspecified", to: "s0", does: "x", at: [m.carriers[0].at[0]] }]), { path: "machines[0].cells[0].results[0].lead", rule: 3 })],
+  ["machine.why", (m) => ((m.treatment = "left as is"), { path: "machines[0].why", rule: 1 })],
+  ["machine.verify", (m) => ((m.treatment = "verify skill"), (m.why = "w"), { path: "machines[0].verify", rule: 1 })],
+  ["chart label note", (m) => ((m.model.chartStates[0].state = null), { path: "machines[0].model.chartStates[0].note", rule: 1 })],
+  ["chart label note absent otherwise", (m) => ((m.model.chartStates[0].note = "n"), { path: "machines[0].model.chartStates[0].note", rule: 1 })],
+  ["checked.path absent without a break", (m) => ((m.model.runs[0].checked.path = []), { path: "machines[0].model.runs[0].checked.path", rule: 1 })],
+  ["checked.path with a break", (m) => (delete m.model.runs[1].checked.path, { path: "machines[0].model.runs[1].checked.path", rule: 1 })],
+  ["reaches differs", (m) => (delete m.model.runs[m.model.runs.length - 1].differs, { path: "machines[0].model.runs[" + (m.model.runs.length - 1) + "].differs", rule: 5 })],
 ];
 
 test("16 the conditional requirements table", () =>
@@ -167,4 +182,59 @@ test("25 and 26 uniqueness beyond ids and the draft-1 shapes are errors", () =>
     }
     const got = keys(validate(g.ledger, ctxOf(g)).errors);
     if (!got.includes(want)) throw new Error(which + " want " + want + " got " + show(got));
+  }));
+
+test("second batch: creates once, otherwise last, cited lines outside, broken-only states, label mapping, reaches breaks", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const which = tc.draw(gs.sampledFrom(["creates", "otherwise", "cited", "brokenNoLabel", "brokenTarget", "labelLead", "pathState", "reachesHolds"]), "which");
+    let want = "";
+    if (which === "creates") {
+      m.events.push({ id: "again", name: "made again", by: "request", creates: true });
+      for (const s of m.states) if (s.kind !== "broken only") m.cells.push({ state: s.id, event: "again", results: [{ outcome: "cannot happen" }] });
+      want = "1 machines[0].events[" + (m.events.length - 1) + "].creates";
+    } else if (which === "otherwise") {
+      m.cells[0].results = [{ outcome: "cannot happen", when: "otherwise" }, { outcome: "cannot happen", when: "else" }];
+      want = "1 machines[0].cells[0].results[0].when";
+    } else if (which === "cited") {
+      g.ledger.coverage[0].read = "cited lines";
+      g.ledger.coverage[0].note = "only the cited lines";
+      want = "1 coverage[0].read";
+    } else if (which === "brokenNoLabel") {
+      m.states.push({ id: "gone", name: "gone state", kind: "broken only", means: "m", stored: "s" });
+      want = "3 machines[0].states[" + (m.states.length - 1) + "]";
+    } else if (which === "brokenTarget") {
+      m.states.push({ id: "gone", name: "gone state", kind: "broken only", means: "m", stored: "s" });
+      m.model.chartStates.push({ label: "gone label", state: "gone" });
+      m.cells[0].results = [{ outcome: "moves", to: "gone", does: "d", at: [m.carriers[0].at[0]] }];
+      want = "2 machines[0].cells[0].results[0].to";
+    } else if (which === "labelLead") {
+      m.model.chartStates[0].lead = "L99";
+      want = "2 machines[0].model.chartStates[0].lead";
+    } else if (which === "pathState") {
+      const c = m.model.runs[1].checked;
+      c.path = [{ step: null, label: m.model.chartStates[0].label, state: "nowhere" }];
+      want = "7 machines[0].model.runs[1].checked.path[0].state";
+    } else {
+      const run = m.model.runs[m.model.runs.length - 1];
+      run.rules[0].expect = "holds";
+      run.checked.verdicts[0].verdict = "holds";
+      delete run.checked.path;
+      want = "5 machines[0].model.runs[" + (m.model.runs.length - 1) + "].rules";
+    }
+    const got = keys(validate(g.ledger, ctxOf(g)).errors);
+    if (got.length !== 1 || got[0] !== want) throw new Error(which + " want [" + want + "] got " + show(got));
+  }));
+
+test("rule 14: one item per machine and in-scope area not read in full; none outside the scope", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const inScope = tc.draw(gs.booleans(), "in scope");
+    const k = tc.draw(gs.integers({ minValue: 1, maxValue: 4 }), "cites");
+    g.ledger.coverage.push({ area: "src/part", inScope, files: 2, read: inScope ? "in part" : "cited lines", by: "agent", note: "n", machines: [] });
+    for (let i = 0; i < k; i++) m.carriers.push({ what: "w", at: ["src/part/f" + i + ".ts:" + (i + 1)] });
+    const f = validate(g.ledger, ctxOf(g));
+    if (f.errors.length) throw new Error(show(f.errors));
+    const items = f.open.filter((o) => o.rule === 14 && o.message.includes('"src/part"'));
+    if (items.length !== (inScope ? 1 : 0)) throw new Error("rule 14 items " + items.length);
   }));
