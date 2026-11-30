@@ -299,28 +299,19 @@ details.lead .body{padding:16px 20px 20px;display:grid;gap:12px;font-size:0.875r
 .q{padding:22px 24px;display:grid;gap:12px}
 .q .asks{font-size:1.125rem;font-weight:600;line-height:1.4;letter-spacing:-0.01em;max-width:68ch}
 .q .rec{padding:12px 14px;background:var(--sunken);border-radius:var(--r-md);max-width:76ch}
-.ans{border:0;padding:0;margin:4px 0 0;display:grid;gap:6px;min-width:0;max-width:76ch}
-.ans legend{font-weight:600;font-size:0.875rem;padding:0;margin-bottom:8px}
-.opt{display:grid;grid-template-columns:18px minmax(0,1fr);gap:12px;align-items:start;padding:11px 14px;border-radius:var(--r-md);border:1px solid var(--line-strong);cursor:pointer}
-.opt:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
-.opt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.opt input{margin:3px 0 0;width:16px;height:16px;accent-color:var(--accent-solid)}
-@media (hover:hover){.opt:hover:not(:has(input:checked)){background:var(--surface-2)}}
-.own-label{display:grid;gap:6px;font-weight:500}
-.own{width:100%;font-weight:400;min-height:92px;background:var(--bg);border:1px solid var(--line-strong);border-radius:var(--r-md);padding:10px 12px;resize:vertical;font-size:1rem}
-.stepper{display:grid;gap:20px;max-width:860px}
-.segs{display:flex;gap:4px}
-.segs a{flex:1;min-width:6px;height:20px;border-radius:3px;background:linear-gradient(var(--line-strong),var(--line-strong)) center/100% 4px no-repeat}
-.segs a.done{background:linear-gradient(var(--accent),var(--accent)) center/100% 4px no-repeat}
-.segs a[aria-current]{background:linear-gradient(var(--text),var(--text)) center/100% 8px no-repeat}
-.segs a.done[aria-current]{background:linear-gradient(var(--accent),var(--accent)) center/100% 8px no-repeat}
-.review{padding:8px 24px 24px}
-.review li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:2px 12px;padding:12px 0;border-top:1px solid var(--line)}
-.review li:first-child{border-top:0}
-.review ul{list-style:none;margin:0;padding:0}
-.savebox{flex:none;display:grid;gap:6px;padding:14px 8px 4px;margin-top:8px;border-top:1px solid var(--line);justify-items:start}
-.savebox .sb-n{font-weight:600;font-size:0.8125rem}.savebox .sb-s{color:var(--faint);font-size:0.75rem}.savebox .btn{width:100%;margin-top:4px}
-.savebar{display:none}
+.q.done{background:var(--sunken);box-shadow:none}
+.q.done .rec{background:var(--surface-2)}
+.q .answer{font-weight:500;max-width:76ch}
+.q .q-sub{margin:0 0 4px;font-size:0.8125rem;font-weight:600;color:var(--muted)}
+.chip a{display:inline-flex;align-items:center;justify-content:center;min-height:24px;min-width:24px}
+.q .opts{margin:0;padding-inline-start:18px;display:grid;gap:4px;max-width:76ch}
+.q .kv{max-width:860px}
+.qchanges,.qchanges ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.qchanges ul{padding-inline-start:14px;margin-top:2px}
+.q-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:24px;max-width:860px}
+.q-ask code{font-family:var(--mono);font-size:0.8125rem;background:var(--sunken);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px;overflow-wrap:anywhere;min-width:0}
+.q-count{margin:0 0 12px;color:var(--faint)}
+.q-list{display:grid;gap:12px;max-width:860px}
 /* overlays */
 dialog{border:1px solid var(--line);border-radius:var(--r-lg);padding:0;background:var(--surface);color:var(--text);box-shadow:var(--overlay-shadow);width:min(1100px,94vw);max-height:90dvh;overscroll-behavior:contain}
 dialog::backdrop{background:var(--backdrop)}
@@ -340,7 +331,6 @@ dialog .db svg{max-width:100%;height:auto}
 .ev{grid-template-columns:minmax(0,1fr)}
 .kv,.grid2,.run{grid-template-columns:minmax(0,1fr)}
 .btn,.modes button,.iconbtn{min-height:44px}.iconbtn{width:44px}
-.savebar{display:grid;position:sticky;bottom:0;z-index:4;background:var(--bg);padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);margin:24px -16px -56px;max-width:none}
 }
 
 .mtable-head{display:grid;grid-template-columns:28px minmax(0,1fr) 150px minmax(0,300px);gap:16px;padding:10px 20px;border-bottom:1px solid var(--line);font-size:0.75rem;font-weight:500;color:var(--faint)}@media (max-width:1100px){.mtable-head{display:none}}
@@ -465,7 +455,7 @@ let route = { view: "overview" };
 /* ---------- overview ---------- */
 function openWork() {
   const items = [];
-  let missing = 0, notAn = 0, noRes = 0, unchecked = 0;
+  let missing = 0, notAn = 0, noRes = 0, unchecked = 0, stopped = 0;
   for (const m of machines) {
     const x = MI.get(m.id);
     if (m.cells.length || m.treatment === "modelled") {
@@ -473,102 +463,75 @@ function openWork() {
     }
     noRes += m.leads.filter((l) => !l.result).length;
     unchecked += x.runs.filter((r) => !r.checked).length;
+    stopped += x.runs.filter((r) => r.checked && r.checked.stopped).length;
   }
   const pending = machines.filter((m) => m.treatment === "pending").length;
-  const unanswered = LEDGER.questions.filter((q) => q.answer == null).length;
-  if (unanswered) items.push([unanswered, "questions wait for your answer", "#questions"]);
+  const openQs = LEDGER.questions.filter((q) => q.answer == null).length;
+  if (openQs) items.push([openQs, "questions wait for your answer", "#questions"]);
   if (pending) items.push([pending, pending === 1 ? "machine found but not traced yet" : "machines found but not traced yet"]);
   if (missing) items.push([missing, "state and event pairs nobody looked at"]);
   if (notAn) items.push([notAn, "cases marked not analysed"]);
   if (noRes) items.push([noRes, "leads not yet judged"]);
   if (unchecked) items.push([unchecked, "checker runs not yet run"]);
+  if (stopped) items.push([stopped, stopped === 1 ? "checker run stopped before it finished" : "checker runs stopped before they finished"]);
   return items;
-}
-function questionsSection(only) {
-  const qs = only ? LEDGER.questions.filter((q) => q.leads.some((r) => r.split("/")[0] === only)) : LEDGER.questions;
-  if (!qs.length) return null;
-  const open = qs.filter((q) => q.answer == null).length;
-  return h("section", { id: "questions", "aria-labelledby": "q-h" + (only ? "-m" : "") },
-    h("div", { class: "sec-head" }, h(only ? "h2" : "h2", { id: "q-h" + (only ? "-m" : "") }, only ? "Questions about this machine" : "Questions for you"), h("span", { class: "small muted" }, open + " of " + qs.length + " unanswered")),
-    h("div", { class: "section-list" }, qs.map(questionCard)));
 }
 function leadShort(l) { const t = l.text; return t.length > 90 ? t.slice(0, t.lastIndexOf(" ", 88)) + "…" : t; }
 
 
-/* ---------- answers ---------- */
-const picks = new Map(); // question id -> { kind: "option" | "rec" | "keep" | "own", option, text }
-let saved = null;        // the answers as last saved, as a JSON string
-function pickAnswer(q) {
-  const p = picks.get(q.id); if (!p) return null;
-  if (p.kind === "keep") return { answer: "keep", option: null };
-  if (p.kind === "rec") return { answer: q.recommended, option: null };
-  if (p.kind === "option") { const o = (q.options || []).find((o) => o.id === p.option); return o ? { answer: o.text, option: o.id } : null; }
-  const t = (p.text || "").trim(); return t ? { answer: t, option: null } : null;
+/* ---------- questions (read-only: the agent asks them in its session and writes the answers into the ledger) ---------- */
+// The hand-over block { ledger, maps, charts } holds no path of the ledger, so the request names its usual file name.
+const LEDGER_PATH = "state-machines.json";
+const QI = new Map(LEDGER.questions.map((q) => [q.id, q]));
+const isOpen = (q) => q.answer == null;
+// A question is ready when it has no answer and every question in its after list has one.
+const waitsFor = (q) => (q.after || []).filter((id) => !QI.has(id) || isOpen(QI.get(id)));
+const isReady = (q) => isOpen(q) && waitsFor(q).length === 0;
+const answerText = (a) => (a === "keep" ? "Keep the code as it is." : a);
+function qStatus(q) {
+  if (!isOpen(q)) return h("span", { class: "chip green" }, icon("check-circle", 14), "Decided");
+  if (isReady(q)) return h("span", { class: "chip accent" }, icon("arrow-right", 14), "Ready to answer");
+  return h("span", { class: "chip" }, icon("hourglass", 14), "After ", waitsFor(q).map((id, i) => [i ? ", " : "", h("a", { href: "#" + id, "aria-label": "After question " + id }, id)]));
 }
-function isAnswered(q) { return q.answer != null || !!pickAnswer(q); }
-function answersJson() {
-  return { schema: "implicit-to-explicit/answers@1", ledger: LEDGER.project + " " + LEDGER.commit,
-    answers: LEDGER.questions.map((q) => { const r = pickAnswer(q); return r && { question: q.id, answer: r.answer, option: r.option }; }).filter(Boolean) };
+function qChanges(q) {
+  const by = new Map();
+  for (const rf of q.leads) { const [mid, lid] = rf.split("/"); if (!by.has(mid)) by.set(mid, []); by.get(mid).push(lid); }
+  return h("ul", { class: "qchanges" }, [...by].map(([mid, lids]) => { const x = MI.get(mid);
+    return h("li", null, h("a", { href: "#" + mid }, machineName(mid)),
+      h("ul", null, lids.map((lid) => { const l = x && x.leads.get(lid); return h("li", null, h("a", { href: "#" + mid + "/" + lid }, l ? leadShort(l) : "Lead " + lid)); }))); }));
 }
-function ansState() {
-  const cur = JSON.stringify(answersJson().answers); const n = answersJson().answers.length;
-  return { n, total: LEDGER.questions.filter((q) => q.answer == null).length, state: saved === cur ? "saved" : saved != null ? "changed" : n ? "unsaved" : "none" };
-}
-function saveAnswers() {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(answersJson(), null, 2) + "\n"], { type: "application/json" }));
-  const a = h("a", { href: url, download: "state-machines.answers.json" }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-  saved = JSON.stringify(answersJson().answers); say("Saved state-machines.answers.json"); rerender();
-}
-window.addEventListener("beforeunload", (e) => { const s = ansState().state; if (s === "unsaved" || s === "changed") { e.preventDefault(); e.returnValue = ""; } });
-function saveBox(bar) {
-  if (!LEDGER.questions.some((q) => q.answer == null)) return null;
-  const s = ansState(); const dirty = s.state === "unsaved" || s.state === "changed";
-  return h("div", { class: "savebox" + (bar ? " savebar" : ""), "data-state": s.state },
-    h("div", { class: "sb-n num" }, s.n + " of " + s.total + " answered"),
-    h("div", { class: "small sb-s", role: "status" }, s.state === "none" ? "Your picks stay in this tab until you save them." : s.state === "unsaved" ? "Not saved yet. Your picks live only in this tab." : s.state === "changed" ? "Changed since you saved." : "Saved as state-machines.answers.json. Give that file to your agent."),
-    h("a", { class: "btn", "data-short": "Review", href: "#questions/review" }, "Review and save"));
-}
-function refreshSave() { document.querySelectorAll(".savebox").forEach((el) => { const n = saveBox(el.classList.contains("savebar")); if (n) el.replaceWith(n); }); }
 function questionCard(q) {
-  const p = picks.get(q.id); const r = pickAnswer(q); const done = q.answer != null;
-  const opt = (kind, id, label) => { const on = !!p && p.kind === kind && (kind !== "option" || p.option === id);
-    return h("label", { class: "opt" }, h("input", { type: "radio", name: "a-" + q.id, checked: on, "data-k": "a-" + q.id + "-" + kind + (id || ""), onchange: () => { picks.set(q.id, { kind, option: id || null, text: (p && p.text) || "" }); rerender(); } }), h("span", null, label)); };
-  return h("article", { class: "card q", id: "q-" + q.id },
-    h("div", { class: "chips", style: "justify-content:space-between" }, h("span", { class: "chip " + (done || r ? "green" : "amber") }, done ? "✓ Answered" : r ? "✓ You picked an answer" : "Waits for your answer"), ref(q.id)),
+  const open = isOpen(q);
+  return h("article", { class: "card q" + (open ? "" : " done"), id: "q-" + q.id },
+    h("div", { class: "chips", style: "justify-content:space-between" }, qStatus(q), ref(q.id)),
     h("p", { class: "asks" }, q.asks),
-    done ? h("p", null, h("strong", null, "Answer: "), q.answer === "keep" ? "Keep the code as it is." : q.answer) : null,
-    h("div", { class: "rec" }, h("p", null, h("strong", null, "Recommended: "), q.recommended), h("p", { class: "small muted", style: "margin-top:4px" }, "Why: " + q.because)),
-    done ? null : h("fieldset", { class: "ans" }, h("legend", null, "Your answer"),
-      (q.options || []).map((o) => opt("option", o.id, o.text)),
-      has(q.options) ? null : opt("rec", null, "Do what is recommended"), opt("keep", null, "Keep the code as it is"), opt("own", null, "My own answer"),
-      p && p.kind === "own" ? h("label", { class: "own-label" }, h("span", { class: "small" }, "Your answer, in your own words"), h("textarea", { class: "own", "data-k": "own-" + q.id, oninput: (e) => { p.text = e.target.value; refreshSave(); } }, p.text || "")) : null,
-      p ? h("div", null, h("button", { type: "button", class: "linkbtn small", "data-k": "clr-" + q.id, onclick: () => { picks.delete(q.id); rerender(); } }, "Clear my answer")) : null),
-    h("details", { class: "small" }, h("summary", { class: "sum" }, "Where this comes from"),
-      has(q.at) ? h("div", { style: "margin-top:4px" }, h("span", { class: "muted" }, "Code: "), locs(q.at)) : null,
-      h("ul", { style: "margin:8px 0 0;padding-inline-start:18px;display:grid;gap:4px" }, q.leads.map((rf) => { const [mid, lid] = rf.split("/"); const x = MI.get(mid); const l = x && x.leads.get(lid); return h("li", null, h("a", { href: "#" + rf }, (x ? x.m.name : mid) + (l ? ": " + leadShort(l) : ""))); }))));
+    open ? null : h("p", { class: "answer" }, "Answer: " + answerText(q.answer)),
+    h("div", { class: "rec" }, h("p", null, h("strong", null, open ? "Recommended: " : "It was recommended: "), q.recommended), h("p", { class: "small muted", style: "margin-top:4px" }, "Why: " + q.because)),
+    has(q.options) ? h("div", null, h("p", { class: "q-sub" }, "The options"), h("ul", { class: "opts" }, q.options.map((o) => h("li", null, o.text)))) : null,
+    h("dl", { class: "kv small" },
+      h("dt", null, "What it changes"), h("dd", null, qChanges(q)),
+      has(q.at) ? [h("dt", null, "Evidence"), h("dd", null, locs(q.at))] : null));
 }
-function qIndex() { const qs = LEDGER.questions; if (route.q === "review") return qs.length; const i = qs.findIndex((q) => q.id === route.q); return i < 0 ? 0 : i; }
-function reviewList() {
-  const s = ansState();
-  return h("div", { class: "card", style: "padding:8px 24px 24px" }, h("ul", { class: "open-list" }, LEDGER.questions.map((q) => { const r = q.answer != null ? { answer: q.answer } : pickAnswer(q);
-    return h("li", { style: "padding-inline:0;display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 12px" }, h("a", { href: "#" + q.id, class: "num" }, q.id), h("span", null, q.asks), h("span"), r ? h("strong", null, r.answer === "keep" ? "Keep the code as it is." : r.answer) : h("span", { class: "muted" }, "Not answered")); })),
-    h("div", { class: "btn-row", style: "margin-top:16px" }, h("button", { type: "button", class: "btn primary", disabled: s.n === 0, "data-k": "save-review", onclick: saveAnswers }, s.state === "saved" ? "Save the file again" : "Save answers file"),
-      h("span", { class: "small muted" }, s.state === "saved" ? "Saved as state-machines.answers.json. Give that file to your agent." : s.n + " of " + s.total + " answered. Questions without an answer stay open.")));
+function qCount(qs) {
+  const open = qs.filter(isOpen).length, ready = qs.filter(isReady).length;
+  return open ? plural(open, "open question") + ", " + ready + " ready to answer" : "None open";
 }
-function stepper() {
-  const qs = LEDGER.questions; const i = qIndex(); const review = i >= qs.length; const s = ansState();
-  return h("div", { class: "stepper", id: "questions" },
-    h("div", { class: "sec-head", style: "margin:0" }, h("strong", { class: "num" }, review ? "Review" : "Question " + (i + 1) + " of " + qs.length), h("span", { class: "small muted num" }, s.n + " answered")),
-    h("nav", { class: "segs", "aria-label": "Questions" }, qs.map((q, k) => h("a", { href: "#" + q.id, class: isAnswered(q) ? "done" : "", "aria-current": k === i ? "step" : null, "aria-label": "Question " + (k + 1) + (isAnswered(q) ? ", answered" : ", not answered"), title: q.asks }))),
-    review ? reviewList() : questionCard(qs[i]),
-    h("div", { class: "btn-row" },
-      h("button", { type: "button", class: "btn", disabled: i === 0, "data-k": "q-back", onclick: () => go(qs[i - 1].id) }, "Back"),
-      review ? null : h("button", { type: "button", class: "btn primary", "data-k": "q-next", onclick: () => go(i + 1 < qs.length ? qs[i + 1].id : "questions/review") }, i + 1 < qs.length ? "Next question" : "Review my answers")));
+function questionsSection(only) {
+  const qs = LEDGER.questions.filter((q) => q.leads.some((r) => r.split("/")[0] === only));
+  if (!qs.length) return null;
+  return h("section", { id: "questions", "aria-labelledby": "q-h-m" },
+    h("div", { class: "sec-head" }, h("h2", { id: "q-h-m" }, "Questions about this machine"), h("span", { class: "small muted" }, qCount(qs))),
+    h("div", { class: "section-list" }, qs.map(questionCard)));
 }
 function questionsPage() {
-  const head = h("header", { style: "margin-bottom:32px" }, h("h1", null, "Questions for you"));
-  if (!LEDGER.questions.length) return [head, h("p", { class: "card empty" }, "This run left no question for you.")];
-  return [head, stepper()];
+  const qs = LEDGER.questions;
+  if (!qs.length) return [h("header", { style: "margin-bottom:24px" }, h("h1", null, "Questions for you")), h("p", { class: "card empty" }, "This run left no question for you.")];
+  const ask = "Ask me the ready questions of " + LEDGER_PATH;
+  return [h("header", { style: "margin-bottom:16px" }, h("h1", null, "Questions for you"), h("p", { class: "lede", style: "margin-top:8px" }, "You answer these questions in the session with your agent, not on this page.")),
+    qs.some(isReady) ? h("div", { class: "q-ask" }, h("code", null, ask),
+      h("button", { type: "button", class: "btn primary", "data-k": "copy-ask", "aria-label": "Copy for your agent: " + ask, onclick: () => copy(ask, "") }, icon("copy", 15), "Copy for your agent")) : null,
+    h("p", { class: "small q-count num" }, qCount(qs)),
+    h("div", { class: "q-list" }, qs.map(questionCard))];
 }
 
 /* the good-news run in its own group */
@@ -583,12 +546,12 @@ function groupRuns(list) {
 const ui = { mode: "explore", sel: null, picked: false, edge: null, walk: [], run: null, step: 0, zoom: new Map(), scroll: new Map() };
 let uiMachine = null;
 function verifyBlock(v) {
-  return h("section", { "aria-labelledby": "v-h" }, h("div", { class: "sec-head" }, h("h2", { id: "v-h" }, "Checked by an existing verify skill")),
+  return h("section", { "aria-labelledby": "v-h" }, h("div", { class: "sec-head" }, h("h2", { id: "v-h" }, "The project already checks this")),
     h("dl", { class: "card kv", style: "padding:16px;margin:0" },
       h("dt", null, "Result"), h("dd", null, h("span", { class: "chip " + (v.checked.result === "pass" ? "green" : "red") }, v.checked.result === "pass" ? "Passes" : "Fails"), " ", v.checked.summary, h("span", { class: "muted small" }, " · " + v.checked.states + " states, " + v.checked.engine)),
       h("dt", null, "Up to date"), h("dd", null, v.inSync),
       h("dt", null, "Not covered"), h("dd", null, v.notCovered),
-      h("dt", null, "Skill"), h("dd", null, loc(v.skill)),
+      h("dt", null, "Its check"), h("dd", null, loc(v.skill)),
       h("dt", null, "Run it"), h("dd", null, loc(v.command))));
 }
 function selectState(x, sid) { ui.mode = "explore"; ui.sel = sid; ui.picked = true; ui.edge = null; go(x.m.id + "/state/" + sid, true); }
@@ -747,7 +710,7 @@ function breakingRule(x, r) {
 }
 function playPanel(x) {
   const r = x.runs.find((r) => x.runKey(r) === ui.run); const p = playPath(x);
-  const playable = x.runs.filter((r) => r.checked && r.checked.path && r.checked.path.length);
+  const playable = x.runs.filter(playableRun);
   const rule = breakingRule(x, r);
   const st = p[ui.step];
   const note = st && !st.state ? x.chartNotes.get(st.label) : null;
@@ -769,6 +732,8 @@ function playPanel(x) {
     chartButton(x, r),
     x.m.model ? h("p", { class: "note" }, "The checker looked only within these bounds: " + x.m.model.bounds) : null];
 }
+// A run whose checker stopped before it finished establishes nothing, so its path is not offered for playing.
+function playableRun(r) { return !!(r.checked && !r.checked.stopped && r.checked.path && r.checked.path.length); }
 function stepTo(i) { const x = MI.get(uiMachine); const p = playPath(x); ui.step = Math.max(0, Math.min(p.length - 1, i)); rerender(); }
 document.addEventListener("keydown", (e) => {
   if (route.view !== "machine" || ui.mode !== "play" || e.altKey || e.metaKey || e.ctrlKey) return;
@@ -802,12 +767,14 @@ function runsSection(x) {
     h("div", { class: "sec-head" }, h("h2", { id: "r-h" }, "Checker runs"), h("span", { class: "small muted" }, "A model checks only within its bounds")),
     x.m.model ? h("dl", { class: "kv small", style: "margin:0 0 12px" }, h("dt", null, "Bounds"), h("dd", null, x.m.model.bounds), h("dt", null, "Leaves out"), h("dd", null, x.m.model.leavesOut)) : null,
     h("div", { class: "runs" }, x.runs.map((r) => {
-      const verdicts = new Map(((r.checked && r.checked.verdicts) || []).map((v) => [v.rule, v.verdict]));
-      const playable = r.checked && r.checked.path && r.checked.path.length;
+      const stopped = !!(r.checked && r.checked.stopped);
+      const verdicts = new Map(stopped ? [] : ((r.checked && r.checked.verdicts) || []).map((v) => [v.rule, v.verdict]));
+      const playable = playableRun(r);
       return h("article", { class: "card run", id: "run-" + x.runKey(r) },
         h("div", { style: "display:grid;gap:8px;min-width:0" }, runKindBlock(x, r),
-          h("ul", { class: "rules" }, r.rules.map((q) => { const v = verdicts.get(q.rule) || "not checked"; const rule = x.rules.get(q.rule); return h("li", null, h("span", { class: "verdict " + (r.kind === "reaches" && v === "breaks" ? "holds" : v) }, r.kind === "reaches" && v === "breaks" ? "✓ Reached, as meant: " : v === "breaks" ? "Breaks: " : v === "holds" ? "Holds: " : "Not checked: "), rule ? rule.says : q.rule); })),
-          h("div", { class: "small muted" }, r.checked ? r.checked.states + " situations checked · " + r.checked.engine : "Not run yet", " · ", ref(x.m.id + "/run/" + x.runKey(r)))),
+          h("ul", { class: "rules" }, r.rules.map((q) => { const v = verdicts.get(q.rule) || "not checked"; const rule = x.rules.get(q.rule); return h("li", null, h("span", { class: "verdict " + (r.kind === "reaches" && v === "breaks" ? "holds" : v) }, r.kind === "reaches" && v === "breaks" ? "✓ Reached, as meant: " : v === "breaks" ? "Breaks: " : v === "holds" ? "Holds: " : stopped ? "Not established: " : "Not checked: "), rule ? rule.says : q.rule); })),
+          stopped ? h("p", { class: "small", style: "color:var(--amber)" }, "The checker stopped before it finished, so this run establishes nothing.") : null,
+          h("div", { class: "small muted" }, r.checked ? (stopped ? "Stopped after " : "") + r.checked.states + " situations checked · " + r.checked.engine : "Not run yet", " · ", ref(x.m.id + "/run/" + x.runKey(r)))),
         h("div", { class: "btn-row", style: "align-self:start" }, playable ? h("button", { type: "button", class: "btn primary", onclick: () => { ui.mode = "play"; ui.run = x.runKey(r); ui.step = 0; go(routeFor(x)); } }, "Play the path") : null, r.checked && r.checked.chart && CHARTS[x.m.id + "/" + x.runKey(r)] ? chartButton(x, r) : null));
     })));
 }
@@ -836,10 +803,20 @@ function leadCard(x, l) {
         has(l.states) ? [h("dt", null, "States"), h("dd", null, l.states.map((s, i) => [i ? ", " : "", x.st.get(s) ? h("a", { href: "#" + x.m.id + "/state/" + s }, x.st.get(s).name) : s]))] : null,
         has(l.cells) ? [h("dt", null, "Cases"), h("dd", null, l.cells.map((c, i) => [i ? "; " : "", h("a", { href: "#" + x.m.id + "/state/" + c.state }, (x.ev.get(c.event) || { name: c.event }).name + " in " + (x.st.get(c.state) || { name: c.state }).name)]))] : null,
         has(l.clearedBy) ? [h("dt", null, "Cleared by"), h("dd", null, locs(l.clearedBy))] : null,
-        l.replay ? [h("dt", null, "Reproduced by"), h("dd", null, loc(l.replay))] : null,
-        q ? [h("dt", null, "Question"), h("dd", null, h("a", { href: "#" + q.id }, q.asks), q.answer == null ? h("span", { class: "muted" }, " (unanswered)") : null)] : null),
+        l.replay && !(l.attempt && l.attempt.test === l.replay) ? [h("dt", null, "Reproduced by"), h("dd", null, loc(l.replay))] : null,
+        l.attempt ? [h("dt", null, "Replay attempt"), h("dd", null, attemptEl(l.attempt))] : null,
+        q ? [h("dt", null, "Question"), h("dd", null, h("a", { href: "#" + q.id }, q.asks), h("span", { class: "muted" }, isOpen(q) ? " (still open)" : " (decided)"))] : null),
       ref(x.m.id + "/" + l.id)));
   return d;
+}
+// A replay attempt in plain words: what happened when a test tried the lead in the real code.
+function attemptEl(a) {
+  const test = a.test ? [h("span", { class: "muted" }, " Test: "), loc(a.test)] : null;
+  if (a.outcome === "reproduced") return [h("span", null, "A test reproduced it in the real code. "), test,
+    a.harmShown === false ? h("p", { class: "small", style: "margin-top:4px;color:var(--amber)" }, "The test shows the break, not yet the loss.") : null];
+  if (a.outcome === "refused by the code") return [h("span", null, "The real code refused it here: "), locs([].concat(a.at || [])), test];
+  if (a.outcome === "could not build") return [h("span", null, "No test could be built" + (a.why ? ": " + a.why : ".")), test];
+  return h("span", null, a.outcome);
 }
 function madeOf(x) {
   const m = x.m;
@@ -877,11 +854,11 @@ function ref(r) {
     onclick: (e) => { e.stopPropagation(); e.preventDefault(); copy(r, ""); } }, icon("copy", 15)));
 }
 function navList() {
-  const cur = route.m; const nq = LEDGER.questions.filter((q) => !isAnswered(q)).length;
+  const cur = route.m; const nq = LEDGER.questions.filter(isOpen).length;
   return h("nav", { class: "nav", "aria-label": "Pages and machines" },
     h("a", { href: "#", "aria-current": route.view === "overview" ? "page" : null }, icon("house"), h("span", { class: "nm" }, "Overview")),
     h("a", { href: "#questions", "aria-current": route.view === "questions" ? "page" : null }, icon("chat-circle-text"), h("span", { class: "nm" }, "Questions"),
-      nq ? h("span", { class: "count num", "aria-label": nq + " wait for you" }, String(nq)) : null),
+      nq ? h("span", { class: "count num", "aria-label": nq + " open" }, String(nq)) : null),
     h("div", { class: "nav-label", title: "Ranked: the worst harm first" }, "Machines", h("span", { class: "muted num" }, String(machines.length))),
     machines.map((m) => h("a", { href: "#" + m.id, "aria-current": cur === m.id ? "page" : null, title: m.name },
       h("span", { class: "rank num" }, MI.get(m.id).rank), h("span", { class: "nm" }, m.name),
@@ -895,16 +872,16 @@ function frame(content) {
     route.view === "overview" ? h("span", { class: "here" }, LEDGER.project)
       : [h("a", { href: "#" }, LEDGER.project), icon("caret-right", 12), h("span", { class: "here" }, isM ? MI.get(route.m).m.name : "Questions")]);
   app.replaceChildren(h("div", { class: "shell" + (ui.sideOff ? " side-off" : "") },
-    h("aside", { class: "side" }, h("div", { class: "side-head" }, h("div", { class: "proj" }, LEDGER.project), h("div", { class: "sub" }, "State machines · " + LEDGER.updated)), navList(), saveBox()),
+    h("aside", { class: "side" }, h("div", { class: "side-head" }, h("div", { class: "proj" }, LEDGER.project), h("div", { class: "sub" }, "State machines · " + LEDGER.updated)), navList()),
     h("div", { class: "col-main" },
       h("details", { class: "mobile-nav" }, h("summary", null, "Machines and questions"), navList()),
       h("div", { class: "topbar" },
         h("button", { type: "button", class: "iconbtn side-toggle", "data-k": "side", "aria-pressed": String(!ui.sideOff), "aria-label": ui.sideOff ? "Show the machine list" : "Hide the machine list", title: ui.sideOff ? "Show the machine list" : "Hide the machine list", onclick: () => { ui.sideOff = !ui.sideOff; rerender(); } }, icon("sidebar-simple")),
         crumbs, isM ? h("div", { class: "pager" }, pg(machines[i - 1], -1), pg(machines[i + 1], 1)) : null),
-      h("main", { class: "main", id: "main" }, content, route.view === "questions" || ansState().n ? saveBox(true) : null))));
+      h("main", { class: "main", id: "main" }, content))));
 }
 function machineRow(m) {
-  const tr = m.treatment === "verify skill" ? "Checked by a verify skill" : m.treatment === "pending" ? "Not traced yet" : m.treatment === "modelled" ? "Modelled and checked" : "Left as is";
+  const tr = m.treatment === "verify skill" ? "The project already checks this" : m.treatment === "pending" ? "Not traced yet" : m.treatment === "modelled" ? "Modelled and checked" : "Left as is";
   return h("li", null, h("a", { class: "mrow", href: "#" + m.id },
     h("span", { class: "rank num" }, MI.get(m.id).rank),
     h("span", { style: "min-width:0" }, h("span", { class: "name" }, m.name), h("span", { class: "loss" }, m.loss)),
@@ -916,7 +893,7 @@ function overview() {
   const tot = {}; let all = 0; for (const c of cov) { tot[c.read] = (tot[c.read] || 0) + c.files; all += c.files; }
   const areasBy = {}; for (const c of cov) areasBy[c.read] = (areasBy[c.read] || 0) + 1;
   const full = tot["in full"] || 0; const work = openWork().filter((w) => w[2] !== "#questions");
-  const nq = LEDGER.questions.filter((q) => !isAnswered(q)).length;
+  const nq = LEDGER.questions.filter(isOpen).length; const nr = LEDGER.questions.filter(isReady).length;
   const fl = machines.flatMap((m) => m.leads.filter((l) => l.result === "finding").map((l) => ({ m, l })));
   const aCount = machines.reduce((n, m) => n + m.leads.filter((l) => l.mark === "checked under an assumption").length, 0);
   const areaTable = (rows) => h("div", { class: "tablewrap" }, h("table", null,
@@ -932,7 +909,7 @@ function overview() {
     : [h("span", { class: "chip" }, "Nothing reproduced in the real code"), h("h2", null, aCount ? plural(aCount, "lead breaks", "leads break") + " only in the model" : "No lead breaks"), h("p", { class: "story" }, "A lead is a suspicion, not a bug, until a test reproduces it in the real code.")]);
   const tile = (big, what, go) => h("div", { class: "card ov-tile" }, h("span", { class: "big num" }, big), h("span", { class: "what" }, what), go);
   const tiles = h("div", { class: "ov-tiles" },
-    tile(String(nq), nq === 1 ? "question waits for your answer" : "questions wait for your answer", nq ? h("a", { class: "go", href: "#questions" }, "Answer them") : h("span", { class: "go muted" }, "All answered")),
+    tile(String(nq), nq === 1 ? "question waits for your answer" : "questions wait for your answer", nq ? [h("span", { class: "small muted num" }, nr + " ready to answer now"), h("a", { class: "go", href: "#questions" }, "Read them")] : h("span", { class: "go muted" }, "None open")),
     tile(full === all ? String(all) : full + " of " + all, full === all ? "files in the scope, all read in full" : "files in the scope read in full", h("button", { type: "button", class: "linkbtn go", onclick: () => document.getElementById("trust").scrollIntoView({ block: "start" }) }, "See what was read")));
   const list = h("section", { "aria-labelledby": "ml-h" },
     h("div", { class: "sec-head" }, h("h2", { id: "ml-h" }, "Machines"), h("span", { class: "small" }, plural(machines.length, "machine") + ", the worst harm first")),
@@ -960,7 +937,7 @@ function machineView(id) {
   const start = m.states.find((s) => s.kind === "start");
   if (!ui.sel && start) ui.sel = start.id;
   if (!ui.walk.length && start) ui.walk = [{ state: start.id }];
-  const tr = m.treatment === "modelled" ? "Modelled and checked" : m.treatment === "verify skill" ? "Checked by an existing verify skill" : m.treatment === "pending" ? "Found, not traced yet" : "Left as is";
+  const tr = m.treatment === "modelled" ? "Modelled and checked" : m.treatment === "verify skill" ? "The project already checks this" : m.treatment === "pending" ? "Found, not traced yet" : "Left as is";
   const head = h("header", { class: "mhead" },
     h("div", { class: "mh-top" }, h("span", { class: "rankbadge num", title: "Rank " + x.rank + " of " + machines.length + ", the worst harm first" }, x.rank), h("h1", null, m.name), ref(m.id)),
     h("p", { class: "mh-loss" }, m.loss),
@@ -988,7 +965,7 @@ function workbench(x) {
   let svg = null;
   if (x.map) { svg = cleanSvg(x.map.svg); decorateMap(x, svg); frameEl.append(svg); }
   else frameEl.append(h("div", { class: "cardgrid" }, m.states.filter((s) => !broken.includes(s)).map((s) => stateCard(x, s))));
-  const playable = x.runs.filter((r) => r.checked && r.checked.path && r.checked.path.length);
+  const playable = x.runs.filter(playableRun);
   const goodNews = playable.some((r) => r.kind === "reaches");
   const modes = h("div", { class: "modes", role: "group", "aria-label": "What to do with the map" },
     [["explore", "Explore"], ["walk", "Walk through"], playable.length ? ["play", goodNews ? "Play a path" : "Play a bug path"] : null].filter(Boolean).map(([k, t]) =>
@@ -1079,7 +1056,6 @@ function parse() {
   const raw = decodeURIComponent(location.hash.slice(1));
   if (!raw) return { view: "overview" };
   if (raw === "questions") return { view: "questions", q: "all" };
-  if (raw === "questions/review") return { view: "questions", q: "review" };
   if (/^Q[0-9]+$/.test(raw)) return { view: "questions", q: raw };
   const parts = raw.split("/");
   if (!MI.has(parts[0])) return { view: "overview", missing: raw };
@@ -1105,7 +1081,7 @@ function render(soft) {
     content = (() => { if (uiMachine !== route.m) { uiMachine = route.m; Object.assign(ui, { mode: "explore", sel: null, picked: false, edge: null, walk: [], run: null, step: 0 }); }
       if (!soft) {
         if (route.state && x.st.has(route.state)) { ui.mode = "explore"; ui.sel = route.state; ui.picked = true; }
-        if (route.run && x.runs.some((r) => x.runKey(r) === route.run)) { const r = x.runs.find((r) => x.runKey(r) === route.run); if (r.checked && r.checked.path && r.checked.path.length) { if (ui.mode !== "play" || ui.run !== route.run) { ui.mode = "play"; ui.run = route.run; ui.step = 0; } } }
+        if (route.run && x.runs.some((r) => x.runKey(r) === route.run)) { const r = x.runs.find((r) => x.runKey(r) === route.run); if (playableRun(r)) { if (ui.mode !== "play" || ui.run !== route.run) { ui.mode = "play"; ui.run = route.run; ui.step = 0; } } }
         if (route.walk) ui.mode = "walk";
       }
       return machineView(route.m); })();
@@ -1119,10 +1095,9 @@ function render(soft) {
   if (route.view === "machine") {
     const x = MI.get(route.m);
     if (route.lead) { const d = document.getElementById("lead-" + route.lead); if (d) { d.open = true; target = d; } else { const r = document.getElementById("run-" + route.lead); if (r) target = r; } }
-    else if (route.run) { const x2 = x.runs.find((r) => x.runKey(r) === route.run); target = x2 && x2.checked && x2.checked.path && x2.checked.path.length ? document.getElementById("workbench") : document.getElementById("run-" + route.run); }
+    else if (route.run) { const x2 = x.runs.find((r) => x.runKey(r) === route.run); target = x2 && playableRun(x2) ? document.getElementById("workbench") : document.getElementById("run-" + route.run); }
   } else if (route.q && route.q !== "all") target = document.getElementById("q-" + route.q);
 
-  if (route.view === "questions") target = null;
   if (ks) return;
   if (target) { target.scrollIntoView({ block: "start" }); target.classList.add("target"); }
   else window.scrollTo(0, 0);

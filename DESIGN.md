@@ -6,9 +6,12 @@ Tree:
 - Primitive / typeface -> Instrument Sans, with JetBrains Mono for code places and ids only (round 3, 2026-11-30)
 - Screen / machine page layout -> the map card is pinned at the top (above 1000 x 700) and the panel scrolls under it (round 1, kept in round 3)
 - Screen / camera -> a click on a state frames it and its neighbours at 85% to 100% when the fitted map is under 75%; in Walk and Play the camera follows the current step; Fit shows the whole map (round 1, extended and shown in round 3)
-- Screen / overview -> the reproduced finding leads with its story and two buttons; beside it, the count of waiting questions and the count of files read; then one ranked machine table; then "What was read" and "Still open" (shown in round 3)
-- Screen / answering -> a Questions page, one question at a time, a progress row, a review step that holds Save; the tally and a "Review and save" link at the foot of the side list; a sticky bar below 860px on the Questions page or once a pick exists; a leave warning while picks are unsaved (shown in round 3)
-- Component / answer choices -> a question's own options; "Do what is recommended" only when it lists none; "Keep the code as it is"; "My own answer" with a text field; nothing pre-selected; "Clear my answer" (shown in round 3)
+- Screen / overview -> the reproduced finding leads with its story and two buttons; beside it, the count of open questions with how many are ready ("Read them") and the count of files read; then one ranked machine table; then "What was read" and "Still open" (shown in round 3; the questions tile changed with the read-only questions, 2026-11-30)
+- Screen / questions -> read-only (owner, 2026-11-30: "We have to move the grilling to the agent session"). The agent asks the questions in its session, in rounds, and a tool writes the answers into the ledger; the page collects nothing and keeps nothing. The Questions page: the h1, one lede line ("You answer these questions in the session with your agent, not on this page."), the request an owner pastes to the agent ("Ask me the ready questions of state-machines.json", the page does not know the ledger's path) with a primary "Copy for your agent" button while a question is ready, the counts line, then every question card in ledger order. A link to a question (#Q3) scrolls to its card.
+- Component / question card -> status chip ("Decided" green with a check; "Ready to answer" accent with an arrow; "After Q1, Q3" neutral with an hourglass and a link per question still open in its after list), the copy-reference icon, the question, "Answer: …" when decided, the recommendation box with its reason, "The options" as a plain list when it has some, then a label/value list: "What it changes" (each machine, and under it each lead, as links) and "Evidence" (the code places). A decided card sits on the sunken surface with no shadow. A question is ready when it has no answer and every question in its after list has one.
+- Component / replay attempt -> a "Replay attempt" row in a lead's list: "A test reproduced it in the real code." + the test; "The real code refused it here:" + the refusing line; "No test could be built: <why>"; a reproduced one with harmShown false adds, in amber, "The test shows the break, not yet the loss." (2026-11-30)
+- Component / a run whose checker stopped -> every rule reads "Not established:", an amber line says the checker stopped before it finished, the foot reads "Stopped after N situations checked"; its path is not offered for playing (2026-11-30)
+- Copy / treatment 'verify skill' -> "The project already checks this" wherever a reader sees it (2026-11-30)
 - Component / a run that reaches an outcome -> its own group "Proof that it works" in the path picker, a green mark, "Reached, as meant"; the mode is named "Play a path" on a machine that has such a run, else "Play a bug path" (shown in round 3)
 - Closed before the rounds (owner): the map is the Pele drawing, left to right, the event on each arrow, live (click, hover, walk, play, zoom, fit); it opens fitted with nothing faded; one file, local, no network; plain words; the hand-over block { ledger, maps, charts } keeps its shape; the data element ships empty
 
@@ -26,19 +29,19 @@ Type: Instrument Sans Variable (OFL-1.1, fontsource latin wght woff2, embedded a
 Layout: shell 272px side list + content; top bar 48px (side-list toggle, crumbs, previous and next machine); content padding 8/32/80; overview max 1120px, machine page full width. Below 1100px the overview grids stack and the table drops to two columns; below 860px one column, the side list becomes a "Machines and questions" disclosure, controls 44px.
 
 Components:
-- Side list: Overview, Questions (with a count pill of unanswered), "Machines" with a count, each machine as rank, name (wraps), marks as dots with an aria-label; the save box at its foot.
+- Side list: Overview, Questions (with a count pill of open questions), "Machines" with a count, each machine as rank, name (wraps), marks as dots with an aria-label.
 - Marks: icon + words; bug (red) "reproduced finding", flask (amber) "breaks only in the model", question (accent) "open question", dashed circle (amber) "cases nobody decided", check (faint) "Nothing found", hourglass (faint) "Not traced yet". Icons: Phosphor regular, 16px, one set (MIT, embedded paths).
 - Harm: a three-bar meter + "High", "Medium" or "Low" (+ " harm" on the machine page), with the scale in a title.
 - Machine table: rank, name + loss, harm + how it was checked, marks; a header row above 1100px.
 - Map card: modes as a segmented control, zoom as icon buttons (minus, value, plus, fit), the map on the sunken surface, a foot with the legend and the states reached only with a guard removed (as dashed chips).
 - Panel: title, meaning, a copy-reference icon; "What can happen here" rows in two columns (event and who triggers it; outcome line with icon, what it does, code places, lead link); an undecided row on the amber wash with an amber edge.
 - Copy reference: an icon button with the reference in its label and title.
-- Questions: card with the question, the recommendation box, the choices, "Where this comes from" folded.
+- Questions: the read-only question card above; no control on the page changes a question.
 State colours never carry meaning alone.
 
-States: answers none, some, saved, changed (save box text and button change; leave warning while unsaved or changed); a ledger with no questions shows no Questions entry count and no save box; a machine not traced shows its empty card; a map with no drawing shows the states as buttons.
+States: a question decided, ready or waiting; no question ready (no request and no copy button); a ledger with no questions shows no Questions entry count and "This run left no question for you."; a machine not traced shows its empty card; a map with no drawing shows the states as buttons.
 
-Copy: plain words; no code names, model values or action names in what the owner reads. Strings as in the reference build ("Read how it goes wrong", "Explore the machine", "questions wait for your answer", "Answer them", "files in the scope, all read in full", "See what was read", "Review and save", "Save answers file", "Proof that it works", "Play a path").
+Copy: plain words; no code names, model values or action names in what the owner reads. Strings as in the reference build ("Read how it goes wrong", "Explore the machine", "questions wait for your answer", "files in the scope, all read in full", "See what was read", "Proof that it works", "Play a path"), and since 2026-11-30 "Read them", "Ready to answer", "After Q1, Q3", "Copy for your agent", "Not established", "The project already checks this".
 
 Open for the build: none.
 References: none (the dmd reference styles were marketing sites and were not used).
