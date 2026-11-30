@@ -183,10 +183,12 @@ function printFindings(f: Findings, io: Io, json: boolean): void {
   io.out(f.errors.length + " errors, " + f.open.length + " open\n");
 }
 
-function guard(l: Loaded, io: Io, what: string): boolean {
-  if (l.findings.errors.length === 0) return true;
-  printFindings({ errors: l.findings.errors, open: [] }, io, false);
-  io.err(what + ": the ledger has " + l.findings.errors.length + " errors; run check\n");
+// skip: errors the command removes itself before it uses the ledger (runs deletes each checked it re-runs)
+function guard(l: Loaded, io: Io, what: string, skip: (path: string) => boolean = () => false): boolean {
+  const errors = l.findings.errors.filter((e) => !skip(e.path));
+  if (errors.length === 0) return true;
+  printFindings({ errors, open: [] }, io, false);
+  io.err(what + ": the ledger has " + errors.length + " errors; run check\n");
   return false;
 }
 
@@ -229,7 +231,10 @@ async function pictures(l: Loaded, tools: Tools, io: Io): Promise<number> {
 }
 
 async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promise<number> {
-  if (!guard(l, io, "runs")) return 1;
+  // an error under the checked of a run that this command re-runs does not stop it: that record is deleted first
+  const rerun = (p: string) =>
+    Array.isArray(l.ledger.machines) && l.ledger.machines.some((m: J, i: number) => m?.model && Array.isArray(m.model.runs) && (only === null || m.id === only) && m.model.runs.some((_: J, j: number) => new RegExp("^machines\\[" + i + "\\]\\.model\\.runs\\[" + j + "\\]\\.checked($|[.[])").test(p)));
+  if (!guard(l, io, "runs", rerun)) return 1;
   if (only !== null && !l.ledger.machines.some((m: J) => m.id === only)) {
     io.err("runs: no machine " + JSON.stringify(only) + "\n");
     return 1;
