@@ -97,7 +97,12 @@ test("scaffold: the module checks with the real checker, and its states and step
     // the code run checks clean, or reports exactly the deadlock that the table predicts
     const res = JSON.parse(checker(dir, "MC_code.cfg", "M1.tla", ["-json"]));
     const run = sc.runs.find((r) => r.config === "MC_code.cfg") as J;
-    const dl = run.rules.find((r: J) => r.rule === "NoDeadlock").expect === "breaks";
+    const dl = run.rules.find((r: J) => r.rule === "NoDeadlock")?.expect === "breaks";
+    // the generated breaking run of NoDeadlock: with Done off, the checker reports the deadlock
+    const stuck = sc.runs.find((r) => r.config === "MC_break_stuck.cfg");
+    if (stuck && JSON.parse(checker(dir, "MC_break_stuck.cfg", "M1.tla", ["-json"])).status !== "deadlock") throw new Error("MC_break_stuck.cfg does not break NoDeadlock");
+    // every rule scaffold adds is a type rule, or has a run that breaks it
+    for (const r of sc.rules) if (r.kind !== "type" && !sc.runs.some((x) => x.rules.some((y: J) => y.rule === r.id && y.expect === "breaks"))) throw new Error("no breaking run for " + r.id);
     if (res.status !== (dl ? "deadlock" : "ok")) throw new Error("code run " + show(res) + " want deadlock " + dl);
     // one reaches run: the end state is reached exactly when the table reaches it
     const reach = sc.runs.find((r) => r.kind === "reaches");

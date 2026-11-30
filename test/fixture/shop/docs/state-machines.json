@@ -543,7 +543,7 @@
           },
           {
             "id": "CannotHappen",
-            "kind": "rule",
+            "kind": "type",
             "says": "An event that cannot happen in a state never happens there."
           },
           {
@@ -630,6 +630,25 @@
             "rules": [
               {
                 "rule": "NeverReachesCancelled",
+                "expect": "breaks"
+              }
+            ]
+          },
+          {
+            "config": "MC_break_stuck.cfg",
+            "kind": "broken on purpose",
+            "differs": "An end state may not stay as it is, so the machine gets stuck there.",
+            "rules": [
+              {
+                "rule": "TypeOK",
+                "expect": "holds"
+              },
+              {
+                "rule": "CannotHappen",
+                "expect": "holds"
+              },
+              {
+                "rule": "NoDeadlock",
                 "expect": "breaks"
               }
             ]

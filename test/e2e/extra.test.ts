@@ -208,3 +208,52 @@ test("next on the fixture names its first deliberately open item, and list --ope
   if (a.status !== 0 || !a.out.includes("src/orders: 3 non-test files\n") || a.out.includes("the ledger says")) throw new Error(a.out);
   fs.rmSync(s.dir, { recursive: true });
 });
+
+// Eleventh batch, P1: a table-only machine after scaffold and the real runs leaves no rule 11 item and no error.
+test("scaffold then the real runs: the generated rules all close, nothing is left that no config can clear", () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-p1-")));
+  fs.mkdirSync(path.join(dir, "skills"));
+  fs.cpSync(path.join(REPO, "skills", "implicit-to-explicit"), path.join(dir, "skills", "implicit-to-explicit"), { recursive: true });
+  fs.symlinkSync(STATECHART, path.join(dir, "skills", "statechart"));
+  const shop = path.join(dir, "shop");
+  fs.mkdirSync(path.join(shop, "src"), { recursive: true });
+  fs.writeFileSync(path.join(shop, "src", "door.ts"), Array.from({ length: 20 }, (_, i) => "// line " + (i + 1)).join("\n") + "\n");
+  execFileSync("git", ["init", "-q"], { cwd: shop });
+  const ledgerFile = path.join(shop, "docs", "state-machines.json");
+  fs.mkdirSync(path.dirname(ledgerFile), { recursive: true });
+  const at = ["src/door.ts:3"];
+  const l = {
+    schema: "implicit-to-explicit/ledger@1", project: "door", scope: "The door.", commit: "0000000000", updated: "2026-11-30",
+    coverage: [{ area: "src", inScope: true, files: 1, read: "in full", by: "agent", machines: ["door"] }],
+    machines: [{
+      id: "door", name: "Door", loss: "Nobody gets in.", treatment: "modelled",
+      scores: { harm: "low", interleavings: 0, noMeaning: 0, modules: 1 }, carriers: [{ what: "the door row", at }], writers: [],
+      states: [{ id: "shut", name: "Shut", kind: "start", means: "m", stored: "s" }, { id: "open", name: "Open", kind: "normal", means: "m", stored: "s" }, { id: "gone", name: "Gone", kind: "end", means: "m", stored: "s" }],
+      events: [{ id: "push", name: "a push", by: "user action", creates: false }, { id: "burn", name: "a fire", by: "other code", creates: false }],
+      cells: [
+        { state: "shut", event: "push", results: [{ outcome: "moves", to: "open", does: "d", at }] },
+        { state: "shut", event: "burn", results: [{ outcome: "moves", to: "gone", does: "d", at }] },
+        { state: "open", event: "push", results: [{ outcome: "moves", to: "shut", when: "it swings back", does: "d", at }, { outcome: "refused", when: "otherwise", does: "d", at }] },
+        { state: "open", event: "burn", results: [{ outcome: "moves", to: "gone", does: "d", at }] },
+        { state: "gone", event: "push", results: [{ outcome: "cannot happen" }] },
+        { state: "gone", event: "burn", results: [{ outcome: "cannot happen" }] },
+      ],
+      kinds: [{"kind":"a combination with no meaning","leads":[],"none":"Not in a door."},{"kind":"a step that nothing checks","leads":[],"none":"Not in a door."},{"kind":"a case that nothing handles","leads":[],"none":"Not in a door."},{"kind":"a stuck state","leads":[],"none":"Not in a door."},{"kind":"events in another order","leads":[],"none":"Not in a door."},{"kind":"check, then act","leads":[],"none":"Not in a door."},{"kind":"a copy that drifts","leads":[],"none":"Not in a door."},{"kind":"life in the wrong order","leads":[],"none":"Not in a door."},{"kind":"stored state","leads":[],"none":"Not in a door."},{"kind":"retries and timers","leads":[],"none":"Not in a door."},{"kind":"a hidden mode","leads":[],"none":"Not in a door."},{"kind":"an error path","leads":[],"none":"Not in a door."},{"kind":"exits","leads":[],"none":"Not in a door."},{"kind":"siblings","leads":[],"none":"Not in a door."},{"kind":"pairs","leads":[],"none":"Not in a door."},{"kind":"suspensions","leads":[],"none":"Not in a door."},{"kind":"overlaps","leads":[],"none":"Not in a door."},{"kind":"cases","leads":[],"none":"Not in a door."}],
+      leads: [], model: null, verify: null,
+    }],
+    questions: [],
+  };
+  fs.writeFileSync(ledgerFile, JSON.stringify(l, null, 2) + "\n");
+  commitFixture(shop);
+  const tool = q(path.join(dir, "skills", "implicit-to-explicit", "scripts", "ledger"));
+  const sc = zsh("cd " + q(shop) + " && " + tool + " scaffold docs/state-machines.json door");
+  if (sc.status !== 0) throw new Error(sc.out);
+  const runs = zsh("cd " + q(shop) + " && " + tool + " runs docs/state-machines.json");
+  if (runs.status !== 0) throw new Error("runs: " + runs.out);
+  const c = zsh("cd " + q(shop) + " && " + tool + " check docs/state-machines.json --json");
+  const f = JSON.parse(c.out);
+  if (f.errors.length || f.open.length) throw new Error("left open: " + JSON.stringify([...f.errors, ...f.open]));
+  const n = zsh("cd " + q(shop) + " && " + tool + " next docs/state-machines.json");
+  if (!n.out.startsWith("Next: nothing open")) throw new Error(n.out);
+  fs.rmSync(dir, { recursive: true });
+});

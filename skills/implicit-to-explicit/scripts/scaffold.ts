@@ -128,7 +128,8 @@ export function scaffold(m: J, specName: string): Scaffold {
   }
   const endSet = "{" + ends.map((s: J) => tlaString(s.id)).join(", ") + "}";
   t.push("\\* an end state stays as it is, so that only a state that is not an end can deadlock");
-  t.push("Done == state \\in " + endSet + " /\\ UNCHANGED state", "");
+  t.push("\\* DoneOn is TRUE in every config but MC_break_stuck.cfg, which switches it off to show that a stuck state breaks NoDeadlock");
+  t.push("Done == DoneOn /\\ state \\in " + endSet + " /\\ UNCHANGED state", "");
   t.push("TableNext == " + [...m.events.map((e: J) => actionName(e.id)), "Done"].join(" \\/ "), "");
   // a cell is in the invariant only when every result of it cannot happen: a branch that cannot happen
   // beside a branch that moves depends on a condition the table does not model
@@ -137,22 +138,33 @@ export function scaffold(m: J, specName: string): Scaffold {
   t.push("CannotHappen == " + (never.length ? never.map((c: J) => "~(state = " + tlaString(c.state) + " /\\ ENABLED " + actionName(c.event) + ")").join(" /\\ ") : "TRUE"));
   const reach = reachesRules(m);
   for (const [sid, rid] of reach) t.push(rid + " == state # " + tlaString(sid));
-  const body = (guards.length ? "CONSTANTS " + guards.join(", ") + "\n\n" : "") + t.join("\n") + "\n";
+  const body = "CONSTANTS " + ["DoneOn", ...guards].join(", ") + "\n\n" + t.join("\n") + "\n";
   const head = "---- MODULE " + mod + " ----\n\\* " + oneLine(m.name) + ": the table's part is generated; the rest is yours.\nEXTENDS Naturals\n";
   const tail = "\n\\* Yours: add variables, actions and rules here, and change Init, Next and Spec to use them.\nvars == <<state>>\nInit == TableInit\nNext == TableNext\nSpec == Init /\\ [][Next]_vars\nTypeOK == TableTypeOK\n====\n";
-  const consts = guards.length ? "CONSTANTS\n" + guards.map((g) => "  " + g + " = TRUE").join("\n") + "\n" : "";
-  const cfg = (rules: string[]) => consts + "SPECIFICATION Spec\nINVARIANTS\n" + rules.map((r) => "  " + r).join("\n") + "\n";
+  const cfg = (rules: string[], doneOn = true) =>
+    "CONSTANTS\n" + ["  DoneOn = " + (doneOn ? "TRUE" : "FALSE"), ...guards.map((g) => "  " + g + " = TRUE")].join("\n") + "\n" +
+    "SPECIFICATION Spec\n" + (rules.length ? "INVARIANTS\n" + rules.map((r) => "  " + r).join("\n") + "\n" : "");
   const files = [
     { name: specName, comment: "\\*", body, head, tail },
     { name: "MC_code.cfg", comment: "\\*", body: cfg(["TypeOK", "CannotHappen"]), head: "", tail: "" },
   ];
   const g = tableGraph(m);
-  const runs: J[] = [{ config: "MC_code.cfg", kind: "code", rules: [{ rule: "TypeOK", expect: "holds" }, { rule: "CannotHappen", expect: "holds" }, { rule: "NoDeadlock", expect: g.deadlock ? "breaks" : "holds" }] }];
+  // an end state the table reaches with no way out: switching Done off makes it stuck, which shows NoDeadlock can break
+  const stuckEnd = [...g.states].some((sid) => ends.some((e: J) => e.id === sid) && ![...g.steps].some((x) => x.startsWith(sid + " ")));
+  const deadlockRule = g.deadlock || stuckEnd;
+  const codeRules: J[] = [{ rule: "TypeOK", expect: "holds" }, { rule: "CannotHappen", expect: "holds" }];
+  if (deadlockRule) codeRules.push({ rule: "NoDeadlock", expect: g.deadlock ? "breaks" : "holds" });
+  const runs: J[] = [{ config: "MC_code.cfg", kind: "code", rules: codeRules }];
   const rules: J[] = [
     { id: "TypeOK", kind: "type", says: "The machine is always in one of its states." },
-    { id: "CannotHappen", kind: "rule", says: "An event that cannot happen in a state never happens there." },
-    { id: "NoDeadlock", kind: "deadlock", says: "Every state that is not an end has a way out." },
+    // it guards that the model agrees with its own table, as TypeOK guards its typing: no config can break it
+    { id: "CannotHappen", kind: "type", says: "An event that cannot happen in a state never happens there." },
   ];
+  if (deadlockRule) rules.push({ id: "NoDeadlock", kind: "deadlock", says: "Every state that is not an end has a way out." });
+  if (stuckEnd && !g.deadlock) {
+    files.push({ name: "MC_break_stuck.cfg", comment: "\\*", body: cfg(["TypeOK", "CannotHappen"], false), head: "", tail: "" });
+    runs.push({ config: "MC_break_stuck.cfg", kind: "broken on purpose", differs: "An end state may not stay as it is, so the machine gets stuck there.", rules: [{ rule: "TypeOK", expect: "holds" }, { rule: "CannotHappen", expect: "holds" }, { rule: "NoDeadlock", expect: "breaks" }] });
+  }
   for (const [sid, rid] of reach) {
     const s = m.states.find((x: J) => x.id === sid);
     const config = "MC_reaches_" + ident(sid) + ".cfg";

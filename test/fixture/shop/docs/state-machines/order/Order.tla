@@ -1,8 +1,8 @@
 ---- MODULE Order ----
 \* Order: the table's part is generated; the rest is yours.
 EXTENDS Naturals
-\* BEGIN ledger scaffold sha256=35d7fe8d764ed25e (generated from the table by ledger scaffold; edit outside these markers)
-CONSTANTS When_cancel__paid__0, When_cancel__paid__1
+\* BEGIN ledger scaffold sha256=dc1434d282a4c49c (generated from the table by ledger scaffold; edit outside these markers)
+CONSTANTS DoneOn, When_cancel__paid__0, When_cancel__paid__1
 
 VARIABLE state
 
@@ -30,7 +30,8 @@ Ev_ship ==
     \/ state = "paid" /\ state' = "shipped"
 
 \* an end state stays as it is, so that only a state that is not an end can deadlock
-Done == state \in {"shipped", "cancelled"} /\ UNCHANGED state
+\* DoneOn is TRUE in every config but MC_break_stuck.cfg, which switches it off to show that a stuck state breaks NoDeadlock
+Done == DoneOn /\ state \in {"shipped", "cancelled"} /\ UNCHANGED state
 
 TableNext == Ev_pay \/ Ev_cancel \/ Ev_ship \/ Done
 
