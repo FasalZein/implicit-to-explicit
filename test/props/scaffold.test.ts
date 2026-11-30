@@ -208,7 +208,7 @@ test("scaffold: an end state may stay, a reachable state with no way out is the 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-scaffold-dl-"));
     for (const f of sc.files) fs.writeFileSync(path.join(dir, f.name), merge(f.name, null, f.comment, f.body, f.head, f.tail));
     const res = JSON.parse(checker(dir, "MC_code.cfg", "M1.tla", ["-json"]));
-    const expect = (sc.runs[0].rules as J[]).find((r) => r.rule === "NoDeadlock").expect;
+    const expect = (sc.runs[0].rules as J[]).find((r) => r.rule === "NoDeadlock")?.expect;
     if (expect !== (stuckKind === "end" ? "holds" : "breaks") || res.status !== (stuckKind === "end" ? "ok" : "deadlock")) throw new Error(stuckKind + ": expect " + expect + ", checker " + show(res));
     fs.rmSync(dir, { recursive: true });
   }
