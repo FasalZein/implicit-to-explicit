@@ -183,10 +183,12 @@ function printFindings(f: Findings, io: Io, json: boolean): void {
   io.out(f.errors.length + " errors, " + f.open.length + " open\n");
 }
 
-function guard(l: Loaded, io: Io, what: string): boolean {
-  if (l.findings.errors.length === 0) return true;
-  printFindings({ errors: l.findings.errors, open: [] }, io, false);
-  io.err(what + ": the ledger has " + l.findings.errors.length + " errors; run check\n");
+// skip: errors the command removes itself before it uses the ledger (runs deletes each checked it re-runs)
+function guard(l: Loaded, io: Io, what: string, skip: (path: string) => boolean = () => false): boolean {
+  const errors = l.findings.errors.filter((e) => !skip(e.path));
+  if (errors.length === 0) return true;
+  printFindings({ errors, open: [] }, io, false);
+  io.err(what + ": the ledger has " + errors.length + " errors; run check\n");
   return false;
 }
 
@@ -229,7 +231,10 @@ async function pictures(l: Loaded, tools: Tools, io: Io): Promise<number> {
 }
 
 async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promise<number> {
-  if (!guard(l, io, "runs")) return 1;
+  // an error under the checked of a run that this command re-runs does not stop it: that record is deleted first
+  const rerun = (p: string) =>
+    Array.isArray(l.ledger.machines) && l.ledger.machines.some((m: J, i: number) => m?.model && Array.isArray(m.model.runs) && (only === null || m.id === only) && m.model.runs.some((_: J, j: number) => new RegExp("^machines\\[" + i + "\\]\\.model\\.runs\\[" + j + "\\]\\.checked($|[.[])").test(p)));
+  if (!guard(l, io, "runs", rerun)) return 1;
   if (only !== null && !l.ledger.machines.some((m: J) => m.id === only)) {
     io.err("runs: no machine " + JSON.stringify(only) + "\n");
     return 1;
@@ -576,6 +581,8 @@ function initFromCmd(part: string, rest: string[], tools: Tools, io: Io): number
   const value = (i: number) => (rest[i + 1] === undefined || rest[i + 1].startsWith("--") ? null : rest[i + 1]);
   const from = value(rest.indexOf("--from"));
   if (from === null) return fail(["init: --from needs the path of the main ledger"]);
+  const stray = rest.filter((x, i) => !x.startsWith("--") && !(i > 0 && rest[i - 1].startsWith("--")));
+  if (stray.length) return fail(["init: " + stray.map((x) => JSON.stringify(x)).join(", ") + " is neither a flag nor a flag's value; give each machine its own flag: --machine A --machine B"]);
   const bad = ["--scope", "--project", "--date"].filter((f) => rest.includes(f));
   if (bad.length) return fail(["init: " + bad.join(", ") + " cannot go with --from; a part takes them from " + from]);
   if (fs.existsSync(part)) return fail(["init: " + part + " exists; init never overwrites a ledger"]);
@@ -728,7 +735,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   if (cmd === "outline") return outlineCmd(l, io, rest.find((x) => !x.startsWith("--")), flags.has("--fast-check"));
   if (cmd === "note") {
     const rel = path.relative(l.root, l.file).split(path.sep).join("/");
-    io.out("- State machines: " + rel + " is the ledger of this project's state machines (skill implicit-to-explicit). Before you edit code that a machine cites, run that skill's scripts/ledger changed " + rel + " and trace again each machine it names.\n");
+    io.out("- State machines: " + rel + " is the ledger of this project's state machines (skill implicit-to-explicit). After you edit code that a machine cites, run that skill's scripts/ledger changed " + rel + " and trace again each machine it names, before you move the ledger's commit.\n");
     return 0;
   }
   if (cmd === "areas") {

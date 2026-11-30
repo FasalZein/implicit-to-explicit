@@ -123,7 +123,8 @@ test("fixed 7: the report names the result fixed on the lead's line and gives a 
     const lines = renderReport(g.ledger, "docs").split("\n");
     const i = lines.findIndex((l) => l.startsWith("- **L-fixed** ("));
     if (i < 0) throw new Error("no line for the fixed lead");
-    if (!lines[i].startsWith("- **L-fixed** (events in another order, fixed, replayed): ")) throw new Error("lead line " + lines[i]);
+    // the generator draws either replayed mark (A2)
+    if (!lines[i].startsWith("- **L-fixed** (events in another order, fixed, " + lead.mark + "): ")) throw new Error("lead line " + lines[i]);
     let j = i + 1;
     while (j < lines.length && lines[j].startsWith("  ")) {
       if (lines[j] === "  - Fixed in: `" + lead.fixedIn + "`") return;

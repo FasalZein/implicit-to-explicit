@@ -17,7 +17,7 @@ export const NEXT: { kind: string; does: string }[] = [
   { kind: "kind not considered", does: "Look for this kind of state bug in machine {machine} ({message}) and add its kinds entry: the leads, or why none can occur." },
   { kind: "lead without result", does: "Decide lead {lead}: a finding (replay it), cleared (cite the line that stops it), or a question for the owner." },
   { kind: "run not checked", does: "Run ledger runs {file} --machine {machine}." },
-  { kind: "project check fails", does: "Run the project's own check of machine {machine} again, and fix the code or record why it fails." },
+  { kind: "project check fails", does: "Run the project's own check of machine {machine} again, and fix the code until it passes; when you cannot, report the machine as blocked." },
   { kind: "never seen to fail", does: "For machine {machine}: {message} Add the run (a broken-on-purpose copy of the config, or a reaches run), then run ledger runs {file} --machine {machine}." },
   { kind: "no attempt", does: "For lead {machine}/{lead}: run ledger outline {file} {machine}/{lead} --fast-check (or without it), write the test in the project and record its attempt; when the attempt exists and its test does not show the loss yet, make the test assert on the loss and set harmShown." },
   { kind: "area not read in full", does: "Read the area in full, then set its read to \"in full\": {message}" },

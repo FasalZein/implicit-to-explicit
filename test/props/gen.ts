@@ -71,9 +71,9 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
         attempt: { outcome: "could not build", why: words(tc, "why"), harmShown: tc.draw(gs.booleans(), "question harm shown") } });
       questionLeads.push(id + "/L10");
     }
-    // findings, replay attempts of each outcome, and an assumption (review: the valid ledger reaches them)
+    // findings (a reproduced attempt goes with either replayed mark: A2), replay attempts of each outcome, and an assumption (review: the valid ledger reaches them)
     if (withCells && !honest && tc.draw(gs.booleans(), "finding")) {
-      const f: J = { id: "L-found", kind: "events in another order", text: words(tc, "lead text"), result: "finding", mark: "replayed", replay: "tests/found.test.ts",
+      const f: J = { id: "L-found", kind: "events in another order", text: words(tc, "lead text"), result: "finding", mark: tc.draw(gs.sampledFrom(["replayed", "replayed (fault)"]), "found mark"), replay: "tests/found.test.ts",
         steps: [{ does: words(tc, "step"), at }], missing: { does: words(tc, "missing"), at }, harm: words(tc, "harm"),
         attempt: { outcome: "reproduced", test: "tests/found.test.ts", harmShown: tc.draw(gs.booleans(), "harm shown") } };
       if (treatment === "modelled") f.rule = "NoLost";
@@ -81,7 +81,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
     }
     // a finding whose bug was fixed: the story as found, the change that fixed it; its rule holds on the code
     if (withCells && ((opts.fixed && mi === 0) || tc.draw(gs.booleans(), "fixed"))) {
-      const f: J = { id: "L-fixed", kind: "events in another order", text: words(tc, "lead text"), result: "fixed", fixedIn: drawCommit(tc, "fixed in"), mark: "replayed", replay: "tests/fixed.test.ts",
+      const f: J = { id: "L-fixed", kind: "events in another order", text: words(tc, "lead text"), result: "fixed", fixedIn: drawCommit(tc, "fixed in"), mark: tc.draw(gs.sampledFrom(["replayed", "replayed (fault)"]), "fixed mark"), replay: "tests/fixed.test.ts",
         steps: [{ does: words(tc, "step"), at }], missing: { does: words(tc, "missing"), at }, harm: words(tc, "harm"),
         attempt: { outcome: "reproduced", test: "tests/fixed.test.ts", harmShown: tc.draw(gs.booleans(), "fixed harm shown") } };
       if (treatment === "modelled") f.rule = "NoLost";
@@ -139,11 +139,13 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       if (tc.draw(gs.booleans(), "null label")) chartStates.push({ label: "spans states", state: null, note: words(tc, "note") });
       if (chartStates.length && tc.draw(gs.booleans(), "label lead")) chartStates[0].lead = "L1";
       const withChart = tc.draw(gs.booleans(), "chart");
+      // the label of the path step: any chart label, the one with no single state too (A4)
+      const stepLabel = chartStates.length ? chartStates[tc.draw(gs.integers({ minValue: 0, maxValue: chartStates.length - 1 }), "path label")] : null;
       const checked = (rs: J[]) => ({
         engine: "TLC2 Version 2.19 (everystate 0.4.3)",
         states: 7,
         verdicts: rs.map((r) => ({ rule: r.rule, verdict: r.expect })),
-        ...(rs.some((r) => r.expect === "breaks") ? { path: chartStates.length ? [{ step: null, label: chartStates[0].label, state: chartStates[0].state }] : [] } : {}),
+        ...(rs.some((r) => r.expect === "breaks") ? { path: stepLabel ? [{ step: null, label: stepLabel.label, state: stepLabel.state }] : [] } : {}),
         ...(withChart ? { chart: dir + "/charts/x.svg" } : { chart: null, chartNote: words(tc, "chart note") }),
       });
       const codeRules = rules.map((r) => ({ rule: r.id, expect: "holds" }));

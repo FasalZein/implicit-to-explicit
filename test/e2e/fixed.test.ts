@@ -34,7 +34,8 @@ function setup(dir: string, name: string, fix?: (shop: string) => void): { shop:
 }
 
 // the bug of lead L1 fixed: a payment on a cancelled order no longer refunds, so RefundedOnce holds on the code
-function fixFinding(shop: string): void {
+// keepChecked: leave the stored verdicts that no longer match, as an agent does who edits only the expect (A3)
+function fixFinding(shop: string, keepChecked = false): void {
   const spec = path.join(shop, "docs/state-machines/order/Order.tla");
   const before = fs.readFileSync(spec, "utf8");
   const after = before.replace(/^Pay == .*$/m, "Pay == Ev_pay /\\ UNCHANGED refunds");
@@ -51,7 +52,7 @@ function fixFinding(shop: string): void {
     if (run.kind === "finding") run.kind = "code";
     if (run.kind !== "code") continue;
     for (const r of run.rules) if (r.rule === "RefundedOnce") r.expect = "holds";
-    delete run.checked; // the checker writes it again
+    if (!keepChecked) delete run.checked; // the checker writes it again
   }
   fs.writeFileSync(lf, JSON.stringify(l, null, 2) + "\n");
 }
@@ -141,4 +142,24 @@ test("e2e fixed: a fixed lead reads Fixed with its commit, is not the overview's
     spawnSync("agent-browser", ["--session", session, "close"], { encoding: "utf8", timeout: 60_000 });
     fs.rmSync(dir, { recursive: true });
   }
+});
+
+// A3: a stored verdict that no longer matches its run's expect does not stop runs from re-running that run;
+// runs deletes that record first and writes the new one, after which check finds no error
+test("e2e fixed: after a fix that changes a checked run's expect, runs re-runs it and check has no error", () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-rerun-")));
+  fs.mkdirSync(path.join(dir, "skills"));
+  fs.cpSync(path.join(REPO, "skills", "implicit-to-explicit"), path.join(dir, "skills", "implicit-to-explicit"), { recursive: true });
+  fs.symlinkSync(STATECHART, path.join(dir, "skills", "statechart"));
+  const s = setup(dir, "shop");
+  const first = ledger(dir, ["runs", s.ledger], s.shop);
+  if (first.status !== 0) throw new Error("first runs: " + first.out);
+  fixFinding(s.shop, true);
+  const stale = ledger(dir, ["check", s.ledger, "--json"], s.shop);
+  if (!JSON.parse(stale.out).errors.some((e: J) => e.rule === 7)) throw new Error("the stale verdict is not a rule 7 error: " + stale.out);
+  const rerun = ledger(dir, ["runs", s.ledger, "--machine", "order"], s.shop);
+  if (rerun.status !== 0) throw new Error("runs after the fix: " + rerun.out);
+  const check = ledger(dir, ["check", s.ledger, "--json"], s.shop);
+  if (JSON.parse(check.out).errors.length) throw new Error("check after the re-run: " + check.out);
+  fs.rmSync(dir, { recursive: true });
 });

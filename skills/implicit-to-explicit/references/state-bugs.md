@@ -27,7 +27,7 @@ A missing line does not show up when you read the lines that are there. Compare 
 - **Siblings.** List every writer of one value, a job or a second entry point that reaches the same write included. For each, list the checks it makes before the write (a limit, a permission, a status) and the calls it makes beside the write (save, notify, invalidate, release). A writer that skips a check or a call that its siblings make is a lead.
 - **Pairs.** Where the code has both sides of a pair, each path that runs one side must reach the other.
 - **Suspensions.** For each await whose continuation writes shared state, list what can run meanwhile: the same operation again, a close, a reset, a new attempt. Each one that the continuation does not detect is a lead of its own, and an action in the model.
-- **Overlaps.** For each pair of writers of one record that can run at the same time, a writer with itself included, find the gap where the second one gets in, and ask what the later write erases. Each pair with a gap is a lead of its own. A pair with no gap runs in one piece: say so in the entry's `none`, with the line that shows it.
+- **Overlaps.** For each pair of writers of one record that can run at the same time, a writer with itself included, find the gap where the second one gets in, and ask what the later write erases. Each pair with a gap is a lead of its own. When no pair has a gap, write in the entry's `none` the lines that show each pair runs in one piece.
 - **Cases.** For each status value, list every place that branches on its siblings.
 
 ## The hand part of a model
@@ -35,15 +35,15 @@ A missing line does not show up when you read the lines that are there. Compare 
 `scaffold` writes the table: one variable for the state, one action for each event, a guard constant for each branch of a cell. Add what a lead needs outside its markers:
 
 - **The state as the code stores it**: one variable for each flag, field or column that a lead needs. A single variable for the intended state reaches only the intended states.
-- **One action for each write site**: a read and the later write are two actions, unless a lock is held across both, the write is conditional on the value read, or the transaction is serializable. A transaction at the default isolation leaves them two.
-- **Guards from lines of code**: each guard cites its `file:line` in a comment. A check that the code lacks stays out of the model, so the action stays enabled there; this is how an `unspecified` cell becomes a path the checker finds. Where a branch of a cell depends on a stored value, define its `When_…` constant from that variable.
+- **One action for each write site**: a read and the later write are two actions, unless a lock is held across both, the write is conditional on the value read, or the transaction is serializable. Check what this store and its configured isolation guarantee: a read and a write that it does not protect are two actions.
+- **Guards from lines of code**: each guard cites its `file:line` in a comment. A check that the code lacks stays out of the model, so the action stays enabled there; this is how an `unspecified` cell becomes a path the checker finds. Where a branch of a cell depends on a stored value, keep its generated `When_…` constant, and in the hand-written action check the stored values before it takes that branch.
 - **The world acts**: a second caller, a crash between two writes, a retry, an event that comes twice, late or out of order, each as an action. Wherever code can run at the same time as itself, model two callers, and bound the world with a `CONSTRAINT`, so that a state where the bound ran out is not checked as a dead end.
 - **Two machines in one model** when a lead crosses them: all of the one, and of the other only the values and steps that the lead needs.
 - **One rule for each lead**, written from what the machine should do, apart from what the code does; each kind above names its rule.
 - **An assumption as a run of its own**: a step the code does not settle becomes a guard constant, switched on in a run of kind `lead` whose `differs` says what it assumes. A break there marks the lead `checked under an assumption`, and its `assumes` names the step.
 - **Plain words for the new parts**: extend the view's `state` and `step` for each variable and action you add.
 
-Small bounds find most design bugs: two callers and two or three retries.
+Start with two callers and a few retries, and name the bounds in the model's `bounds`.
 
 ## What clears a lead
 
@@ -53,7 +53,7 @@ A line in the machine's own code that blocks the sequence on every path clears a
 - The timing is unlikely: never. Networks, retries, and users produce the timing.
 - A test covers it: only when the test runs the same sequence.
 - Only one caller exists: only when no retry and no second instance can reach the code.
-- A retry or a restart recovers: only after you trace it and every effect runs again.
+- A retry or a restart recovers: only after you trace it from each partial write and see that missing work completes and that no effect already applied is applied twice.
 - The callee handles it: only after you open the callee.
 
 After you close a lead, read its site once more. Two bugs at one site are common, and the first hides the second.

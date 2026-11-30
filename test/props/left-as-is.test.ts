@@ -92,7 +92,12 @@ test("left as is, property 3: it is traced like a modelled machine: a missing ce
     });
     if (change === "cell") expectOne(r, 9, "machines[0].cells", change, "no cell for state");
     else if (change === "kind") expectOne(r, 12, "machines[0].kinds", change);
-    else if (change === "area") expectOne(r, 14, r.added[0]?.path ?? "?", change, '"src/' + m.id + '"');
+    else if (change === "area") {
+      // the machine's item for the area it cites, as for a modelled machine; the area's own item (A7) comes after
+      const areaItem = r.added.filter((x: J) => x.path.startsWith("coverage["));
+      if (areaItem.length !== 1 || areaItem[0].rule !== 14) throw new Error("area: want one rule 14 item of the area, got " + show(r.added));
+      expectOne({ ...r, added: r.added.filter((x: J) => !x.path.startsWith("coverage[")) }, 14, r.added[0]?.path ?? "?", change, '"src/' + m.id + '"');
+    }
     else expectOne(r, 9, "machines[0].cells", change, "has no table");
   }));
 
