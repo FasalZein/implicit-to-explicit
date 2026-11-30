@@ -8,6 +8,9 @@ export type Context = {
   ledgerDir: string;
   // whether a repo-relative path names an existing file
   exists: (path: string) => boolean;
+  // the non-test files under an area at the ledger's commit; null when the area is not there; throws when
+  // the commit is not in the repository. Absent: the counts are not checked (tests of the pure core).
+  count?: (area: string) => number | null;
 };
 
 type J = Record<string, unknown>;
@@ -248,6 +251,7 @@ export function validate(input: unknown, ctx: Context): Findings {
 
   const coverage: { area: string; read: string | null; inScope: boolean }[] = [];
   const covList = arr(top, "coverage", "$") ?? [];
+  let countable = typeof top.commit === "string" && COMMIT.test(top.commit);
   const machineIdsDeclared = new Set<string>();
   const rawMachines = (Array.isArray(top.machines) ? top.machines : []) as unknown[];
   for (const m of rawMachines) if (isObj(m) && typeof m.id === "string") machineIdsDeclared.add(m.id);
@@ -270,6 +274,18 @@ export function validate(input: unknown, ctx: Context): Findings {
       if (typeof m !== "string" || !machineIdsDeclared.has(m)) err(2, p + ".machines[" + j + "]", "no machine " + show(m));
     });
     if (area !== null) coverage.push({ area, read, inScope: o.inScope !== false });
+    if (area !== null && ctx.count && countable && typeof o.files === "number") {
+      let n: number | null;
+      try {
+        n = ctx.count(area);
+      } catch (e) {
+        countable = false;
+        err(1, "commit", (e as Error).message);
+        return;
+      }
+      if (n === null) err(1, p + ".area", "no file or folder " + show(area) + " at the ledger's commit");
+      else if (n !== o.files) err(1, p + ".files", "the area " + show(area) + " holds " + n + " non-test files at the ledger's commit, not " + o.files + " (ledger areas prints the counts)");
+    }
   });
   unique(covList.flatMap((c, i) => (isObj(c) && typeof c.area === "string" ? [{ v: c.area, p: "coverage[" + i + "].area" }] : [])), "area");
 

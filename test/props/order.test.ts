@@ -1,6 +1,6 @@
 // Property 44 (report order) and 52 (determinism across folder, time zone and locale).
 import { test } from "node:test";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -30,6 +30,17 @@ test("44 report order: coverage not read in full first, then machines in ledger 
     if (lines.indexOf("## Questions") < lines.indexOf(heads[heads.length - 1])) throw new Error("questions before machines");
   }));
 
+
+// the ledger's commit: the fixture as committed (a fixed date gives one hash), so that check can count the files
+function commitFixture(shop: string): void {
+  const env = { ...process.env, GIT_AUTHOR_DATE: "2026-11-30T12:00:00Z", GIT_COMMITTER_DATE: "2026-11-30T12:00:00Z", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  execFileSync("git", ["add", "-A"], { cwd: shop, env });
+  execFileSync("git", ["commit", "-qm", "fixture"], { cwd: shop, env });
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: shop, encoding: "utf8" }).trim();
+  const lf = path.join(shop, "docs", "state-machines.json");
+  fs.writeFileSync(lf, fs.readFileSync(lf, "utf8").replace('"commit": "0000000000"', '"commit": "' + head + '"'));
+}
+
 test("52 report and page are byte-identical across folders, time zones and locales", () => {
   const fixture = path.resolve(import.meta.dirname, "..", "fixture", "shop");
   const outs = [
@@ -38,7 +49,8 @@ test("52 report and page are byte-identical across folders, time zones and local
   ].map((env) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-det-"));
     fs.cpSync(fixture, root, { recursive: true });
-    fs.mkdirSync(path.join(root, ".git"));
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    commitFixture(root);
     // the page needs no picture or chart when the ledger names none
     for (const cmd of ["report", "page"]) {
       const r = spawnSync(LEDGER, [cmd, path.join(root, "docs", "state-machines.json")], { env: { ...process.env, ...env }, encoding: "utf8" });

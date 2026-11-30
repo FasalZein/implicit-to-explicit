@@ -19,6 +19,8 @@ export type Tools = {
   statechart: (spec: string, config: string, view: string, out: string) => Promise<{ status: number; output: string }>;
   // runs the checker's simulation mode on a config; returns its JSON result line (everystate -json)
   simulate: (spec: string, config: string, opts: { runs: number; seed: number; deadlock: boolean }) => Promise<{ status: number; output: string; via?: string }>;
+  // the files under an area at a commit (git ls-tree); absent in tests of the pure core
+  listFiles?: (root: string, commit: string, area: string) => string[];
   // renders Mermaid text with Pele: the SVG text and the graph Pele drew (node ids, edge ids)
   renderMermaid: (mermaid: string) => Promise<{ svg: string; graph: PeleGraph }>;
 };
@@ -68,7 +70,18 @@ async function peleModule(): Promise<J> {
   return import(entry);
 }
 
+// a test file: a folder test, tests or __tests__ on its path, or a name like x.test.ts or x.spec.js
+export const isTestFile = (p: string) => /(^|\/)(test|tests|__tests__)\//.test(p) || /\.(test|spec)\.[^./]+$/.test(p);
+export function gitListFiles(root: string, commit: string, area: string): string[] {
+  const git = (args: string[]) => spawnSync("git", ["-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (git(["cat-file", "-e", "--end-of-options", commit + "^{commit}"]).status !== 0) throw new Error("no commit " + JSON.stringify(commit) + " in the repository at " + root + "; the file counts cannot be checked");
+  const r = git(["ls-tree", "-r", "-z", "--name-only", "--end-of-options", commit, "--", area]);
+  if (r.status !== 0) throw new Error("git ls-tree " + commit + " " + area + " failed: " + r.stderr.trim());
+  return r.stdout.split("\0").filter((x) => x !== "" && (x === area || x.startsWith(area + "/")));
+}
+
 export const realTools: Tools = {
+  listFiles: gitListFiles,
   statechart: (spec, config, view, out) => {
     const script = path.join(SIBLING, "scripts", "statechart");
     if (!fs.existsSync(script)) throw new Error("no statechart skill at " + SIBLING + "; install the statechart skill beside this skill (in " + path.dirname(SIBLING) + ")");
@@ -99,7 +112,7 @@ export function findRoot(start: string): string {
 
 type Loaded = { file: string; root: string; ledgerDir: string; text: string; ledger: J; findings: Findings };
 
-function load(file: string): Loaded {
+function load(file: string, tools: Tools = {} as Tools): Loaded {
   const abs = path.resolve(file);
   const text = fs.readFileSync(abs, "utf8");
   const root = findRoot(path.dirname(abs));
@@ -110,7 +123,12 @@ function load(file: string): Loaded {
   } catch (e) {
     return { file: abs, root, ledgerDir, text, ledger: {}, findings: { errors: [{ rule: 1, path: "$", message: "$: not JSON: " + (e as Error).message }], open: [] } };
   }
-  const findings = validate(ledger, { ledgerDir, exists: (p) => fs.statSync(path.join(root, p), { throwIfNoEntry: false })?.isFile() === true });
+  const list = tools.listFiles;
+  const count = list && typeof ledger.commit === "string" ? (area: string) => {
+    const files = list(root, ledger.commit, area);
+    return files.length === 0 ? null : files.filter((f) => !isTestFile(f)).length;
+  } : undefined;
+  const findings = validate(ledger, { ledgerDir, exists: (p) => fs.statSync(path.join(root, p), { throwIfNoEntry: false })?.isFile() === true, count });
   return { file: abs, root, ledgerDir, text, ledger, findings };
 }
 
@@ -514,7 +532,7 @@ function answerCmd(l: Loaded, io: Io, args: string[]): number {
   return 0;
 }
 
-export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list"];
+export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list", "areas"];
 
 export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
   const [cmd, file, ...rest] = argv;
@@ -532,7 +550,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   }
   let l: Loaded;
   try {
-    l = load(file);
+    l = load(file, tools);
   } catch (e) {
     io.err("ledger " + cmd + " " + file + ": " + (e as Error).message + "\n");
     return 1;
@@ -563,6 +581,19 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   }
   if (cmd === "scaffold") return scaffoldCmd(l, io, rest[0]);
   if (cmd === "outline") return outlineCmd(l, io, rest.find((x) => !x.startsWith("--")), flags.has("--fast-check"));
+  if (cmd === "areas") {
+    if (!tools.listFiles) return io.err("areas: needs git\n"), 1;
+    try {
+      for (const c of l.ledger.coverage ?? []) {
+        const files = tools.listFiles(l.root, l.ledger.commit, c.area);
+        const n = files.filter((f) => !isTestFile(f)).length;
+        io.out(c.area + ": " + (files.length === 0 ? "not at the commit" : n + " non-test files") + (c.files !== n ? " (the ledger says " + c.files + ")" : "") + "\n");
+      }
+    } catch (e) {
+      return io.err("areas: " + (e as Error).message + "\n"), 1;
+    }
+    return 0;
+  }
   if (cmd === "show") {
     const id = rest.find((x) => !x.startsWith("--"));
     try {

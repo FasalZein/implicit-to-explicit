@@ -12,6 +12,17 @@ const STATECHART = process.env.STATECHART_SKILL ?? path.join(os.homedir(), ".age
 const ENV = { HOME: os.homedir(), USER: process.env.USER ?? "", LOGNAME: process.env.USER ?? "", TERM: "dumb", SHELL: "/bin/zsh" };
 const q = (a: string) => "'" + a.replace(/'/g, "'\\''") + "'";
 
+
+// the ledger's commit: the fixture as committed (a fixed date gives one hash), so that check can count the files
+function commitFixture(shop: string): void {
+  const env = { ...process.env, GIT_AUTHOR_DATE: "2026-11-30T12:00:00Z", GIT_COMMITTER_DATE: "2026-11-30T12:00:00Z", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  execFileSync("git", ["add", "-A"], { cwd: shop, env });
+  execFileSync("git", ["commit", "-qm", "fixture"], { cwd: shop, env });
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: shop, encoding: "utf8" }).trim();
+  const lf = path.join(shop, "docs", "state-machines.json");
+  fs.writeFileSync(lf, fs.readFileSync(lf, "utf8").replace('"commit": "0000000000"', '"commit": "' + head + '"'));
+}
+
 function setup(): { dir: string; shop: string; ledger: string; tool: string } {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-extra-")));
   fs.mkdirSync(path.join(dir, "skills"));
@@ -20,6 +31,7 @@ function setup(): { dir: string; shop: string; ledger: string; tool: string } {
   const shop = path.join(dir, "shop");
   fs.cpSync(path.join(REPO, "test", "fixture", "shop"), shop, { recursive: true });
   execFileSync("git", ["init", "-q"], { cwd: shop });
+  commitFixture(shop);
   return { dir, shop, ledger: path.join(shop, "docs", "state-machines.json"), tool: path.join(dir, "skills", "implicit-to-explicit", "scripts", "ledger") };
 }
 const zsh = (cmd: string, prefix: string[] = []) => {
@@ -145,7 +157,7 @@ test("changed --lines on the fixture: a change inside a cited range exits 3; a c
   for (const f of ["cancel.ts", "webhook.ts", "order.ts"]) fs.writeFileSync(path.join(s.shop, "src/orders", f), Array.from({ length: 50 }, (_, i) => "line " + (i + 1) + "\n").join(""));
   git("add", "-A");
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
-  fs.writeFileSync(s.ledger, fs.readFileSync(s.ledger, "utf8").replace('"commit": "0000000000"', '"commit": "' + git("rev-parse", "HEAD").trim() + '"'));
+  fs.writeFileSync(s.ledger, fs.readFileSync(s.ledger, "utf8").replace(/"commit": "[0-9a-f]+"/, '"commit": "' + git("rev-parse", "HEAD").trim() + '"'));
   const edit = (f: string, n: number) => {
     const p = path.join(s.shop, "src/orders", f);
     fs.writeFileSync(p, fs.readFileSync(p, "utf8").replace("line " + n + "\n", "edited " + n + "\n"));

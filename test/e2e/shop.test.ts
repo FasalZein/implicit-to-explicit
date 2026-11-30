@@ -12,6 +12,17 @@ const STATECHART = process.env.STATECHART_SKILL ?? path.join(os.homedir(), ".age
 type J = Record<string, any>;
 
 // A user's layout: skills/implicit-to-explicit beside skills/statechart, and the shop as its own repository.
+
+// the ledger's commit: the fixture as committed (a fixed date gives one hash), so that check can count the files
+function commitFixture(shop: string): void {
+  const env = { ...process.env, GIT_AUTHOR_DATE: "2026-11-30T12:00:00Z", GIT_COMMITTER_DATE: "2026-11-30T12:00:00Z", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  execFileSync("git", ["add", "-A"], { cwd: shop, env });
+  execFileSync("git", ["commit", "-qm", "fixture"], { cwd: shop, env });
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: shop, encoding: "utf8" }).trim();
+  const lf = path.join(shop, "docs", "state-machines.json");
+  fs.writeFileSync(lf, fs.readFileSync(lf, "utf8").replace('"commit": "0000000000"', '"commit": "' + head + '"'));
+}
+
 function setup(opts: { worktree?: boolean } = {}): { dir: string; shop: string; ledger: string } {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-e2e-")));
   fs.mkdirSync(path.join(dir, "skills"));
@@ -21,11 +32,11 @@ function setup(opts: { worktree?: boolean } = {}): { dir: string; shop: string; 
   fs.cpSync(path.join(REPO, "test", "fixture", "shop"), shop, { recursive: true });
   const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, stdio: "pipe" });
   git(shop, "init", "-q");
+  commitFixture(shop);
   if (!opts.worktree) return { dir, shop, ledger: path.join(shop, "docs", "state-machines.json") };
-  git(shop, "add", "-A");
-  git(shop, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture");
   const wt = path.join(dir, "wt");
   git(shop, "worktree", "add", "-q", wt);
+  fs.copyFileSync(path.join(shop, "docs", "state-machines.json"), path.join(wt, "docs", "state-machines.json"));
   return { dir, shop: wt, ledger: path.join(wt, "docs", "state-machines.json") };
 }
 
