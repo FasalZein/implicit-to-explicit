@@ -24,7 +24,7 @@ Each kind names what to look for, and then the rule or the action that lets the 
 A missing line does not show up when you read the lines that are there. Compare instead:
 
 - **Exits.** For each handler that sets a busy value, a lock, a status, or a listener, list every exit: return, early return, throw, rejected await, cancel, timeout. Mark each exit as restoring the value or not.
-- **Siblings.** List every writer of one value, and the calls that each makes beside the write: save, notify, invalidate, release. A writer that skips a call that its siblings make is a lead.
+- **Siblings.** List every writer of one value, a job or a second entry point that reaches the same write included. For each, list the checks it makes before the write (a limit, a permission, a status) and the calls it makes beside the write (save, notify, invalidate, release). A writer that skips a check or a call that its siblings make is a lead.
 - **Pairs.** Where the code has both sides of a pair, each path that runs one side must reach the other.
 - **Suspensions.** For each await whose continuation writes shared state, list what can run meanwhile: the same operation again, a close, a reset, a new attempt. Each one that the continuation does not detect is a lead of its own, and an action in the model.
 - **Overlaps.** For each pair of writers of one record that can run at the same time, a writer with itself included, find the gap where the second one gets in, and ask what the later write erases. Each pair with a gap is a lead of its own. A pair with no gap runs in one piece: say so in the entry's `none`, with the line that shows it.
