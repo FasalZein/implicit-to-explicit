@@ -13,7 +13,7 @@ A state machine is anything where the right answer to an event depends on a phas
 The tool `scripts/ledger` in this skill's folder is the path through the run. It keeps one file, the ledger, checks it, and names the next thing to do.
 
 ```sh
-L=<this skill's folder>/scripts/ledger
+L=<the folder of this SKILL.md>/scripts/ledger
 $L init docs/state-machines.json   # once; another folder where the project keeps design documents
 $L next docs/state-machines.json   # do what it says, then run it again
 $L all docs/state-machines.json    # when next says that nothing is open
@@ -26,7 +26,7 @@ $L all docs/state-machines.json    # when next says that nothing is open
 
 ## Sweep
 
-Read the code in scope with [`references/signals.md`](references/signals.md). Add a coverage entry for each area (`areas` prints the file counts) and a `pending` machine for each machine you find, with its `loss` and `why`.
+Read the code in scope with [`references/signals.md`](references/signals.md). Add a coverage entry for each area (`areas` prints the file counts) and a `pending` machine for each machine you find, with its `loss` and a `why` such as "found, not traced yet".
 
 - **With helpers** (you can start subagents): give each area to a read-only helper with `references/signals.md` and the machine fields of `ledger.md`. Re-read the cited lines of what it returns before you write it down; a claim you did not re-read keeps the mark `read (helper)`.
 - **Alone**: read every file of each area yourself, in full. A keyword search misses most machines. When the scope is too large, read fewer areas in full and mark the rest `not read` with a note. Model only machines whose areas you read in full.
@@ -72,7 +72,7 @@ A **finding** is a lead that the real code did, in a test. Everything else stays
 
 ## Questions for the owner
 
-A question is a product decision that the code cannot answer. Ask the questions that `next` names, in the session, in rounds. With the `grilling` skill installed, run them through it. Without it:
+A question is a product decision that the code cannot answer. Write one for each finding and each `unspecified` cell (what should happen there?) and for each state with no meaning (can stored data hold it today?); one question may cover several leads. Ask the questions that `next` names, in the session, in rounds. With the `grilling` skill installed, run them through it. Without it:
 
 1. Ask only ready questions.
 2. Give each one recommendation, with its reason: the answer the code or its tests point to.
