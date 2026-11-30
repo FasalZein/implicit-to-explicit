@@ -1,6 +1,9 @@
 // The tool's lists agree with the skill's documents: G4 (kinds) and the format document (references/ledger.md).
 import { test } from "node:test";
 import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { PELE_VERSION, PELE_OPTIONS, CHART_CSS } from "../../skills/implicit-to-explicit/scripts/render.ts";
 import { KINDS } from "../../skills/implicit-to-explicit/scripts/kinds.ts";
 import { KEYS, ENUMS, BY } from "../../skills/implicit-to-explicit/scripts/validate.ts";
 
@@ -28,4 +31,20 @@ test("references/ledger.md lists exactly the validator's fields and values", () 
   }
   const rules = [...doc.matchAll(/^([0-9]+)\. \*\*Rule/gm)].map((m) => Number(m[1]));
   if (JSON.stringify(rules) !== JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])) throw new Error("rules " + rules);
+});
+
+// Fifth batch: the tool holds Pele's version (and the options and chart colours) as constants; they must
+// equal what statechart/references/render.md names. Also the dev dependency pins the same Pele.
+test("the Pele version, options and chart colours equal statechart/references/render.md", () => {
+  const skill = process.env.STATECHART_SKILL ?? path.join(os.homedir(), ".agents", "skills", "statechart");
+  const md = fs.readFileSync(path.join(skill, "references", "render.md"), "utf8");
+  const v = /`pele@([0-9]+\.[0-9]+\.[0-9]+)`/.exec(md);
+  if (!v || v[1] !== PELE_VERSION) throw new Error("render.md names pele@" + (v && v[1]) + ", the tool holds " + PELE_VERSION);
+  const o = /`(\{ limit: [^`]+\})`/.exec(md);
+  const opts = o ? Function("return (" + o[1] + ")")() : null;
+  if (JSON.stringify(opts) !== JSON.stringify(PELE_OPTIONS)) throw new Error("render.md options " + (o && o[1]));
+  const css = /```css\n([\s\S]*?)```/.exec(md);
+  if (!css || css[1] !== CHART_CSS) throw new Error("the chart colours differ from render.md");
+  const pkg = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  if (pkg.devDependencies.pele !== PELE_VERSION) throw new Error("package.json pins pele " + pkg.devDependencies.pele);
 });
