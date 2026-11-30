@@ -704,6 +704,7 @@ export function validate(input: unknown, ctx: Context): Findings {
           const id = str(vo, "rule", vq, false);
           const verdict = en(vo, "verdict", vq, ENUMS.verdict);
           if (id === null || verdict === null) return;
+          if (seen.has(id)) return err(7, vq + ".rule", "a second verdict for rule " + show(id) + ": machine " + show(mid) + ", config " + show(config));
           seen.add(id);
           const where = "machine " + show(mid) + ", config " + show(config) + ", rule " + show(id);
           if (!expect.has(id)) err(7, vq + ".rule", "a verdict for a rule the run does not list: " + where);

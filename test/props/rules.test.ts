@@ -343,3 +343,14 @@ test("eleventh batch: lead.kind is one of the named kinds; a spelling of its own
     const got = keys(validate(g.ledger, ctxOf(g)).errors);
     if (!got.includes("1 machines[0].leads[0].kind")) throw new Error(show(kind) + " accepted: " + show(got));
   }));
+
+// A5: a run's checked holds one verdict for each rule; a second verdict for a rule is a rule 7 error at it
+test("rule 7: a second verdict for one rule in checked is an error at that verdict", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const runIdx = tc.draw(gs.integers({ minValue: 0, maxValue: m.model.runs.length - 1 }), "run");
+    const verdicts = m.model.runs[runIdx].checked.verdicts;
+    const v = verdicts[tc.draw(gs.integers({ minValue: 0, maxValue: verdicts.length - 1 }), "verdict")];
+    verdicts.push({ ...v });
+    expectOnly(keys(validate(g.ledger, ctxOf(g)).errors), "7 machines[0].model.runs[" + runIdx + "].checked.verdicts[" + (verdicts.length - 1) + "].rule");
+  }));
