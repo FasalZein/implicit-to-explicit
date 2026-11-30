@@ -537,8 +537,8 @@ export function validate(input: unknown, ctx: Context): Findings {
             if (result !== "question") err(4, q + ".result", "a lead whose attempt could not build stays a \"question\", got " + show(o.result));
           } else if (outcome !== null) absent(a, "why", aq, "only an attempt that could not build says why", 4);
           str(a, "why", aq, true, false);
-          if (outcome === "reproduced" && (!found || mark !== "replayed"))
-            err(4, q + ".mark", "a reproduced attempt makes the lead a finding with the mark \"replayed\", got " + show(o.result) + " and " + show(o.mark));
+          if (outcome === "reproduced" && (!found || (mark !== "replayed" && mark !== "replayed (fault)")))
+            err(4, q + ".mark", "a reproduced attempt makes the lead a finding with the mark \"replayed\" or \"replayed (fault)\", got " + show(o.result) + " and " + show(o.mark));
           bool(a, "harmShown", aq);
           if (highHarm && result === "finding" && a.harmShown === false) todo(12, aq + ".harmShown", "the test of a finding of a high-harm machine does not assert on the loss yet");
         }
