@@ -1,0 +1,43 @@
+# The ways a machine goes wrong
+
+Run every kind and every parity below over each machine. Each hit is a lead in the ledger. A state bug needs an earlier event, a second actor, or stored data from an earlier run. A call that fails on fresh state is another sort of bug and is outside this skill.
+
+## Kinds
+
+Each kind names what to look for, and then the rule or the action that lets the model reach it.
+
+1. **A combination with no meaning.** Values that must agree can disagree: paid and cancelled, `data` with `error`, a selection that points at a deleted item. *Rule:* the stored values always form one of the intended states.
+2. **A step that nothing checks.** A write changes the state without reading it, or a check exists only in the interface while the handler accepts the event in every state. *Model:* enable the action in every state. *Rule:* no step leaves an end state.
+3. **A case that nothing handles.** A status value is missing from a `switch`, a map, a serializer, or a permission check, or a default branch treats it as another state. *Rule:* each value that code derives from the state is defined in every state.
+4. **A stuck state.** A busy, locked, or processing value stays set after an error, an early return, a timeout, or a cancel. A waiting state has no timeout. A failed state has no way out. *Rule:* each state that is not an end state has a step out, which is the deadlock check. Where a timer or a retry exists, add the temporal property that the work finishes.
+5. **Events in another order.** The code takes each event to arrive once and in order. *Model:* deliver an event twice, deliver it after its phase has ended, deliver two in the other order, start the same operation twice. *Rule:* each effect happens at most once.
+6. **Check, then act.** The code reads the state, crosses an await, a callback, or the end of a transaction, and acts on the old reading. *Model:* two actions with the reading held in a variable of its own, and two callers.
+7. **A copy that drifts.** A value derived from other state is stored, and one writer does not update it. *Rule:* the copy equals its source.
+8. **Life in the wrong order.** Use before start, use after close, or work that outlives its phase and writes into a later one. *Model:* keep the late completion enabled after the close.
+9. **Stored state.** A crash falls between a write and its effect, or in the middle of a loop of writes. A restart brings back a phase that was in flight. Old data meets new code. *Model:* a crash action between each pair of writes, and a restart action that keeps the stored variables and resets the others.
+10. **Retries and timers.** A retry has no bound, goes on after success or cancel, or repeats an effect that is not safe to repeat. A timer outlives its phase. *Model:* a counter for each effect, and the timer enabled until the line that clears it.
+11. **A hidden mode.** One event means different things in a mode that is itself implicit: editing, offline, read-only. One handler ignores the mode, or no step resets it. *Model:* the mode is a variable.
+12. **An error path.** A handler for an error only logs, or returns a default, after part of the state is written. One writer handles a failure that its sibling ignores. *Model:* each action has a failure branch that writes exactly what the handler writes.
+
+## Parities
+
+A missing line does not show up when you read the lines that are there. Compare instead:
+
+- **Exits.** For each handler that sets a busy value, a lock, a status, or a listener, list every exit: return, early return, throw, rejected await, cancel, timeout. Mark each exit as restoring the value or not.
+- **Siblings.** List every writer of one value, and the calls that each makes beside the write: save, notify, invalidate, release. A writer that skips a call that its siblings make is a lead.
+- **Pairs.** Where the code has both sides of a pair, each path that runs one side must reach the other.
+- **Suspensions.** For each await whose continuation writes shared state, list what can run meanwhile: the same operation again, a close, a reset, a new attempt. Each one that the continuation does not detect is a lead of its own, and an action in the model.
+- **Cases.** For each status value, list every place that branches on its siblings.
+
+## What clears a lead
+
+A lead is cleared by a line in the machine's own code that blocks the sequence on every path. These do not clear one:
+
+- The interface prevents it. A disabled button does not guard the handler.
+- The timing is unlikely. Networks, retries, and users produce the timing.
+- A test covers it, unless the test runs the same sequence.
+- Only one caller exists. Retries and a second instance reach the same code.
+- A retry or a restart recovers, until you trace it and every effect runs again.
+- The callee handles it, until you open the callee.
+
+After you close a lead, read its site once more. Two bugs at one site are common, and the first hides the second.
