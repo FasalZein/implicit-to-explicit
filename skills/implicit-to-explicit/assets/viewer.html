@@ -312,6 +312,23 @@ details.lead .body{padding:16px 20px 20px;display:grid;gap:12px;font-size:0.875r
 .q-ask code{font-family:var(--mono);font-size:0.8125rem;background:var(--sunken);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px;overflow-wrap:anywhere;min-width:0}
 .q-count{margin:0 0 12px;color:var(--faint)}
 .q-list{display:grid;gap:12px;max-width:860px}
+/* placement and the corner overview */
+.framewrap{position:relative;min-height:0}
+.mini{position:absolute;z-index:2;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--overlay-shadow);overflow:hidden;cursor:pointer;touch-action:none}
+.mini[hidden]{display:none}
+.mini svg{display:block;pointer-events:none}
+.mini-view{position:absolute;border:2px solid var(--accent);background:var(--accent-soft);opacity:.75;border-radius:3px;pointer-events:none}
+.place{display:flex;gap:2px}
+.place .iconbtn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.zsep{width:1px;height:20px;background:var(--line);margin:0 6px}
+@media (max-width:860px){.mini{display:none}}
+.wb-cols{display:grid;grid-template-columns:var(--colw,40%) minmax(0,1fr);gap:20px;align-items:start;margin-top:12px}
+.wb-cols .wb-stick{position:sticky;top:0;height:100dvh;padding:12px 0;display:flex;flex-direction:column;z-index:3}
+.wb-cols .wb-stick>.mapcard{flex:1;min-height:0;display:flex;flex-direction:column}
+.wb-cols .framewrap{flex:1;min-height:0;display:flex}
+.wb-cols .mapframe{flex:1;max-height:none!important}
+.wb-cols .coldetails{display:grid;gap:40px;padding-top:12px;min-width:0}
+.wb-cols .coldetails>*{min-width:0}
 /* overlays */
 dialog{border:1px solid var(--line);border-radius:var(--r-lg);padding:0;background:var(--surface);color:var(--text);box-shadow:var(--overlay-shadow);width:min(1100px,94vw);max-height:90dvh;overscroll-behavior:contain}
 dialog::backdrop{background:var(--backdrop)}
@@ -410,12 +427,13 @@ machines.forEach((m, i) => {
   const undecided = new Map();
   for (const c of m.cells) if (c.results.some((r) => r.outcome === "unspecified")) undecided.set(c.state, (undecided.get(c.state) || 0) + 1);
   const chartNotes = new Map(((m.model && m.model.chartStates) || []).map((c) => [c.label, c]));
-  const map = MAPS[m.id] || null;
-  const nodeOf = new Map(map ? Object.entries(map.nodes).map(([n, s]) => [s, n]) : []);
-  let size = [1, 1];
-  if (map) { const vb = /viewBox="([\d.\s-]+)"/.exec(map.svg); if (vb) { const p = vb[1].trim().split(/\s+/).map(Number); size = [p[2], p[3]]; } }
-  MI.set(m.id, { m, rank: i + 1, st, ev, cells, leads, byState, brokenOnly, runs, runKey, rules, undecided, chartNotes, map, nodeOf, size });
+  // Two drawings of a machine: 'wide' (left to right) for the band across the top, 'tall' (top to bottom) for the column on the left.
+  const raw = MAPS[m.id] || null; const maps = raw ? (raw.svg ? { wide: raw } : raw) : null;
+  const x = { m, rank: i + 1, st, ev, cells, leads, byState, brokenOnly, runs, runKey, rules, undecided, chartNotes, maps, map: null, nodeOf: new Map(), size: [1, 1], drawn: null };
+  MI.set(m.id, x); if (maps) useMap(x, "wide");
 });
+function vbOf(map) { const vb = /viewBox="([\d.\s-]+)"/.exec(map.svg); const p = vb ? vb[1].trim().split(/\s+/).map(Number) : [0, 0, 1, 1]; return [p[2], p[3]]; }
+function useMap(x, which) { const map = x.maps[which] || x.maps.wide; x.drawn = which; x.map = map; x.nodeOf = new Map(Object.entries(map.nodes).map(([n, s]) => [s, n])); x.size = vbOf(map); }
 function status(m) {
   const out = [];
   const leads = m.leads;
@@ -556,11 +574,11 @@ function verifyBlock(v) {
 }
 function selectState(x, sid) { ui.mode = "explore"; ui.sel = sid; ui.picked = true; ui.edge = null; go(x.m.id + "/state/" + sid, true); }
 function setZoom(x, z) { ui.zoom.set(x.m.id, Math.max(0.2, Math.min(2.5, z))); const f = document.querySelector(".mapframe"); if (f) applyZoom(x, f); }
-function pinPad() { const st = document.querySelector(".wb-stick"); const pinned = st && getComputedStyle(st).position === "sticky"; document.documentElement.style.scrollPaddingTop = pinned ? st.offsetHeight + 16 + "px" : ""; }
+function pinPad() { const st = document.querySelector(".wb-stick"); const pinned = st && !st.closest(".wb-cols") && getComputedStyle(st).position === "sticky"; document.documentElement.style.scrollPaddingTop = pinned ? st.offsetHeight + 16 + "px" : ""; }
 function applyZoom(x, frameEl) {
   const svg = frameEl.querySelector("svg"); if (!svg) return; const z = ui.zoom.get(x.m.id) || 1; const [w, hh] = x.size;
   svg.setAttribute("width", String(Math.round(w * z))); svg.setAttribute("height", String(Math.round(hh * z)));
-  const v = document.querySelector(".zoomval"); if (v) v.textContent = Math.round(z * 100) + "%"; pinPad();
+  const v = document.querySelector(".zoomval"); if (v) v.textContent = Math.round(z * 100) + "%"; pinPad(); const mi = document.querySelector(".mini"); if (mi && mi.update) requestAnimationFrame(mi.update);
 }
 // The camera: a picked state and its neighbours are framed at a readable size (85% to 100%) when the fitted map is under 75%; in Walk and Play it follows the current step; Fit shows the whole map again.
 const camKey = () => ui.mode + "|" + (ui.mode === "explore" ? ui.sel : ui.mode === "walk" ? ui.walk.length : ui.run + ":" + ui.step);
@@ -833,7 +851,7 @@ function madeOf(x) {
           k.leads.length ? k.leads.map((id, i) => [i ? ", " : "", h("a", { href: "#" + m.id + "/" + id }, "lead " + id)]) : h("span", { class: "muted" }, k.none))))) : null));
 }
 
-const ICONS = {"bug":"<path d=\"M144,92a12,12,0,1,1,12,12A12,12,0,0,1,144,92ZM100,80a12,12,0,1,0,12,12A12,12,0,0,0,100,80Zm116,64A87.76,87.76,0,0,1,213,167l22.24,9.72A8,8,0,0,1,232,192a7.89,7.89,0,0,1-3.2-.67L207.38,182a88,88,0,0,1-158.76,0L27.2,191.33A7.89,7.89,0,0,1,24,192a8,8,0,0,1-3.2-15.33L43,167A87.76,87.76,0,0,1,40,144v-8H16a8,8,0,0,1,0-16H40v-8a87.76,87.76,0,0,1,3-23L20.8,79.33a8,8,0,1,1,6.4-14.66L48.62,74a88,88,0,0,1,158.76,0l21.42-9.36a8,8,0,0,1,6.4,14.66L213,89.05a87.76,87.76,0,0,1,3,23v8h24a8,8,0,0,1,0,16H216ZM56,120H200v-8a72,72,0,0,0-144,0Zm64,95.54V136H56v8A72.08,72.08,0,0,0,120,215.54ZM200,144v-8H136v79.54A72.08,72.08,0,0,0,200,144Z\"/>","flask":"<path d=\"M221.69,199.77,160,96.92V40h8a8,8,0,0,0,0-16H88a8,8,0,0,0,0,16h8V96.92L34.31,199.77A16,16,0,0,0,48,224H208a16,16,0,0,0,13.72-24.23ZM110.86,103.25A7.93,7.93,0,0,0,112,99.14V40h32V99.14a7.93,7.93,0,0,0,1.14,4.11L183.36,167c-12,2.37-29.07,1.37-51.75-10.11-15.91-8.05-31.05-12.32-45.22-12.81ZM48,208l28.54-47.58c14.25-1.74,30.31,1.85,47.82,10.72,19,9.61,35,12.88,48,12.88a69.89,69.89,0,0,0,19.55-2.7L208,208Z\"/>","question":"<path d=\"M140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180ZM128,72c-22.06,0-40,16.15-40,36v4a8,8,0,0,0,16,0v-4c0-11,10.77-20,24-20s24,9,24,20-10.77,20-24,20a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-.72c18.24-3.35,32-17.9,32-35.28C168,88.15,150.06,72,128,72Zm104,56A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z\"/>","circle-dashed":"<path d=\"M96.26,37.05A8,8,0,0,1,102,27.29a104.11,104.11,0,0,1,52,0,8,8,0,0,1-2,15.75,8.15,8.15,0,0,1-2-.26,88.09,88.09,0,0,0-44,0A8,8,0,0,1,96.26,37.05ZM53.79,55.14a104.05,104.05,0,0,0-26,45,8,8,0,0,0,15.42,4.27,88,88,0,0,1,22-38.09A8,8,0,0,0,53.79,55.14ZM43.21,151.55a8,8,0,1,0-15.42,4.28,104.12,104.12,0,0,0,26,45,8,8,0,0,0,11.41-11.22A88.14,88.14,0,0,1,43.21,151.55ZM150,213.22a88,88,0,0,1-44,0,8,8,0,1,0-4,15.49,104.11,104.11,0,0,0,52,0,8,8,0,0,0-4-15.49ZM222.65,146a8,8,0,0,0-9.85,5.58,87.91,87.91,0,0,1-22,38.08,8,8,0,1,0,11.42,11.21,104,104,0,0,0,26-45A8,8,0,0,0,222.65,146Zm-9.86-41.54a8,8,0,0,0,15.42-4.28,104,104,0,0,0-26-45,8,8,0,1,0-11.41,11.22A88,88,0,0,1,212.79,104.45Z\"/>","check-circle":"<path d=\"M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z\"/>","hourglass":"<path d=\"M200,75.64V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V76a16.07,16.07,0,0,0,6.4,12.8L114.67,128,62.4,167.2A16.07,16.07,0,0,0,56,180v36a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V180.36a16.09,16.09,0,0,0-6.35-12.77L141.27,128l52.38-39.6A16.05,16.05,0,0,0,200,75.64ZM184,216H72V180l56-42,56,42.35Zm0-140.36L128,118,72,76V40H184Z\"/>","arrow-right":"<path d=\"M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z\"/>","arrow-counter-clockwise":"<path d=\"M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z\"/>","prohibit":"<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm88,104a87.56,87.56,0,0,1-20.41,56.28L71.72,60.4A88,88,0,0,1,216,128ZM40,128A87.56,87.56,0,0,1,60.41,71.72L184.28,195.6A88,88,0,0,1,40,128Z\"/>","x":"<path d=\"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z\"/>","warning":"<path d=\"M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z\"/>","copy":"<path d=\"M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z\"/>","caret-left":"<path d=\"M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z\"/>","caret-right":"<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>","sidebar-simple":"<path d=\"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,56H80V200H40ZM216,200H96V56H216V200Z\"/>","minus":"<path d=\"M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128Z\"/>","plus":"<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>","corners-out":"<path d=\"M216,48V88a8,8,0,0,1-16,0V56H168a8,8,0,0,1,0-16h40A8,8,0,0,1,216,48ZM88,200H56V168a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H88a8,8,0,0,0,0-16Zm120-40a8,8,0,0,0-8,8v32H168a8,8,0,0,0,0,16h40a8,8,0,0,0,8-8V168A8,8,0,0,0,208,160ZM88,40H48a8,8,0,0,0-8,8V88a8,8,0,0,0,16,0V56H88a8,8,0,0,0,0-16Z\"/>","house":"<path d=\"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z\"/>","chat-circle-text":"<path d=\"M168,112a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm-8,24H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm72-8A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z\"/>","dot":"<path d=\"M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Z\"/>"};
+const ICONS = {"bug": "<path d=\"M144,92a12,12,0,1,1,12,12A12,12,0,0,1,144,92ZM100,80a12,12,0,1,0,12,12A12,12,0,0,0,100,80Zm116,64A87.76,87.76,0,0,1,213,167l22.24,9.72A8,8,0,0,1,232,192a7.89,7.89,0,0,1-3.2-.67L207.38,182a88,88,0,0,1-158.76,0L27.2,191.33A7.89,7.89,0,0,1,24,192a8,8,0,0,1-3.2-15.33L43,167A87.76,87.76,0,0,1,40,144v-8H16a8,8,0,0,1,0-16H40v-8a87.76,87.76,0,0,1,3-23L20.8,79.33a8,8,0,1,1,6.4-14.66L48.62,74a88,88,0,0,1,158.76,0l21.42-9.36a8,8,0,0,1,6.4,14.66L213,89.05a87.76,87.76,0,0,1,3,23v8h24a8,8,0,0,1,0,16H216ZM56,120H200v-8a72,72,0,0,0-144,0Zm64,95.54V136H56v8A72.08,72.08,0,0,0,120,215.54ZM200,144v-8H136v79.54A72.08,72.08,0,0,0,200,144Z\"/>", "flask": "<path d=\"M221.69,199.77,160,96.92V40h8a8,8,0,0,0,0-16H88a8,8,0,0,0,0,16h8V96.92L34.31,199.77A16,16,0,0,0,48,224H208a16,16,0,0,0,13.72-24.23ZM110.86,103.25A7.93,7.93,0,0,0,112,99.14V40h32V99.14a7.93,7.93,0,0,0,1.14,4.11L183.36,167c-12,2.37-29.07,1.37-51.75-10.11-15.91-8.05-31.05-12.32-45.22-12.81ZM48,208l28.54-47.58c14.25-1.74,30.31,1.85,47.82,10.72,19,9.61,35,12.88,48,12.88a69.89,69.89,0,0,0,19.55-2.7L208,208Z\"/>", "question": "<path d=\"M140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180ZM128,72c-22.06,0-40,16.15-40,36v4a8,8,0,0,0,16,0v-4c0-11,10.77-20,24-20s24,9,24,20-10.77,20-24,20a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-.72c18.24-3.35,32-17.9,32-35.28C168,88.15,150.06,72,128,72Zm104,56A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z\"/>", "circle-dashed": "<path d=\"M96.26,37.05A8,8,0,0,1,102,27.29a104.11,104.11,0,0,1,52,0,8,8,0,0,1-2,15.75,8.15,8.15,0,0,1-2-.26,88.09,88.09,0,0,0-44,0A8,8,0,0,1,96.26,37.05ZM53.79,55.14a104.05,104.05,0,0,0-26,45,8,8,0,0,0,15.42,4.27,88,88,0,0,1,22-38.09A8,8,0,0,0,53.79,55.14ZM43.21,151.55a8,8,0,1,0-15.42,4.28,104.12,104.12,0,0,0,26,45,8,8,0,0,0,11.41-11.22A88.14,88.14,0,0,1,43.21,151.55ZM150,213.22a88,88,0,0,1-44,0,8,8,0,1,0-4,15.49,104.11,104.11,0,0,0,52,0,8,8,0,0,0-4-15.49ZM222.65,146a8,8,0,0,0-9.85,5.58,87.91,87.91,0,0,1-22,38.08,8,8,0,1,0,11.42,11.21,104,104,0,0,0,26-45A8,8,0,0,0,222.65,146Zm-9.86-41.54a8,8,0,0,0,15.42-4.28,104,104,0,0,0-26-45,8,8,0,1,0-11.41,11.22A88,88,0,0,1,212.79,104.45Z\"/>", "check-circle": "<path d=\"M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z\"/>", "hourglass": "<path d=\"M200,75.64V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V76a16.07,16.07,0,0,0,6.4,12.8L114.67,128,62.4,167.2A16.07,16.07,0,0,0,56,180v36a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V180.36a16.09,16.09,0,0,0-6.35-12.77L141.27,128l52.38-39.6A16.05,16.05,0,0,0,200,75.64ZM184,216H72V180l56-42,56,42.35Zm0-140.36L128,118,72,76V40H184Z\"/>", "arrow-right": "<path d=\"M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z\"/>", "arrow-counter-clockwise": "<path d=\"M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z\"/>", "prohibit": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm88,104a87.56,87.56,0,0,1-20.41,56.28L71.72,60.4A88,88,0,0,1,216,128ZM40,128A87.56,87.56,0,0,1,60.41,71.72L184.28,195.6A88,88,0,0,1,40,128Z\"/>", "x": "<path d=\"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z\"/>", "warning": "<path d=\"M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z\"/>", "copy": "<path d=\"M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z\"/>", "caret-left": "<path d=\"M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z\"/>", "caret-right": "<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>", "sidebar-simple": "<path d=\"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,56H80V200H40ZM216,200H96V56H216V200Z\"/>", "minus": "<path d=\"M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128Z\"/>", "plus": "<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>", "corners-out": "<path d=\"M216,48V88a8,8,0,0,1-16,0V56H168a8,8,0,0,1,0-16h40A8,8,0,0,1,216,48ZM88,200H56V168a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H88a8,8,0,0,0,0-16Zm120-40a8,8,0,0,0-8,8v32H168a8,8,0,0,0,0,16h40a8,8,0,0,0,8-8V168A8,8,0,0,0,208,160ZM88,40H48a8,8,0,0,0-8,8V88a8,8,0,0,0,16,0V56H88a8,8,0,0,0,0-16Z\"/>", "house": "<path d=\"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z\"/>", "chat-circle-text": "<path d=\"M168,112a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm-8,24H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm72-8A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z\"/>", "dot": "<path d=\"M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Z\"/>", "rows": "<path d=\"M208,136H48a16,16,0,0,0-16,16v40a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,56H48V152H208v40Zm0-144H48A16,16,0,0,0,32,64v40a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V64A16,16,0,0,0,208,48Zm0,56H48V64H208v40Z\"/>", "columns": "<path d=\"M104,32H64A16,16,0,0,0,48,48V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,104,32Zm0,176H64V48h40ZM192,32H152a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,192,32Zm0,176H152V48h40Z\"/>"};
 
 /* ---------- shell, overview, machine page, panel ---------- */
 function icon(name, size) { const s = h("svg", { class: "ic", width: String(size || 16), height: String(size || 16), viewBox: "0 0 256 256", fill: "currentColor", "aria-hidden": "true", focusable: "false" }); s.innerHTML = ICONS[name] || ""; return s; }
@@ -943,23 +961,76 @@ function machineView(id) {
     h("p", { class: "mh-loss" }, m.loss),
     h("div", { class: "mh-meta" }, m.scores ? harmEl(m.scores.harm, true) : null, h("span", { class: "plain" }, tr), status(m).filter((s) => s[0] !== "none").map((s) => markEl(s, m))),
     has(m.why) ? h("p", { class: "mh-why" }, h("strong", null, m.treatment === "pending" ? "Why it waits: " : "Why: "), m.why) : null);
-  const parts = [head];
-  if (m.states.length) parts.push(workbench(x));
-  else if (m.treatment !== "verify skill") parts.push(h("p", { class: "card empty", style: "margin-top:24px" }, m.treatment === "pending" ? "No states were traced for this machine yet, so there is nothing to explore." : "No states were traced: it was left as is."));
-  if (m.verify) parts.push(verifyBlock(m.verify));
-  if (x.runs.length) parts.push(runsSection(x));
-  if (m.leads.length) parts.push(leadsSection(x));
-  const qs = questionsSection(m.id); if (qs) parts.push(qs);
-  parts.push(madeOf(x));
-  return parts;
+  const parts = [head]; const rest = [];
+  if (!m.states.length && m.treatment !== "verify skill") parts.push(h("p", { class: "card empty", style: "margin-top:24px" }, m.treatment === "pending" ? "No states were traced for this machine yet, so there is nothing to explore." : "No states were traced: it was left as is."));
+  if (m.verify) rest.push(verifyBlock(m.verify));
+  if (x.runs.length) rest.push(runsSection(x));
+  if (m.leads.length) rest.push(leadsSection(x));
+  const qs = questionsSection(m.id); if (qs) rest.push(qs);
+  rest.push(madeOf(x));
+  return m.states.length ? parts.concat(workbench(x, rest)) : parts.concat(rest);
 }
 function fitZoom(x, frameEl) {
   const [w, hh] = x.size; const cs = getComputedStyle(frameEl); const mh = parseFloat(cs.maxHeight);
-  const fw = frameEl.clientWidth - 40, fh = (isFinite(mh) ? mh : innerHeight * 0.6) - 40;
-  return Math.max(0.2, Math.min(1.5, fw / w, fh / hh));
+  const fw = frameEl.clientWidth - 40, fh = (isFinite(mh) ? mh : frameEl.clientHeight || innerHeight * 0.6) - 40;
+  return Math.max(0.1, Math.min(1.5, fw / w, fh / hh));
 }
-function workbench(x) {
-  const m = x.m;
+/* placement: the band across the top or the column on the left, whichever shows the drawing larger */
+const pinned = () => innerWidth >= 1000 && innerHeight >= 700;
+// The zoom at which each drawing fits the frame it would get. Band: the content width by min(42dvh, 520px). Column: up to half the content width by the window height less the tools.
+function measure(x) {
+  const main = document.querySelector(".main"); const W = (main ? main.clientWidth : innerWidth - 272) - 64;
+  const [ww, wh] = vbOf(x.maps.wide), [tw, th] = vbOf(x.maps.tall || x.maps.wide);
+  const band = Math.min(1, (W - 42) / ww, (Math.min(innerHeight * 0.42, 520) - 40) / wh);
+  let col = Math.min(1, (innerHeight - 24 - 130 - 40) / th);
+  const colW = Math.round(Math.max(360, Math.min(W * 0.5, tw * col + 44))); col = Math.min(col, (colW - 44) / tw);
+  return { band, col, colW };
+}
+const placeChoice = new Map(); // machine id -> "band" | "column", the reader's choice while the page is open
+function placeOf(x) { if (!pinned() || !x.maps.tall) return "band"; if (placeChoice.has(x.m.id)) return placeChoice.get(x.m.id); const q = measure(x); return q.col > q.band ? "column" : "band"; }
+function choosePlace(x, p) { placeChoice.set(x.m.id, p); ui.zoom.delete(x.m.id); ui.scroll.delete(x.m.id); rerender(); }
+// Below this zoom the arrow labels (13px at 100%) fall under 9px and the state names (15px) under about 10px.
+const READABLE = 0.7;
+/* the corner overview: where the view is in the whole drawing; click or drag moves the view */
+function buildMini(x, frameEl, svg) {
+  const k = Math.min(180 / x.size[0], 130 / x.size[1]); const ms = [Math.round(x.size[0] * k), Math.round(x.size[1] * k)];
+  const s = cleanSvg(x.map.svg); s.setAttribute("width", ms[0]); s.setAttribute("height", ms[1]);
+  const view = h("div", { class: "mini-view" });
+  const el = h("div", { class: "mini", title: "Where you are in the whole map. Click or drag to move.", "aria-hidden": "true", style: "width:" + ms[0] + "px;height:" + ms[1] + "px" }); el.append(s, view); el.hidden = true;
+  const move = (e) => { const r = el.getBoundingClientRect(), sr = svg.getBoundingClientRect(), fr = frameEl.getBoundingClientRect();
+    frameEl.scrollLeft = sr.left - fr.left + frameEl.scrollLeft + (e.clientX - r.left) / ms[0] * sr.width - frameEl.clientWidth / 2;
+    frameEl.scrollTop = sr.top - fr.top + frameEl.scrollTop + (e.clientY - r.top) / ms[1] * sr.height - frameEl.clientHeight / 2; };
+  let drag = false;
+  el.addEventListener("pointerdown", (e) => { drag = true; el.setPointerCapture(e.pointerId); move(e); });
+  el.addEventListener("pointermove", (e) => { if (drag) move(e); });
+  el.addEventListener("pointerup", () => { drag = false; }); el.addEventListener("pointercancel", () => { drag = false; });
+  el.update = () => {
+    if (!svg.isConnected) return;
+    const whole = frameEl.scrollWidth <= frameEl.clientWidth + 2 && frameEl.scrollHeight <= frameEl.clientHeight + 2;
+    if (whole || frameEl.clientWidth < 300) { el.hidden = true; return; } el.hidden = false;
+    const sr = svg.getBoundingClientRect(), fr = frameEl.getBoundingClientRect(); const kk = ms[0] / sr.width;
+    const l = Math.max(fr.left, sr.left), t = Math.max(fr.top, sr.top), r = Math.min(fr.left + frameEl.clientWidth, sr.right), b = Math.min(fr.top + frameEl.clientHeight, sr.bottom);
+    Object.assign(view.style, { left: (l - sr.left) * kk + "px", top: (t - sr.top) * kk + "px", width: Math.max(4, (r - l) * kk) + "px", height: Math.max(4, (b - t) * kk) + "px" });
+    // never over the selected state or the current step: the first corner that leaves it free
+    const sel = svg.querySelector(".pele-node.sel, .pele-node.lit, .pele-edge-label.chosen"); const sb = sel && sel.getBoundingClientRect();
+    let pick = [1, 1];
+    for (const c of [[1, 1], [0, 1], [1, 0], [0, 0]]) { const cx = fr.left + (c[0] ? frameEl.clientWidth - ms[0] - 12 : 12), cy = fr.top + (c[1] ? frameEl.clientHeight - ms[1] - 12 : 12);
+      if (!sb || sb.right < cx || sb.left > cx + ms[0] || sb.bottom < cy || sb.top > cy + ms[1]) { pick = c; break; } }
+    el.style.left = (pick[0] ? frameEl.clientWidth - ms[0] - 12 : 12) + "px"; el.style.top = (pick[1] ? frameEl.clientHeight - ms[1] - 12 : 12) + "px";
+  };
+  return el;
+}
+// A machine too large for both placements opens on the selected state and its neighbours at full size.
+function openOnSelection(x, frameEl) {
+  const svg = frameEl.querySelector("svg"); const sid = ui.sel; if (!svg || !sid || !x.nodeOf.has(sid)) return;
+  const ids = new Set([sid]); for (const e of x.map.edges) { if (e.from === sid) ids.add(e.to); if (e.to === sid) ids.add(e.from); }
+  const sr = svg.getBoundingClientRect(), fr = frameEl.getBoundingClientRect(); let b = [1e9, 1e9, -1e9, -1e9];
+  for (const id of ids) { const n = svg.querySelector('.pele-node[data-id="' + CSS.escape(x.nodeOf.get(id)) + '"]'); if (!n) continue; const r = n.getBoundingClientRect(); b = [Math.min(b[0], r.left), Math.min(b[1], r.top), Math.max(b[2], r.right), Math.max(b[3], r.bottom)]; }
+  if ((b[2] - b[0]) > frameEl.clientWidth || (b[3] - b[1]) > frameEl.clientHeight) { const n = svg.querySelector('.pele-node[data-id="' + CSS.escape(x.nodeOf.get(sid)) + '"]').getBoundingClientRect(); b = [n.left, n.top, n.right, n.bottom]; }
+  frameEl.scrollLeft += (b[0] + b[2]) / 2 - (fr.left + frameEl.clientWidth / 2); frameEl.scrollTop += (b[1] + b[3]) / 2 - (fr.top + frameEl.clientHeight / 2);
+}
+function workbench(x, rest) {
+  const m = x.m; const place = x.maps ? placeOf(x) : "band"; if (x.maps) useMap(x, place === "column" ? "tall" : "wide");
   const broken = m.states.filter((s) => x.brokenOnly.has(s.id) || (x.map && !x.nodeOf.has(s.id)));
   const frameEl = h("div", { class: "mapframe", "data-k": "frame" });
   let svg = null;
@@ -972,6 +1043,10 @@ function workbench(x) {
       h("button", { type: "button", "data-k": "mode-" + k, "aria-pressed": String(ui.mode === k), onclick: () => { ui.mode = k; ui.edge = null;
         if (k === "play" && !ui.run) { const r = playable.find((r) => r.kind === "finding") || playable[0]; ui.run = x.runKey(r); ui.step = 0; } go(routeFor(x), true); } }, t)));
   const zoomBar = svg ? h("div", { class: "zoombar", role: "group", "aria-label": "Zoom the map" },
+    pinned() && x.maps.tall ? [h("div", { class: "place", role: "group", "aria-label": "Where the map sits" },
+      h("button", { type: "button", class: "iconbtn", "data-k": "pl-band", "aria-pressed": String(place === "band"), "aria-label": "Map across the top", title: "Map across the top", onclick: () => choosePlace(x, "band") }, icon("rows")),
+      h("button", { type: "button", class: "iconbtn", "data-k": "pl-col", "aria-pressed": String(place === "column"), "aria-label": "Map on the left", title: "Map on the left", onclick: () => choosePlace(x, "column") }, icon("columns"))),
+      h("span", { class: "zsep", "aria-hidden": "true" })] : null,
     h("button", { type: "button", class: "iconbtn", "data-k": "zout", "aria-label": "Zoom out", title: "Zoom out", onclick: () => setZoom(x, (ui.zoom.get(m.id) || 1) / 1.25) }, icon("minus")),
     h("span", { class: "small num zoomval", "aria-live": "polite" }),
     h("button", { type: "button", class: "iconbtn", "data-k": "zin", "aria-label": "Zoom in", title: "Zoom in", onclick: () => setZoom(x, (ui.zoom.get(m.id) || 1) * 1.25) }, icon("plus")),
@@ -982,19 +1057,24 @@ function workbench(x) {
     ui.mode === "play" ? h("span", null, legendSvg("trail"), "the path so far") : null);
   const off = broken.length ? h("div", { class: "offmap" }, h("span", null, "Only with a guard removed:"), broken.map((s) => stateCard(x, s))) : null;
   const panel = h("div", { class: "card panel", id: "panel", "aria-live": "polite" }, ui.mode === "walk" ? walkPanel(x) : ui.mode === "play" ? playPanel(x) : ui.edge ? edgePanel(x) : explorePanel(x));
-  const wb = h("section", { "aria-label": "Explore the machine", id: "workbench" },
-    h("div", { class: "wb-stick" }, h("div", { class: "mapcard" }, h("div", { class: "maptools" }, modes, zoomBar), frameEl, h("div", { class: "mapfoot" }, legend, off))), panel);
+  const mini = svg ? buildMini(x, frameEl, svg) : null;
+  const stick = h("div", { class: "wb-stick" }, h("div", { class: "mapcard" }, h("div", { class: "maptools" }, modes, zoomBar), h("div", { class: "framewrap" }, frameEl, mini), h("div", { class: "mapfoot" }, legend, off)));
+  const out = place === "column"
+    ? [h("div", { class: "wb-cols", id: "workbench", style: "--colw:" + measure(x).colW + "px" }, h("section", { "aria-label": "Explore the machine" }, stick), h("div", { class: "coldetails" }, panel, rest))]
+    : [h("section", { "aria-label": "Explore the machine", id: "workbench" }, stick, panel), ...rest];
   if (svg) {
     enablePan(frameEl);
     requestAnimationFrame(() => {
-      if (!ui.zoom.has(m.id)) { const f = fitZoom(x, frameEl); ui.zoom.set(m.id, Math.min(f, 1)); }
+      let opening = false;
+      if (!ui.zoom.has(m.id)) { const f = fitZoom(x, frameEl); opening = f < READABLE; ui.zoom.set(m.id, opening ? 1 : Math.min(f, 1)); }
       applyZoom(x, frameEl);
       const sc = ui.scroll.get(m.id); if (sc) { frameEl.scrollLeft = sc[0]; frameEl.scrollTop = sc[1]; }
-      keepInView(frameEl); camera(x, frameEl);
+      if (opening) openOnSelection(x, frameEl);
+      keepInView(frameEl); camera(x, frameEl); mini.update();
     });
-    frameEl.addEventListener("scroll", () => ui.scroll.set(m.id, [frameEl.scrollLeft, frameEl.scrollTop]), { passive: true });
+    frameEl.addEventListener("scroll", () => { ui.scroll.set(m.id, [frameEl.scrollLeft, frameEl.scrollTop]); requestAnimationFrame(mini.update); }, { passive: true });
   }
-  return wb;
+  return out;
 }
 function legendSvg(kind) {
   const s = h("svg", { width: "26", height: "14", viewBox: "0 0 26 14", "aria-hidden": "true", class: "lg " + kind });
