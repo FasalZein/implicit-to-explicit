@@ -26,4 +26,4 @@ npx --yes statelyai@0.24.3 render state-machines/order/order.machine.json -o sta
 
 The command draws on this machine, with no account and no network. Put the picture in the ledger as an image link.
 
-After a machine in JavaScript or TypeScript is explicit, draw the picture from the source file of the XState machine with the same command, so that the picture is the code.
+After a machine in JavaScript or TypeScript is explicit, draw the picture from the source file of the XState machine with the same command, so that the picture is the code. Then delete the `.machine.json` file: the source file has taken its place.

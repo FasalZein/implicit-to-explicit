@@ -4,7 +4,7 @@ Follow the steps for one machine at a time, in rank order. The sections after th
 
 ## Steps
 
-1. **Pin the present behavior.** Write a characterization test that builds each state of the table, also the combinations with no meaning, applies each event through the entry points that exist today, and records the result: the next stored form, or the error. The machine is finite, so run every pair.
+1. **Pin the present behavior.** Write a characterization test that builds each row of the table, applies each event through the entry points that exist today, and records the result: the next stored form, or the error. The machine is finite, so run every pair.
 2. **Move without changing behavior.** Give the machine its explicit form: in JavaScript or TypeScript an XState 5 machine, in another language one state type and one step function. Add the two edge functions that read the stored form into a state and write it back. Then send each write site through them, one site at a time, and run the characterization test after each.
    - Stored data, public interfaces, and wire formats keep their form.
    - Each combination with no meaning becomes a state of its own that behaves as the present code does, named for what it is, such as `paidAndCancelled`.
@@ -12,12 +12,12 @@ Follow the steps for one machine at a time, in rank order. The sections after th
    - When the project already manages this state with another library, ask the user before you add XState.
 
    Delete what the move replaced: the flags in memory, the checks that the states make impossible, the helpers that set fields by hand. The characterization test and the project's suite pass. Commit this change alone.
-3. **Apply each answer as its own change.** Change the cell to the user's answer. The finding's test loses its expected-failure mark and passes, and the characterization test changes in that cell only. An `unspecified` cell becomes the decided step, or a refusal that names the state and the event. A state with no meaning goes when the user says that stored data cannot hold it: the read function then fails with an error that names the record and the values. When stored data can hold it, the read function maps it to the state that the user named. For a changed cell, the reference is the user's answer, not what either version of the code does.
-4. **Bring the model and the picture in line.** Update the model from the code before you rerun it, by steps 4 and 5 of `/maintain-formal-verification-skill`. Each action now points to the one place for steps. Check it with `/statechart` under the same rules and the same bounds as before, and report each rule as fixed, still broken, or broken by the change. The model must still fail on a broken variant. Draw the picture again, by `pictures.md`.
+3. **Apply each answer as its own change.** Change the cell to the user's answer. The finding's test loses its expected-failure mark and passes, and the characterization test changes in that cell only. An `unspecified` cell becomes the decided step, or a refusal that names the state and the event. A state with no meaning goes when the user says that stored data cannot hold it: the read function then fails with an error that names the record and the values. When stored data can hold it, the read function maps it to the state that the user named. For a changed cell, the reference is the user's answer, not what either version of the code does. Ask before you add a stored value that no answer names, such as a new status.
+4. **Bring the model and the picture in line.** Update the model from the code before you rerun it, by steps 4 and 5 of `/maintain-formal-verification-skill`. Each action now points to the one place for steps. Check it with `/statechart` under the same rules and the same bounds as before, plus one rule for each answer that the old rules cannot see, and report each rule as fixed, still broken, or broken by the change. Name each bound that had to change. The model must still fail on a broken variant. Draw the picture again, by `pictures.md`.
 5. **Leave a guard.** For a machine whose break harms users or corrupts stored data, run `/create-formal-verification-skill` on this machine with the model that you have, so that the project gets a verify skill for it. One model serves both.
 6. **Update the ledger**: what the machine was, where its one place for steps is now, and each finding as fixed, kept on the user's decision, or open.
 
-Done for a machine when every write to its state goes through the one place for steps, the project's suite passes, the characterization test differs from step 1 in the answered cells only, each finding's test passes or its finding is marked kept or open, and the model describes the new code and passes.
+Done for a machine when every write to its state goes through the one place for steps, the project's suite passes, the characterization test differs from step 1 in the answered cells only, each finding's test passes or its finding is marked kept or open, each test that is still marked as an expected failure fails on its own assertion, and the model describes the new code and passes.
 
 After the first machine, offer this line for the project's AGENTS.md, and add it when the user agrees:
 
@@ -73,6 +73,8 @@ export function step(row: OrderRow, event: OrderEvent) {
 }
 ```
 
+A step that changes nothing needs a named action, such as `ignored`: `can` reports a transition with no target and no action as refused.
+
 Take the version of `xstate` from the project, or add the latest stable 5 release. For a machine that lives in memory, such as a screen or a connection, use an actor (`createActor`) and refuse unhandled events the same way.
 
 ## Two writers after the move
@@ -81,13 +83,7 @@ The one place for steps decides from the state that it was given. When that stat
 
 ## Check the code against the model
 
-One log line in the one place for steps records every step that the running code takes. everystate checks that a recorded run is a behavior of the model:
-
-```sh
-npx --yes everystate@0.4.3 conform -trace run.jsonl Machine.tla
-```
-
-Each line of the trace is one step: `{"action": "MarkShipped", "state": {"shipped": true}}`. `action` is the name of the model's action, and the keys of `state` are the model's variables. Exit status 0 means that the run conforms, 20 means that the code took a step that the model does not allow, and any other status is no verdict. Do this for a machine with more than one writer, or with steps that wait on the outside world, and feed it from a test that runs retries and failures. The options and the trace format are in the everystate skill: https://github.com/mattzcarey/everystate/blob/v0.4.3/skills/formal-verification/SKILL.md
+This check is for a user who asks for proof that the running code follows the model. One log line in the one place for steps records every step that the code takes, and `npx --yes everystate@0.4.3 conform -trace run.jsonl Machine.tla` checks the recorded run against the model. The trace format, the options, and the exit codes are in the everystate skill: https://github.com/mattzcarey/everystate/blob/v0.4.3/skills/formal-verification/SKILL.md
 
 ## Notes for languages without XState
 
