@@ -14,11 +14,12 @@ Tree:
 
 Tokens (OKLCH, hue 260 for neutrals and accent):
 - Light: bg 0.972/0.004; surface 0.995/0.002; surface-2 0.95/0.006; sunken 0.958/0.005; line 0.905/0.007; line-strong 0.81/0.011; text 0.21/0.016; muted 0.42/0.016; faint 0.51/0.015; accent text 0.47/0.17 (257); accent fill 0.5/0.18, hover 0.45/0.18; accent-soft 0.94/0.032; red 0.5/0.17 (27) on 0.95/0.028; amber 0.47/0.1 (68) on 0.95/0.05 (88), wash 0.978/0.022 (88), edge 0.88/0.06 (85); green 0.44/0.11 (152) on 0.945/0.045; map line 0.58/0.014
-- Dark: bg 0.168/0.009; surface 0.208/0.011; surface-2 0.25/0.013; sunken 0.142/0.008; line 0.272/0.012; line-strong 0.37/0.014; text 0.945/0.005; muted 0.745/0.012; faint 0.64/0.013; accent text 0.76/0.12 (255); accent fill 0.55/0.17, hover 0.6/0.17; accent-soft 0.3/0.07; red 0.76/0.13 (25) on 0.28/0.06; amber 0.82/0.12 (82) on 0.28/0.05, wash 0.215/0.022, edge 0.34/0.05; green 0.78/0.13 (152) on 0.27/0.05; map line 0.6/0.014
+- Dark: bg 0.168/0.009; surface 0.208/0.011; surface-2 0.25/0.013; sunken 0.142/0.008; line 0.272/0.012; line-strong 0.37/0.014; text 0.945/0.005; muted 0.745/0.012; faint 0.64/0.013; accent text 0.76/0.12 (255); accent fill 0.55/0.17, hover 0.5/0.17 (0.6 left white text at 3.9:1); accent-soft 0.3/0.07; red 0.76/0.13 (25) on 0.28/0.06; amber 0.82/0.12 (82) on 0.28/0.05, wash 0.215/0.022, edge 0.34/0.05; green 0.78/0.13 (152) on 0.27/0.05; map line 0.6/0.014
 - The theme follows the system setting (prefers-color-scheme); both themes pass contrast.
 - Radius: 6 controls and chips, 8 option rows and inner boxes, 12 cards. Shadow: light 0 1px 2px at 6%; dark none (depth from surface steps). Overlay: two-layer shadow.
 - Spacing on a 4px grid: card inset 20 to 24; row padding 12 to 14; section gap 40; header to map 12.
 - Motion: opacity fades of 120ms on the map only; none under reduced motion.
+- Steps of a path not yet played use the faint text colour, not reduced opacity (opacity fell below 4.5:1).
 
 Type: Instrument Sans Variable (OFL-1.1, fontsource latin wght woff2, embedded as a data URL), JetBrains Mono Variable (OFL-1.1, same) for code places, ids and the stored values; system stacks as fallback. Body 15px/1.55; small 13px; labels 12px; h1 28px/1.15 -0.02em (machine page 24px); h2 20px -0.012em; h3 16px; panel title 18px. Weights 400, 500, 600 only. Tabular figures on counts and ranks.
 
