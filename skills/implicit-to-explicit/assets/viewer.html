@@ -15,13 +15,13 @@
 --red:oklch(0.5 0.17 27);--red-bg:oklch(0.94 0.035 27);--amber:oklch(0.47 0.1 65);--amber-bg:oklch(0.93 0.06 85);--amber-hatch:oklch(0.82 0.1 80);
 --green:oklch(0.46 0.1 150);--green-bg:oklch(0.94 0.035 150);--blue:oklch(0.47 0.07 245);--blue-bg:oklch(0.94 0.02 245);--gray-bg:oklch(0.93 0.006 85);
 --shadow:0 1px 2px oklch(0.3 0.02 85 / 0.08);--overlay-shadow:0 2px 6px oklch(0.2 0.02 85 / 0.12),0 16px 40px oklch(0.2 0.02 85 / 0.18);
---radius:5px;--backdrop:oklch(0.2 0.01 85 / 0.45);--chart-bg:oklch(0.99 0.002 85);--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;--serif:ui-serif,"Iowan Old Style","Charter","Georgia",serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+--radius:5px;--edge:oklch(0.55 0.012 85);--backdrop:oklch(0.2 0.01 85 / 0.45);--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;--serif:ui-serif,"Iowan Old Style","Charter","Georgia",serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 @media (prefers-color-scheme:dark){:root{
 --bg:oklch(0.19 0.008 85);--surface:oklch(0.225 0.009 85);--sunken:oklch(0.17 0.007 85);--line:oklch(0.32 0.01 85);--line-strong:oklch(0.45 0.012 85);
 --text:oklch(0.93 0.008 85);--muted:oklch(0.74 0.01 85);--accent:oklch(0.78 0.1 255);--accent-soft:oklch(0.3 0.05 255);
 --red:oklch(0.78 0.12 27);--red-bg:oklch(0.3 0.07 27);--amber:oklch(0.83 0.11 80);--amber-bg:oklch(0.3 0.05 80);--amber-hatch:oklch(0.45 0.08 80);
 --green:oklch(0.8 0.1 150);--green-bg:oklch(0.29 0.05 150);--blue:oklch(0.8 0.06 245);--blue-bg:oklch(0.29 0.04 245);--gray-bg:oklch(0.3 0.008 85);
---shadow:0 1px 2px oklch(0 0 0 / 0.3);--overlay-shadow:0 2px 6px oklch(0 0 0 / 0.4),0 16px 40px oklch(0 0 0 / 0.5)}}
+--shadow:0 1px 2px oklch(0 0 0 / 0.3);--edge:oklch(0.62 0.012 85);--overlay-shadow:0 2px 6px oklch(0 0 0 / 0.4),0 16px 40px oklch(0 0 0 / 0.5)}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 var(--sans)}
@@ -99,14 +99,11 @@ a.mrow:hover{background:var(--sunken)}
 .mhead .top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px}
 .facts{display:grid;grid-template-columns:minmax(120px,22%) 1fr;gap:8px 16px;font-size:14px;margin-top:16px}
 .facts dt{color:var(--muted)}.facts dd{margin:0}
-.workbench{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start;margin-top:24px}
+.workbench{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;margin-top:24px}
 .modes{display:flex;gap:4px;padding:4px;background:var(--sunken);border:1px solid var(--line);border-radius:7px;width:max-content;max-width:100%;flex-wrap:wrap;margin-bottom:12px}
 .modes button{border:0;background:none;padding:6px 12px;border-radius:5px;cursor:pointer;font-size:14px;min-height:32px;white-space:nowrap}
 .modes button[aria-pressed=true]{background:var(--surface);box-shadow:var(--shadow);font-weight:600}
 .modes button:hover:not([aria-pressed=true]){background:var(--gray-bg)}
-.mapbox{position:relative;overflow:auto;padding:16px;background:var(--sunken);border:1px solid var(--line);border-radius:var(--radius)}
-.map{position:relative;display:flex;gap:48px;padding-bottom:32px;align-items:flex-start;width:max-content;min-width:100%}
-.map svg.edges{position:absolute;inset:0;pointer-events:none;overflow:visible}
 .col{display:flex;flex-direction:column;gap:16px;width:172px;position:relative;z-index:1}
 .scard{display:block;width:100%;text-align:start;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius);padding:8px 10px;cursor:pointer;box-shadow:var(--shadow);font-size:13.5px;line-height:1.35}
 .scard:hover{border-color:var(--accent)}
@@ -120,17 +117,11 @@ a.mrow:hover{background:var(--sunken)}
 .scard.lit{background:var(--accent-soft);border-color:var(--accent);outline:2px solid var(--accent);outline-offset:2px}
 .scard.visited:not(.lit){border-color:var(--accent)}
 .scard.dim{opacity:.55}
-.edge{fill:none;stroke:var(--line-strong);stroke-width:1.25}
-.edge.undecided{stroke:var(--amber);stroke-dasharray:5 4;stroke-width:1.5}
-.edge.hot{stroke:var(--accent);stroke-width:2}
-.edge.hot.undecided{stroke:var(--amber);stroke-width:2.25}
-.edge.trail{stroke:var(--accent);stroke-width:2.5}
 .broken-box{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line-strong)}
 .broken-box .col{flex-direction:row;flex-wrap:wrap;width:auto}
 .broken-box .scard{width:172px;border-style:dotted}
 .maplegend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin-top:8px}
-.maplegend svg{vertical-align:middle;margin-inline-end:4px}
-.panel{padding:16px;display:grid;gap:12px;position:sticky;top:16px;max-height:calc(100dvh - 32px);overflow-y:auto}
+.panel{padding:16px 20px;display:grid;gap:12px;max-width:860px}
 .panel h3{font-size:18px}
 .evlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .ev{border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;background:var(--surface)}
@@ -183,18 +174,70 @@ details.lead .body{padding:12px 16px 16px;display:grid;gap:12px;font-size:14px}
 .q .asks{font-family:var(--serif);font-size:17px;font-weight:600}
 .q .rec{padding:8px 12px;background:var(--sunken);border-radius:var(--radius)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-.pic{background:var(--surface);border-radius:var(--radius);padding:12px;overflow:auto}
-.pic svg{max-width:100%;height:auto}
 dialog{border:1px solid var(--line);border-radius:8px;padding:0;background:var(--surface);color:var(--text);box-shadow:var(--overlay-shadow);width:min(1100px,94vw);max-height:90dvh}
 dialog::backdrop{background:var(--backdrop)}
 dialog .dh{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
-dialog .db{padding:16px;overflow:auto;background:var(--chart-bg)}
+dialog .db{padding:16px;overflow:auto;background:var(--surface)}
 dialog .db svg{max-width:100%;height:auto}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:6px 14px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .15s;pointer-events:none;z-index:10}
 .toast.on{opacity:1}
 .mobile-nav{display:none}
 .empty{padding:24px;color:var(--muted)}
 .workbench.wide{grid-template-columns:minmax(0,1fr)}.workbench.wide .panel{position:static;max-height:none}
+
+.sum{cursor:pointer;padding-block:6px}
+.maptools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.maptools .modes{margin-bottom:0}
+.zoombar{display:flex;align-items:center;gap:6px}
+.zoombar .btn.sq{width:34px;padding:0;font-size:18px}
+.zoomval{min-width:40px;text-align:center}
+.mapframe{position:relative;overflow:auto;max-height:min(62dvh,640px);background:var(--sunken);border:1px solid var(--line);border-radius:var(--radius);padding:16px;cursor:grab}
+.mapframe.dragging{cursor:grabbing;user-select:none}
+.mapframe svg{display:block;max-width:none!important;height:auto}
+.cardgrid{display:flex;flex-wrap:wrap;gap:12px}.cardgrid .scard{width:172px}
+.pele{--pele-bg:var(--sunken);--pele-fg:var(--text);--pele-muted:var(--muted);--pele-line:var(--edge);--pele-surface:var(--surface);--pele-surface-alt:var(--gray-bg);--pele-border:var(--line-strong);--pele-accent:var(--accent);--pele-font:var(--sans);--pele-font-mono:var(--mono)}
+dialog .pele{--pele-bg:var(--surface);--pele-surface:var(--bg)}
+.pele .blue rect,.pele .purple rect{fill:var(--blue-bg)}.pele .orange rect,.pele .yellow rect,.pele .tan rect{fill:var(--amber-bg)}.pele .teal rect{fill:var(--green-bg)}.pele .pink rect{fill:var(--red-bg)}
+.pele .breaks rect{fill:var(--red-bg)!important;stroke:var(--red)!important;stroke-width:2.5px!important}.pele .breaks text{fill:var(--red)!important;font-weight:600}
+.pele .mayBreak rect{fill:var(--amber-bg)!important;stroke:var(--amber)!important;stroke-width:2.5px!important;stroke-dasharray:6 3}.pele .mayBreak text{fill:var(--amber)!important}
+.pele .bugPath rect{stroke:var(--accent)!important;stroke-width:3px!important}
+.pele .repeats rect{stroke:var(--accent)!important;stroke-width:2.5px!important;stroke-dasharray:6 3}
+.map-svg .pele-node[data-state],.map-svg [data-edge]{cursor:pointer}
+.map-svg .pele-node,.map-svg .pele-edge,.map-svg .pele-edge-label{transition:opacity .12s}
+.map-svg :focus{outline:none}
+.map-svg .halo{fill:none;stroke:none}
+.map-svg .pele-node.sel .halo{stroke:var(--accent);stroke-width:2.5}
+.map-svg .pele-node.sel rect.box{stroke:var(--accent);stroke-width:2}
+.map-svg .pele-node.lit .halo{stroke:var(--accent);stroke-width:3.5}
+.map-svg .pele-node.lit rect.box{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2.5}
+.map-svg .pele-node.lit text{font-weight:600}
+.map-svg .pele-node.visited rect.box{stroke:var(--accent);stroke-width:2.5}
+.map-svg .pele-node.nomeaning rect.box{fill:url(#pv-hatch);stroke:var(--amber);stroke-dasharray:6 4;stroke-width:1.75}
+.map-svg .pele-node .inner{fill:none;stroke:var(--line-strong);stroke-width:1.25}
+.map-svg .pele-node:focus-visible .halo{stroke:var(--accent);stroke-width:3;stroke-dasharray:5 3}
+.map-svg .hit{stroke:transparent;stroke-width:14;fill:none}
+.map-svg .pele-edge.und path:not(.pele-marker):not(.hit){stroke:var(--amber);stroke-dasharray:6 4;stroke-width:1.75}
+.map-svg .pele-edge.und .pele-marker{fill:var(--amber)}
+.map-svg .pele-edge-label.und text{fill:var(--amber);font-style:italic}
+.map-svg .pele-edge.trail path:not(.pele-marker):not(.hit),.map-svg .pele-edge.chosen path:not(.pele-marker):not(.hit){stroke:var(--accent);stroke-width:3.5;stroke-dasharray:none}
+.map-svg .pele-edge.trail .pele-marker,.map-svg .pele-edge.chosen .pele-marker{fill:var(--accent)}
+.map-svg .pele-edge-label.trail text,.map-svg .pele-edge-label.chosen text{font-weight:600}
+.map-svg .pele-edge-label.trail rect,.map-svg .pele-edge-label.chosen rect{stroke:var(--accent);stroke-width:1.5}
+.map-svg.focusing .pele-edge:not(.near),.map-svg.focusing .pele-edge-label:not(.near){opacity:.12}
+.map-svg.focusing .pele-node:not(.near):not(.pele-state-start){opacity:.4}
+.map-svg .pele-edge.near path:not(.pele-marker):not(.hit){stroke-width:2.5}
+.map-svg .pele-edge-label.near rect{stroke:var(--line-strong)}
+.map-svg .pele-edge-label:focus-visible rect{stroke:var(--accent);stroke-width:2.5;stroke-dasharray:4 2}
+.maplegend .lg{vertical-align:middle;margin-inline-end:6px;overflow:visible}
+.lg .bx{fill:var(--surface);stroke:var(--line-strong)}.lg .in{fill:none;stroke:var(--line-strong)}.lg .ln{stroke:var(--edge);stroke-width:1.75}
+.lg.nomeaning .bx{fill:var(--amber-bg);stroke:var(--amber);stroke-dasharray:4 3}
+.lg.und .ln{stroke:var(--amber);stroke-dasharray:5 3}.lg.trail .ln{stroke:var(--accent);stroke-width:3.5}
+.lg.sel .ha{fill:none;stroke:var(--accent);stroke-width:2}.lg.sel .bx{stroke:var(--accent)}
+.runpick{display:grid;gap:6px}
+.runopt{display:grid;gap:4px;justify-items:start;text-align:start;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:8px 10px;cursor:pointer;font-size:13.5px}
+.runopt:hover{border-color:var(--line-strong)}
+.runopt[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+@media (prefers-reduced-motion:reduce){.map-svg .pele-node,.map-svg .pele-edge,.map-svg .pele-edge-label,.toast{transition:none}}
 @media (max-width:1100px){.workbench{grid-template-columns:minmax(0,1fr)}.panel{position:static;max-height:none}.trust{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){
 .shell{grid-template-columns:minmax(0,1fr)}
@@ -219,19 +262,19 @@ dialog .db svg{max-width:100%;height:auto}
 "use strict";
 const RAW = JSON.parse(document.getElementById("ledger-data").textContent);
 const LEDGER = RAW && RAW.ledger;
-const PICS = (RAW && RAW.pictures) || {};
+const MAPS = (RAW && RAW.maps) || {};
 const CHARTS = (RAW && RAW.charts) || {};
 const app = document.getElementById("app");
 
 function h(tag, attrs, ...kids) {
-  const el = tag === "svg" || tag === "path" || tag === "marker" || tag === "defs" ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  const el = tag === "svg" || tag === "path" || tag === "rect" || tag === "marker" || tag === "defs" ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
   if (attrs) for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
     if (k === "class") el.setAttribute("class", v);
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? "" : v);
   }
-  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid).replace(/\s*:?\s*\(\s*\)/g, ""));
   return el;
 }
 const has = (v) => v != null && !(Array.isArray(v) && v.length === 0) && v !== "";
@@ -254,7 +297,9 @@ const RUNKIND = {
   finding: { label: "Reproduced finding", tone: "red", says: "The model breaks the rule, and a test reproduced the same break in the real code." },
   lead: { label: "Lead: breaks only in the model", tone: "amber", says: "It breaks only under an assumption the code does not settle. Not shown in the real code; it is not a bug until someone answers the question." },
   "broken on purpose": { label: "Guard removed on purpose", tone: "blue", says: "A guard was removed on purpose to prove the check can catch this break. Not a bug in the code." },
-  "possible fix": { label: "Possible fix", tone: "green", says: "Checks a change that is not in the code yet." } };
+  "possible fix": { label: "Possible fix", tone: "green", says: "Checks a change that is not in the code yet." },
+  reaches: { label: "Shows that this can happen", tone: "green", says: "Good news, not a problem: the run is meant to break, and its path proves the model can reach this outcome at all." } };
+const HARM = { high: "High: wrong money, wrong ownership or lost data can reach a user or a stored record.", medium: "Medium: a user is blocked or misled, and nothing stored is wrong.", low: "Low: neither of those." };
 const STATEKIND = { start: "Start", end: "End", "no meaning": "No meaning", "broken only": "Reached only with a guard removed" };
 const READ = { "in full": ["r-full", "Read in full"], "in part": ["r-part", "Read in part"], searched: ["r-searched", "Only searched"], "not read": ["r-not", "Not read"], "cited lines": ["r-cited", "Only the cited lines"] };
 
@@ -280,7 +325,11 @@ machines.forEach((m, i) => {
   const undecided = new Map();
   for (const c of m.cells) if (c.results.some((r) => r.outcome === "unspecified")) undecided.set(c.state, (undecided.get(c.state) || 0) + 1);
   const chartNotes = new Map(((m.model && m.model.chartStates) || []).map((c) => [c.label, c]));
-  MI.set(m.id, { m, rank: i + 1, st, ev, cells, leads, byState, brokenOnly, runs, runKey, rules, undecided, chartNotes });
+  const map = MAPS[m.id] || null;
+  const nodeOf = new Map(map ? Object.entries(map.nodes).map(([n, s]) => [s, n]) : []);
+  let size = [1, 1];
+  if (map) { const vb = /viewBox="([\d.\s-]+)"/.exec(map.svg); if (vb) { const p = vb[1].trim().split(/\s+/).map(Number); size = [p[2], p[3]]; } }
+  MI.set(m.id, { m, rank: i + 1, st, ev, cells, leads, byState, brokenOnly, runs, runKey, rules, undecided, chartNotes, map, nodeOf, size });
 });
 function status(m) {
   const out = [];
@@ -364,27 +413,32 @@ function openWork() {
   return items;
 }
 function overview() {
-  const cov = LEDGER.coverage;
+  const cov = LEDGER.coverage.filter((c) => c.inScope !== false);
+  const outside = LEDGER.coverage.filter((c) => c.inScope === false);
   const tot = {}; let all = 0;
   for (const c of cov) { tot[c.read] = (tot[c.read] || 0) + c.files; all += c.files; }
   const areasBy = {}; for (const c of cov) areasBy[c.read] = (areasBy[c.read] || 0) + 1;
   const work = openWork();
+  const areaTable = (rows) => h("div", { class: "tablewrap" }, h("table", null,
+    h("thead", null, h("tr", null, h("th", null, "Area"), h("th", null, "Files"), h("th", null, "Read"), h("th", null, "What was left out"), h("th", null, "Machines"))),
+    h("tbody", null, rows.map((c) => h("tr", null,
+      h("td", { class: "area" }, loc(c.area)), h("td", { class: "num" }, c.files),
+      h("td", { style: "white-space:nowrap" }, (READ[c.read] || [0, c.read])[1], c.by === "helper" ? h("div", { class: "small muted" }, "by a helper") : null),
+      h("td", null, c.note || ""),
+      h("td", null, c.machines.length ? c.machines.map((id, i) => [i ? ", " : "", h("a", { href: "#" + id }, machineName(id))]) : h("span", { class: "muted" }, "none found")))))));
+  const full = tot["in full"] || 0;
   const trust = h("section", { id: "trust", "aria-labelledby": "trust-h" },
     h("div", { class: "sec-head" }, h("h2", { id: "trust-h" }, "What was read")),
     h("div", { class: "trust" },
       h("div", { class: "card", style: "padding:16px" },
-        h("p", null, h("strong", { class: "num" }, (tot["in full"] || 0) + " of " + all), " files in ", plural(cov.length, "area"), " were read in full. The rest were read in part or only searched, so a problem there can be missed."),
-        h("div", { class: "readbar", role: "img", "aria-label": Object.keys(READ).filter((k) => tot[k]).map((k) => READ[k][1] + ": " + tot[k] + " files").join(", ") },
-          Object.keys(READ).filter((k) => tot[k]).map((k) => h("span", { class: READ[k][0], style: "width:" + (100 * tot[k] / all).toFixed(2) + "%" }))),
+        h("p", null, h("strong", { class: "num" }, full === all ? "All " + all : full + " of " + all), " files in the ", plural(cov.length, "area"), " this run set out to cover were read in full.", full < all ? " In the rest a problem can be missed." : ""),
+        all ? h("div", { class: "readbar", role: "img", "aria-label": Object.keys(READ).filter((k) => tot[k]).map((k) => READ[k][1] + ": " + tot[k] + " files").join(", ") },
+          Object.keys(READ).filter((k) => tot[k]).map((k) => h("span", { class: READ[k][0], style: "width:" + (100 * tot[k] / all).toFixed(2) + "%" }))) : null,
         h("div", { class: "legend" }, Object.keys(READ).filter((k) => tot[k]).map((k) => h("span", null, h("i", { class: READ[k][0] }), READ[k][1] + " ", h("span", { class: "muted num" }, plural(tot[k], "file") + ", " + plural(areasBy[k], "area"))))),
-        h("details", { style: "margin-top:12px" }, h("summary", { style: "cursor:pointer;min-height:32px" }, "Every area"),
-          h("div", { class: "tablewrap" }, h("table", null,
-            h("thead", null, h("tr", null, h("th", null, "Area"), h("th", null, "Files"), h("th", null, "Read"), h("th", null, "What was left out"), h("th", null, "Machines"))),
-            h("tbody", null, cov.map((c) => h("tr", null,
-              h("td", { class: "area" }, loc(c.area)), h("td", { class: "num" }, c.files),
-              h("td", { style: "white-space:nowrap" }, (READ[c.read] || [0, c.read])[1], c.by === "helper" ? h("div", { class: "small muted" }, "by a helper") : null),
-              h("td", null, c.note || ""),
-              h("td", null, c.machines.length ? c.machines.map((id, i) => [i ? ", " : "", h("a", { href: "#" + id }, machineName(id))]) : h("span", { class: "muted" }, "none found"))))))))),
+        h("details", { style: "margin-top:12px" }, h("summary", { class: "sum" }, "Every area in the scope"), areaTable(cov)),
+        outside.length ? h("div", { style: "margin-top:12px;padding-top:12px;border-top:1px solid var(--line)" },
+          h("p", { class: "small" }, h("strong", null, "Also drawn on: "), plural(outside.length, "area") + " outside the scope (" + plural(outside.reduce((n, c) => n + c.files, 0), "file") + "), where a machine only cites lines. They were not set out to be read."),
+          h("details", { style: "margin-top:4px" }, h("summary", { class: "sum" }, "Areas outside the scope"), areaTable(outside))) : null),
       h("div", { class: "card" },
         h("div", { style: "padding:12px 16px;border-bottom:1px solid var(--line)" }, h("h3", null, "Still open")),
         work.length ? h("ul", { class: "open-list" }, work.map(([n, t, href]) => h("li", null, h("span", { class: "n" }, n), href ? h("a", { href }, t) : h("span", null, t))))
@@ -420,18 +474,18 @@ function questionCard(q) {
 function leadShort(l) { const t = l.text; return t.length > 90 ? t.slice(0, t.lastIndexOf(" ", 88)) + "…" : t; }
 
 /* ---------- machine ---------- */
-const ui = { mode: "explore", sel: null, walk: [], run: null, step: 0 };
+const ui = { mode: "explore", sel: null, edge: null, walk: [], run: null, step: 0, zoom: new Map(), scroll: new Map() };
 let uiMachine = null;
 function machineView(id) {
   const x = MI.get(id); const m = x.m;
-  if (uiMachine !== id) { uiMachine = id; Object.assign(ui, { mode: "explore", sel: null, walk: [], run: null, step: 0 }); }
+  if (uiMachine !== id) { uiMachine = id; Object.assign(ui, { mode: "explore", sel: null, edge: null, walk: [], run: null, step: 0 }); }
   const start = m.states.find((s) => s.kind === "start");
   if (!ui.sel && start) ui.sel = start.id;
   if (!ui.walk.length && start) ui.walk = [{ state: start.id }];
   const head = h("header", { class: "mhead" },
     h("div", { class: "top" }, h("span", { class: "muted num" }, "#" + x.rank), h("h1", null, m.name), ref(m.id)),
     h("p", { class: "lede", style: "color:var(--text)" }, m.loss),
-    h("div", { class: "chips" }, m.scores ? h("span", { class: "chip " + (m.scores.harm === "high" ? "red" : m.scores.harm === "medium" ? "amber" : "") }, m.scores.harm + " harm") : null,
+    h("div", { class: "chips" }, m.scores ? h("span", { title: HARM[m.scores.harm] || null, class: "chip " + (m.scores.harm === "high" ? "red" : m.scores.harm === "medium" ? "amber" : "") }, m.scores.harm + " harm") : null,
       h("span", { class: "chip" }, m.treatment === "modelled" ? "Modelled and checked" : m.treatment === "verify skill" ? "Checked by an existing verify skill" : m.treatment === "pending" ? "Found, not traced yet" : "Left as is"),
       status(m).filter((s) => s[0] !== "none").map(([k, tone, t]) => h("span", { class: "chip " + tone }, t))),
     has(m.why) ? h("p", { style: "max-width:80ch" }, h("strong", null, m.treatment === "pending" ? "Why it waits: " : "Why: "), m.why) : null);
@@ -454,101 +508,190 @@ function verifyBlock(v) {
       h("dt", null, "Skill"), h("dd", null, loc(v.skill)),
       h("dt", null, "Run it"), h("dd", null, loc(v.command))));
 }
-function layers(x) {
-  const m = x.m; const main = m.states.filter((s) => !x.brokenOnly.has(s.id));
-  const depth = new Map(); const start = main.find((s) => s.kind === "start") || main[0];
-  if (!start) return [];
-  depth.set(start.id, 0); const q = [start.id];
-  while (q.length) { const s = q.shift(); for (const c of x.byState.get(s) || []) for (const r of c.results) if (r.to && !depth.has(r.to) && !x.brokenOnly.has(r.to)) { depth.set(r.to, depth.get(s) + 1); q.push(r.to); } }
-  let maxD = Math.max(...depth.values());
-  const cols = [];
-  for (const s of main) { let d = depth.has(s.id) ? depth.get(s.id) : maxD + 1; (cols[d] = cols[d] || []).push(s); }
-  // split tall columns so that 14 states stay readable
-  const out = [];
-  for (const c of cols.filter(Boolean)) { for (let i = 0; i < c.length; i += 4) out.push(c.slice(i, i + 4)); }
-  return out;
-}
 function stateCard(x, s) {
   const u = x.undecided.get(s.id) || 0;
   const cls = ["scard", s.kind === "no meaning" ? "nomeaning" : "", s.kind === "start" ? "start" : "", s.kind === "end" ? "end" : ""];
-  if (ui.mode === "explore" && ui.sel === s.id) cls.push("sel");
+  if (ui.mode === "explore" && ui.sel === s.id && !ui.edge) cls.push("sel");
   if (ui.mode === "walk") { const cur = ui.walk[ui.walk.length - 1].state; if (cur === s.id) cls.push("lit"); else if (ui.walk.some((w) => w.state === s.id)) cls.push("visited"); }
   if (ui.mode === "play" && ui.run) { const p = playPath(x); const cur = p[ui.step]; if (cur && cur.state === s.id) cls.push("lit"); else if (p.slice(0, ui.step).some((w) => w.state === s.id)) cls.push("visited"); }
-  return h("button", { type: "button", class: cls.join(" "), "data-state": s.id, "aria-pressed": ui.mode === "explore" ? String(ui.sel === s.id) : null,
-      onclick: () => { ui.mode = "explore"; ui.sel = s.id; go(x.m.id + "/state/" + s.id, true); } },
+  return h("button", { type: "button", class: cls.join(" "), "data-state": s.id, "data-k": "c-" + s.id, "aria-pressed": ui.mode === "explore" ? String(ui.sel === s.id) : null,
+      onclick: () => selectState(x, s.id) },
     h("span", { class: "sn" }, s.name),
     h("span", { class: "sm" }, STATEKIND[s.kind] && s.kind !== "broken only" ? h("span", { class: "chip " + (s.kind === "no meaning" ? "amber" : "") }, STATEKIND[s.kind]) : null,
       u ? h("span", { class: "chip hatch" }, u + " undecided") : null));
 }
+function selectState(x, sid) { ui.mode = "explore"; ui.sel = sid; ui.edge = null; go(x.m.id + "/state/" + sid, true); }
+function inMap(x, sid) { return !!(x.map && x.nodeOf.has(sid)); }
 function workbench(x) {
   const m = x.m;
-  const cols = layers(x);
-  const map = h("div", { class: "map" }, cols.map((c) => h("div", { class: "col" }, c.map((s) => stateCard(x, s)))));
-  const broken = m.states.filter((s) => x.brokenOnly.has(s.id));
-  const mapbox = h("div", { class: "mapbox", role: "group", "aria-label": "Map of the states" }, map,
-    broken.length ? h("div", { class: "broken-box" }, h("p", { class: "small muted", style: "margin-bottom:8px" }, "Reached only in a checker run that removes a guard on purpose; the code never gets here."), h("div", { class: "col" }, broken.map((s) => stateCard(x, s)))) : null);
+  const broken = m.states.filter((s) => x.brokenOnly.has(s.id) || (x.map && !x.nodeOf.has(s.id)));
+  const frameEl = h("div", { class: "mapframe", "data-k": "frame" });
+  let svg = null;
+  if (x.map) { svg = cleanSvg(x.map.svg); decorateMap(x, svg); frameEl.append(svg); }
+  else frameEl.append(h("div", { class: "cardgrid" }, m.states.filter((s) => !broken.includes(s)).map((s) => stateCard(x, s))));
   const hasRuns = x.runs.some((r) => r.checked && r.checked.path && r.checked.path.length);
   const modes = h("div", { class: "modes", role: "group", "aria-label": "What to do with the map" },
     [["explore", "Explore"], ["walk", "Walk through"], hasRuns ? ["play", "Play a bug path"] : null].filter(Boolean).map(([k, t]) =>
-      h("button", { type: "button", "aria-pressed": String(ui.mode === k), onclick: () => { ui.mode = k; if (k === "play" && !ui.run) { const r = x.runs.find((r) => r.checked && r.checked.path && r.checked.path.length && r.kind === "finding") || x.runs.find((r) => r.checked && r.checked.path && r.checked.path.length); ui.run = x.runKey(r); ui.step = 0; } go(routeFor(x), true); } }, t)));
+      h("button", { type: "button", "data-k": "mode-" + k, "aria-pressed": String(ui.mode === k), onclick: () => { ui.mode = k; ui.edge = null; if (k === "play" && !ui.run) { const r = x.runs.find((r) => r.checked && r.checked.path && r.checked.path.length && r.kind === "finding") || x.runs.find((r) => r.checked && r.checked.path && r.checked.path.length); ui.run = x.runKey(r); ui.step = 0; } go(routeFor(x), true); } }, t)));
+  const zoomBar = svg ? h("div", { class: "zoombar", role: "group", "aria-label": "Zoom the map" },
+    h("button", { type: "button", class: "btn sq", "data-k": "zout", "aria-label": "Zoom out", onclick: () => setZoom(x, (ui.zoom.get(m.id) || 1) / 1.25) }, "−"),
+    h("span", { class: "small muted num zoomval", "aria-live": "polite" }),
+    h("button", { type: "button", class: "btn sq", "data-k": "zin", "aria-label": "Zoom in", onclick: () => setZoom(x, (ui.zoom.get(m.id) || 1) * 1.25) }, "+"),
+    h("button", { type: "button", class: "btn", "data-k": "zfit", onclick: () => setZoom(x, fitZoom(x, frameEl)) }, "Fit")) : null;
   const legend = h("div", { class: "maplegend" },
-    h("span", null, svgLine("edge"), "moves"), h("span", null, svgLine("edge undecided"), "nobody decided where it goes"),
-    h("span", null, h("span", { class: "chip hatch", style: "font-size:11.5px;line-height:16px" }, "hatched"), " a combination with no meaning, or a case nobody decided"));
-  const panel = h("div", { class: "card panel", id: "panel", "aria-live": "polite" }, ui.mode === "walk" ? walkPanel(x) : ui.mode === "play" ? playPanel(x) : explorePanel(x));
-  const wb = h("section", { "aria-label": "Explore the machine", id: "workbench" }, h("div", { class: "workbench" + (cols.length > 3 ? " wide" : "") }, h("div", { style: "min-width:0" }, modes, mapbox, legend), panel));
-  requestAnimationFrame(() => drawEdges(x, map));
+    h("span", null, legendSvg("state"), "a state"), h("span", null, legendSvg("nomeaning"), "no meaning: the code never meant it"), m.states.some((s) => s.kind === "end") ? h("span", null, legendSvg("end"), "end") : null,
+    h("span", null, legendSvg("und"), "nobody decided where it goes"), h("span", null, legendSvg("sel"), ui.mode === "explore" ? "selected" : "you are here"),
+    ui.mode === "play" ? h("span", null, legendSvg("trail"), "the bug path so far") : null,
+    h("span", null, "Point at a state to follow its arrows. Steps that stay in one state are listed in the side panel."));
+  const panel = h("div", { class: "card panel", id: "panel", "aria-live": "polite" }, ui.mode === "walk" ? walkPanel(x) : ui.mode === "play" ? playPanel(x) : ui.edge ? edgePanel(x) : explorePanel(x));
+  const wb = h("section", { "aria-label": "Explore the machine", id: "workbench" }, h("div", { class: "workbench" },
+    h("div", { style: "min-width:0" }, h("div", { class: "maptools" }, modes, zoomBar), frameEl,
+      broken.length ? h("div", { class: "broken-box" }, h("p", { class: "small muted", style: "margin-bottom:8px" }, "Reached only in a checker run that removes a guard on purpose; the code never gets here."), h("div", { class: "col" }, broken.map((s) => stateCard(x, s)))) : null,
+      legend), panel));
+  if (svg) {
+    enablePan(frameEl);
+    requestAnimationFrame(() => {
+      if (!ui.zoom.has(m.id)) { const f = fitZoom(x, frameEl); ui.zoom.set(m.id, f >= 0.85 ? Math.min(f, 1) : 0.85); }
+      applyZoom(x, frameEl);
+      const sc = ui.scroll.get(m.id); if (sc) { frameEl.scrollLeft = sc[0]; frameEl.scrollTop = sc[1]; }
+      keepInView(frameEl);
+    });
+    frameEl.addEventListener("scroll", () => ui.scroll.set(m.id, [frameEl.scrollLeft, frameEl.scrollTop]), { passive: true });
+  }
   return wb;
 }
-function svgLine(cls) { const s = h("svg", { width: "28", height: "8", "aria-hidden": "true" }); s.append(h("path", { d: "M1 4H27", class: cls })); return s; }
+function legendSvg(kind) {
+  const s = h("svg", { width: "30", height: "16", viewBox: "0 0 30 16", "aria-hidden": "true", class: "lg " + kind });
+  if (kind === "und" || kind === "trail") s.append(h("path", { d: "M2 8H28", class: "ln" }));
+  else { s.append(h("rect", { x: "4", y: "3", width: "22", height: "10", rx: "3", class: "bx" })); if (kind === "end") s.append(h("rect", { x: "6.5", y: "5.5", width: "17", height: "5", rx: "1.5", class: "in" })); if (kind === "sel") s.append(h("rect", { x: "1", y: "0.5", width: "28", height: "15", rx: "5", class: "ha" })); }
+  return s;
+}
+function fitZoom(x, frameEl) { const w = x.size[0]; return Math.max(0.2, Math.min(1.5, (frameEl.clientWidth - 34) / w)); }
+function setZoom(x, z) { ui.zoom.set(x.m.id, Math.max(0.2, Math.min(2.5, z))); const f = document.querySelector(".mapframe"); if (f) applyZoom(x, f); }
+function applyZoom(x, frameEl) {
+  const svg = frameEl.querySelector("svg"); if (!svg) return; const z = ui.zoom.get(x.m.id) || 1; const [w, hh] = x.size;
+  svg.setAttribute("width", String(Math.round(w * z))); svg.setAttribute("height", String(Math.round(hh * z)));
+  const v = document.querySelector(".zoomval"); if (v) v.textContent = Math.round(z * 100) + "%";
+}
+function keepInView(frameEl) {
+  const n = frameEl.querySelector(".pele-node.lit, .pele-node.sel, .pele-edge-label.chosen"); if (!n) return;
+  const r = n.getBoundingClientRect(), f = frameEl.getBoundingClientRect();
+  if (r.left >= f.left && r.right <= f.right && r.top >= f.top && r.bottom <= f.bottom) return;
+  frameEl.scrollLeft += (r.left + r.width / 2) - (f.left + f.width / 2); frameEl.scrollTop += (r.top + r.height / 2) - (f.top + f.height / 2);
+}
+function enablePan(frameEl) {
+  let st = null;
+  frameEl.addEventListener("pointerdown", (e) => { if (e.button !== 0 || e.pointerType === "touch" || e.target.closest("[data-state],[data-edge]")) return; st = { x: e.clientX, y: e.clientY, l: frameEl.scrollLeft, t: frameEl.scrollTop }; frameEl.setPointerCapture(e.pointerId); frameEl.classList.add("dragging"); });
+  frameEl.addEventListener("pointermove", (e) => { if (!st) return; frameEl.scrollLeft = st.l - (e.clientX - st.x); frameEl.scrollTop = st.t - (e.clientY - st.y); });
+  const end = () => { st = null; frameEl.classList.remove("dragging"); };
+  frameEl.addEventListener("pointerup", end); frameEl.addEventListener("pointercancel", end);
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function decorateMap(x, svg) {
+  const m = x.m;
+  svg.classList.add("map-svg"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", "Map of " + m.name + ": " + plural(x.nodeOf.size, "state") + ", " + plural(x.map.edges.length, "arrow"));
+  svg.removeAttribute("aria-roledescription");
+  const defs = document.createElementNS(SVGNS, "defs");
+  defs.innerHTML = '<pattern id="pv-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="var(--surface)"/><rect width="2.5" height="9" fill="var(--amber-bg)"/></pattern>';
+  svg.prepend(defs);
+  const cur = ui.mode === "walk" ? ui.walk[ui.walk.length - 1].state : null;
+  const path = ui.mode === "play" ? playPath(x) : [];
+  const litPlay = ui.mode === "play" && path[ui.step] ? path[ui.step].state : null;
+  const visitedPlay = new Set(path.slice(0, ui.step).map((p) => p.state).filter(Boolean));
+  const visitedWalk = new Set(ui.mode === "walk" ? ui.walk.slice(0, -1).map((w) => w.state) : []);
+  const trail = new Set();
+  if (ui.mode === "walk") for (let i = 1; i < ui.walk.length; i++) trail.add(ui.walk[i - 1].state + ">" + ui.walk[i].state);
+  if (ui.mode === "play") for (let i = 1; i <= ui.step && i < path.length; i++) if (path[i - 1].state && path[i].state) trail.add(path[i - 1].state + ">" + path[i].state);
+  for (const [nid, sid] of Object.entries(x.map.nodes)) {
+    const g = svg.querySelector('.pele-node[data-id="' + CSS.escape(nid) + '"]'); if (!g) continue;
+    const s = x.st.get(sid); const box = g.querySelector("rect"); if (!box) continue;
+    box.classList.add("box");
+    const bx = +box.getAttribute("x"), by = +box.getAttribute("y"), bw = +box.getAttribute("width"), bh = +box.getAttribute("height");
+    const halo = document.createElementNS(SVGNS, "rect"); halo.setAttribute("class", "halo");
+    halo.setAttribute("x", bx - 6); halo.setAttribute("y", by - 6); halo.setAttribute("width", bw + 12); halo.setAttribute("height", bh + 12); halo.setAttribute("rx", "14"); g.insertBefore(halo, box);
+    if (s.kind === "end") { const inn = document.createElementNS(SVGNS, "rect"); inn.setAttribute("class", "inner"); inn.setAttribute("x", bx + 4); inn.setAttribute("y", by + 4); inn.setAttribute("width", bw - 8); inn.setAttribute("height", bh - 8); inn.setAttribute("rx", "7"); box.after(inn); }
+    g.dataset.state = sid; g.dataset.k = "n-" + sid; g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
+    const u = x.undecided.get(sid) || 0;
+    const st = [];
+    if (ui.mode === "explore" && ui.sel === sid && !ui.edge) { g.classList.add("sel"); st.push("selected"); }
+    if (cur === sid || litPlay === sid) { g.classList.add("lit"); st.push(ui.mode === "walk" ? "you are here" : "this step"); }
+    else if (visitedWalk.has(sid) || visitedPlay.has(sid)) { g.classList.add("visited"); st.push("visited"); }
+    g.setAttribute("aria-label", s.name + (STATEKIND[s.kind] ? ", " + STATEKIND[s.kind].toLowerCase() : "") + (u ? ", " + plural(u, "case") + " nobody decided" : "") + (st.length ? ", " + st.join(", ") : ""));
+    g.addEventListener("click", () => selectState(x, sid));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectState(x, sid); } });
+    g.addEventListener("mouseenter", () => emphasize(x, svg, sid)); g.addEventListener("focus", () => emphasize(x, svg, sid));
+    g.addEventListener("mouseleave", () => emphasize(x, svg, baseFocus())); g.addEventListener("blur", () => emphasize(x, svg, baseFocus()));
+  }
+  for (const e of x.map.edges) {
+    const g = svg.querySelector('.pele-edge[data-id="' + CSS.escape(e.id) + '"]'); const lab = svg.querySelector('.pele-edge-label[data-id="' + CSS.escape(e.id) + '"]');
+    const parts = [g, lab].filter(Boolean);
+    for (const p of parts) { p.dataset.edge = e.id; if (e.undecided) p.classList.add("und"); if (trail.has(e.from + ">" + e.to)) p.classList.add("trail"); if (ui.edge === e.id) p.classList.add("chosen"); }
+    if (g) { const line = g.querySelector("path:not(.pele-marker)"); if (line) { const hit = line.cloneNode(); hit.setAttribute("class", "hit"); g.append(hit); } }
+    const target = lab || g; if (!target) continue;
+    const names = e.events.map((id) => x.ev.get(id).name).join(", ");
+    target.dataset.k = "e-" + e.id; target.setAttribute("tabindex", "0"); target.setAttribute("role", "button");
+    target.setAttribute("aria-label", "Arrow from " + x.st.get(e.from).name + " to " + x.st.get(e.to).name + ": " + names + (e.undecided ? ", nobody decided" : "") + (ui.mode === "walk" && e.from === (cur || "") ? ", take this step" : ""));
+    for (const p of parts) {
+      p.addEventListener("click", () => chooseEdge(x, e));
+      p.addEventListener("mouseenter", () => emphasizeEdge(svg, e)); p.addEventListener("mouseleave", () => emphasize(x, svg, baseFocus()));
+    }
+    target.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); chooseEdge(x, e); } });
+    target.addEventListener("focus", () => emphasizeEdge(svg, e)); target.addEventListener("blur", () => emphasize(x, svg, baseFocus()));
+  }
+  // states come before arrows in the tab order: move the label layer after the nodes (labels sit on lines, not on boxes)
+  const labs = svg.querySelector(".pele-edge-labels"), nodesG = svg.querySelector(".pele-nodes"); if (labs && nodesG) nodesG.after(labs);
+  const chosen = ui.edge && x.map.edges.find((e) => e.id === ui.edge);
+  if (chosen && ui.mode !== "play") emphasizeEdge(svg, chosen); else emphasize(x, svg, baseFocus());
+}
+function baseFocus() { return ui.mode === "explore" ? ui.sel : ui.mode === "walk" ? ui.walk[ui.walk.length - 1].state : null; }
+function emphasize(x, svg, sid) {
+  svg.querySelectorAll(".near").forEach((n) => n.classList.remove("near"));
+  if (!sid || !x.nodeOf.has(sid)) { svg.classList.remove("focusing"); const ch = ui.edge && x.map.edges.find((e) => e.id === ui.edge); if (ch && ui.mode !== "play") emphasizeEdge(svg, ch); return; }
+  svg.classList.add("focusing");
+  const near = (nid) => { const n = svg.querySelector('.pele-node[data-id="' + CSS.escape(nid) + '"]'); if (n) n.classList.add("near"); };
+  near(x.nodeOf.get(sid));
+  for (const e of x.map.edges) if (e.from === sid || e.to === sid) { svg.querySelectorAll('[data-edge="' + CSS.escape(e.id) + '"]').forEach((n) => n.classList.add("near")); near(x.nodeOf.get(e.from)); near(x.nodeOf.get(e.to)); }
+}
+function emphasizeEdge(svg, e) {
+  const x = MI.get(uiMachine);
+  svg.querySelectorAll(".near").forEach((n) => n.classList.remove("near")); svg.classList.add("focusing");
+  svg.querySelectorAll('[data-edge="' + CSS.escape(e.id) + '"]').forEach((n) => n.classList.add("near"));
+  for (const sid of [e.from, e.to]) { const n = svg.querySelector('.pele-node[data-id="' + CSS.escape(x.nodeOf.get(sid)) + '"]'); if (n) n.classList.add("near"); }
+}
+function edgeResults(x, e) { return e.events.map((ev) => { const c = x.cells.get(e.from + "|" + ev); return { e: x.ev.get(ev), c, rs: c ? c.results.filter((r) => r.to === e.to) : [] }; }); }
+function chooseEdge(x, e) {
+  if (ui.mode === "walk") {
+    const cur = ui.walk[ui.walk.length - 1].state;
+    if (e.from === cur) { const opts = edgeResults(x, e).flatMap((o) => o.rs.map((r) => ({ ev: o.e, r }))); if (opts.length === 1) { ui.walk.push({ state: e.to, event: opts[0].ev.id, outcome: opts[0].r.outcome }); ui.edge = null; } else ui.edge = e.id; }
+    else { ui.edge = e.id; }
+    rerender(); return;
+  }
+  ui.mode = "explore"; ui.edge = e.id; go(x.m.id + "/state/" + e.from, true);
+}
+function edgePanel(x) {
+  const e = x.map.edges.find((q) => q.id === ui.edge); const from = x.st.get(e.from), to = x.st.get(e.to);
+  return [
+    h("div", { style: "display:grid;gap:6px" }, h("p", { class: "small muted" }, "A step on the map"),
+      h("h3", null, from.name, " → ", to.name), e.undecided ? h("div", null, h("span", { class: "chip hatch" }, "Nobody decided this step")) : null),
+    h("ul", { class: "evlist" }, edgeResults(x, e).map(({ e: ev, c, rs }) => h("li", { class: "ev" + (rs.some((r) => r.outcome === "unspecified") ? " undecided" : "") },
+      h("div", { class: "evn" }, ev.name, " ", h("span", { class: "by" }, "· " + ev.by)), rs.map((r) => resultBlock(x, c, r, c.results.length > 1))))),
+    h("div", { class: "btn-row" },
+      h("button", { type: "button", class: "btn", "data-k": "efrom", onclick: () => selectState(x, from.id) }, "Show " + shortName(from.name)),
+      h("button", { type: "button", class: "btn", "data-k": "eto", onclick: () => selectState(x, to.id) }, "Show " + shortName(to.name)))];
+}
+function shortName(n) { return n.length > 28 ? n.slice(0, n.lastIndexOf(" ", 26) > 8 ? n.lastIndexOf(" ", 26) : 26) + "…" : n; }
 function routeFor(x) {
   if (ui.mode === "play" && ui.run) return x.m.id + "/run/" + ui.run;
   if (ui.mode === "walk") return x.m.id + "/walk";
   return x.m.id + (ui.sel ? "/state/" + ui.sel : "");
-}
-let edgeObs = null;
-function drawEdges(x, map) {
-  if (!map.isConnected) return;
-  map.querySelectorAll("svg.edges").forEach((n) => n.remove());
-  const box = map.getBoundingClientRect();
-  const pos = new Map();
-  map.querySelectorAll(".scard").forEach((el) => { const r = el.getBoundingClientRect(); pos.set(el.dataset.state, { l: r.left - box.left, r: r.right - box.left, t: r.top - box.top, b: r.bottom - box.top, cx: (r.left + r.right) / 2 - box.left, cy: (r.top + r.bottom) / 2 - box.top }); });
-  const svg = h("svg", { class: "edges", width: String(box.width), height: String(box.height), "aria-hidden": "true" });
-  const defs = h("defs");
-  for (const [id, color] of [["a-base", "var(--line-strong)"], ["a-und", "var(--amber)"], ["a-hot", "var(--accent)"]]) {
-    const mk = h("marker", { id: id, viewBox: "0 0 8 8", refX: "7", refY: "4", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" });
-    mk.append(h("path", { d: "M0 0L8 4L0 8z", style: "fill:" + color })); defs.append(mk);
-  }
-  svg.append(defs);
-  const pairs = new Map();
-  for (const c of x.m.cells) for (const r of c.results) if (r.to && r.to !== c.state && pos.has(c.state) && pos.has(r.to)) {
-    const k = c.state + ">" + r.to; const p = pairs.get(k) || { from: c.state, to: r.to, und: false }; if (r.outcome === "unspecified") p.und = true; pairs.set(k, p);
-  }
-  const focus = ui.mode === "explore" ? ui.sel : ui.mode === "walk" ? ui.walk[ui.walk.length - 1].state : null;
-  const trail = new Set();
-  if (ui.mode === "walk") for (let i = 1; i < ui.walk.length; i++) trail.add(ui.walk[i - 1].state + ">" + ui.walk[i].state);
-  if (ui.mode === "play" && ui.run) { const p = playPath(x); for (let i = 1; i <= ui.step && i < p.length; i++) if (p[i - 1].state && p[i].state) trail.add(p[i - 1].state + ">" + p[i].state); }
-  const ordered = [...pairs.entries()].sort((a, b) => (trail.has(a[0]) || a[1].from === focus ? 1 : 0) - (trail.has(b[0]) || b[1].from === focus ? 1 : 0));
-  for (const [k, p] of ordered) {
-    const a = pos.get(p.from), b = pos.get(p.to); let d;
-    if (b.l > a.r + 4) { const mx = (a.r + b.l) / 2; d = "M" + a.r + " " + a.cy + "C" + mx + " " + a.cy + " " + mx + " " + b.cy + " " + (b.l - 2) + " " + b.cy; }
-    else if (b.r < a.l - 4) { const y = Math.max(a.b, b.b) + 28; d = "M" + (a.cx - 24) + " " + a.b + "C" + (a.cx - 24) + " " + y + " " + (b.cx + 24) + " " + y + " " + (b.cx + 24) + " " + (b.b + 2); }
-    else { const side = a.r + 26; const y1 = b.cy > a.cy ? a.cy + 4 : a.cy - 4; d = "M" + a.r + " " + y1 + "C" + side + " " + y1 + " " + side + " " + b.cy + " " + (b.r + 2) + " " + b.cy; }
-    const hot = trail.has(k) ? " trail" : p.from === focus ? " hot" : "";
-    const cls = "edge" + (p.und ? " undecided" : "") + hot;
-    svg.append(h("path", { d, class: cls, "marker-end": "url(#" + (p.und ? "a-und" : hot ? "a-hot" : "a-base") + ")" }));
-  }
-  map.prepend(svg);
-  if (edgeObs) edgeObs.disconnect();
-  edgeObs = new ResizeObserver(() => { const s = map.querySelector("svg.edges"); if (s && (Math.abs(+s.getAttribute("width") - map.getBoundingClientRect().width) > 1 || Math.abs(+s.getAttribute("height") - map.getBoundingClientRect().height) > 1)) drawEdges(x, map); });
-  edgeObs.observe(map);
 }
 function resultBlock(x, c, r, multi) {
   const to = r.to && x.st.get(r.to);
   return h("div", { class: "res" },
     multi && r.when ? h("div", { class: "when" }, r.when === "otherwise" ? "Otherwise:" : "When " + r.when + ":") : null,
     h("div", { class: "chips", style: "align-items:baseline" },
-      h("span", { class: "chip " + (r.outcome === "unspecified" ? "hatch" : r.outcome === "refused" ? "blue" : r.outcome === "moves" ? "" : r.outcome === "not analysed" ? "red" : "") }, OUTCOME[r.outcome]),
-      to ? h("span", null, h("span", { class: "muted" }, r.outcome === "moves" ? "to " : "drifts to "), h("button", { type: "button", class: "linkbtn", onclick: () => { ui.sel = to.id; go(x.m.id + "/state/" + to.id, true); } }, to.name)) : null),
+      r.to && r.to === c.state && r.outcome === "moves" ? null : h("span", { class: "chip " + (r.outcome === "unspecified" ? "hatch" : r.outcome === "refused" ? "blue" : r.outcome === "moves" ? "" : r.outcome === "not analysed" ? "red" : "") }, OUTCOME[r.outcome]),
+      to && r.to === c.state ? h("span", { class: "chip" }, "↺ Stays here") : to ? h("span", null, h("span", { class: "muted" }, r.outcome === "moves" ? "to " : "drifts to "), h("button", { type: "button", class: "linkbtn", onclick: () => selectState(x, to.id) }, to.name)) : null),
     r.does ? h("p", null, r.does) : null,
     has(r.at) ? locs(r.at) : null,
     r.lead && x.leads.get(r.lead) ? h("p", { class: "small" }, h("a", { href: "#" + x.m.id + "/" + r.lead }, "See the lead: " + leadShort(x.leads.get(r.lead)))) : null);
@@ -576,29 +719,33 @@ function explorePanel(x) {
 function walkPanel(x) {
   const cur = x.st.get(ui.walk[ui.walk.length - 1].state);
   const options = [];
-  for (const e of x.m.events) { const c = x.cells.get(cur.id + "|" + e.id); if (!c) continue; c.results.forEach((r) => { if (r.outcome !== "cannot happen") options.push({ e, c, r }); }); }
+  const chosen = ui.edge && x.map && x.map.edges.find((q) => q.id === ui.edge);
+  for (const e of x.m.events) { const c = x.cells.get(cur.id + "|" + e.id); if (!c) continue; c.results.forEach((r) => { if (r.outcome !== "cannot happen" && (!chosen || (chosen.from === cur.id && r.to === chosen.to && chosen.events.includes(e.id)))) options.push({ e, c, r }); }); }
+  const offEdge = chosen && chosen.from !== cur.id ? chosen : null;
   return [
     h("div", { style: "display:grid;gap:6px" }, h("p", { class: "small muted" }, ui.walk.length > 1 ? "After " + plural(ui.walk.length - 1, "step") + ", you are in" : "You start in"), h("h3", null, cur.name), h("p", null, cur.means),
       cur.kind === "no meaning" ? h("p", { class: "small", style: "color:var(--amber)" }, "No meaning: the code never meant to be here.") : null),
     h("div", { class: "btn-row" },
-      h("button", { type: "button", class: "btn", disabled: ui.walk.length < 2, "data-k": "wback", onclick: () => { ui.walk.pop(); rerender(); } }, "Back"),
-      h("button", { type: "button", class: "btn", disabled: ui.walk.length < 2, onclick: () => { ui.walk.length = 1; rerender(); } }, "Reset to start")),
-    h("h4", { class: "small muted", style: "margin:4px 0 0;font-weight:600" }, options.length ? "Pick what happens next" : "Nothing can happen from here"),
+      h("button", { type: "button", class: "btn", disabled: ui.walk.length < 2, "data-k": "wback", onclick: () => { ui.walk.pop(); ui.edge = null; rerender(); } }, "Back"),
+      h("button", { type: "button", class: "btn", disabled: ui.walk.length < 2, "data-k": "wreset", onclick: () => { ui.walk.length = 1; ui.edge = null; rerender(); } }, "Reset to start")),
+    offEdge ? h("p", { class: "small", style: "color:var(--amber)" }, "That arrow leaves " + x.st.get(offEdge.from).name + ", not the state you are in. Pick an arrow that leaves the highlighted state.") : null,
+    chosen && !offEdge ? h("button", { type: "button", class: "linkbtn small", "data-k": "wall", onclick: () => { ui.edge = null; rerender(); } }, "Show every step from here") : null,
+    h("h4", { class: "small muted", style: "margin:4px 0 0;font-weight:600" }, options.length ? (chosen && !offEdge ? "This arrow is more than one step: pick one" : "Pick what happens next, here or on the map") : "Nothing can happen from here"),
     h("div", { style: "display:grid;gap:8px" }, options.map(({ e, c, r }) => {
       const to = r.to && x.st.get(r.to);
       const move = r.outcome === "moves" || r.outcome === "unspecified";
       return h("button", { type: "button", class: "btn walk-ev" + (r.outcome === "unspecified" ? " undecided" : ""), disabled: !move && r.outcome !== "refused", "data-k": "w-" + e.id + "-" + c.results.indexOf(r),
-          onclick: () => { ui.walk.push({ state: move ? r.to : cur.id, event: e.id, outcome: r.outcome, when: r.when, does: r.does }); rerender(); } },
+          onclick: () => { ui.walk.push({ state: move ? r.to : cur.id, event: e.id, outcome: r.outcome, when: r.when, does: r.does }); ui.edge = null; rerender(); } },
         h("span", { style: "font-weight:600" }, e.name), c.results.length > 1 && r.when ? h("span", { class: "small muted" }, r.when === "otherwise" ? "otherwise" : "when " + r.when) : null,
-        h("span", { class: "small" }, r.outcome === "moves" ? "→ " + to.name : r.outcome === "unspecified" ? "Nobody decided → " + to.name : OUTCOME[r.outcome] + (r.does ? ": " + r.does : "")));
+        h("span", { class: "small" }, move && r.to === cur.id ? "↺ Stays here" + (r.outcome === "unspecified" ? ", nobody decided" : "") : r.outcome === "moves" ? "→ " + to.name : r.outcome === "unspecified" ? "Nobody decided → " + to.name : OUTCOME[r.outcome] + (r.does ? ": " + r.does : "")));
     })),
     ui.walk.length > 1 ? h("div", null, h("h4", { class: "small muted", style: "margin:4px 0 6px;font-weight:600" }, "Your steps"),
-      h("ol", { class: "log" }, ui.walk.slice(1).map((w) => h("li", null, x.ev.get(w.event).name, w.outcome === "refused" ? h("span", { class: "muted" }, " · refused, stays in " + x.st.get(w.state).name) : [" → ", h("strong", null, x.st.get(w.state).name)], w.outcome === "unspecified" ? h("span", { class: "chip hatch", style: "margin-inline-start:6px" }, "nobody decided") : null)))) : null];
+      h("ol", { class: "log" }, ui.walk.slice(1).map((w, i) => h("li", null, x.ev.get(w.event).name, w.outcome === "refused" ? h("span", { class: "muted" }, " · refused, stays in " + x.st.get(w.state).name) : w.state === ui.walk[i].state ? h("span", { class: "muted" }, " · stays here") : [" → ", h("strong", null, x.st.get(w.state).name)], w.outcome === "unspecified" ? h("span", { class: "chip hatch", style: "margin-inline-start:6px" }, "nobody decided") : null)))) : null];
 }
 function playPath(x) { const r = x.runs.find((r) => x.runKey(r) === ui.run); return (r && r.checked && r.checked.path) || []; }
 function runKindBlock(x, r) {
   const k = RUNKIND[r.kind];
-  return h("div", { class: "kindline" }, h("div", null, h("span", { class: "chip " + k.tone }, k.label)), h("p", { class: "small" }, k.says), r.differs ? h("p", { class: "small" }, h("strong", null, r.kind === "possible fix" ? "The change: " : r.kind === "lead" ? "The assumption: " : "What was changed: "), r.differs) : null);
+  return h("div", { class: "kindline" }, h("div", null, h("span", { class: "chip " + k.tone }, k.label)), h("p", { class: "small" }, k.says), r.differs ? h("p", { class: "small" }, h("strong", null, r.kind === "possible fix" ? "The change: " : r.kind === "lead" ? "The assumption: " : r.kind === "reaches" ? "What it shows: " : "What was changed: "), r.differs) : null);
 }
 function breakingRule(x, r) {
   const v = r.checked && r.checked.verdicts.find((v) => v.verdict === "breaks"); const id = v ? v.rule : (r.rules.find((q) => q.expect === "breaks") || {}).rule;
@@ -611,11 +758,11 @@ function playPanel(x) {
   const st = p[ui.step];
   const note = st && !st.state ? x.chartNotes.get(st.label) : null;
   return [
-    h("label", { class: "small muted", for: "runpick" }, "Bug path"),
-    h("select", { id: "runpick", class: "btn", style: "width:100%;display:block;text-overflow:ellipsis", onchange: (e) => { ui.run = e.target.value; ui.step = 0; go(routeFor(x), true); } },
-      playable.map((q) => h("option", { value: x.runKey(q), selected: x.runKey(q) === ui.run }, RUNKIND[q.kind].label + ": " + ((breakingRule(x, q) || {}).says || q.config)))),
+    h("h4", { class: "small muted", style: "margin:0;font-weight:600", id: "runpick-h" }, "Pick a path"),
+    h("div", { class: "runpick", role: "group", "aria-labelledby": "runpick-h" }, playable.map((q) => h("button", { type: "button", class: "runopt", "data-k": "run-" + x.runKey(q), "aria-pressed": String(x.runKey(q) === ui.run), onclick: () => { ui.run = x.runKey(q); ui.step = 0; go(routeFor(x), true); } },
+      h("span", { class: "chip " + RUNKIND[q.kind].tone }, RUNKIND[q.kind].label), h("span", null, q.kind === "reaches" && q.differs ? q.differs : (breakingRule(x, q) || {}).says || q.config)))),
     runKindBlock(x, r),
-    rule ? h("p", { class: "says" }, h("span", { class: "small muted", style: "display:block;font-family:var(--sans)" }, "The rule it breaks"), rule.says) : null,
+    rule ? h("p", { class: "says" }, h("span", { class: "small muted", style: "display:block;font-family:var(--sans)" }, r.kind === "reaches" ? "The outcome it reaches (the rule says it never happens)" : "The rule it breaks"), rule.says) : null,
     h("div", { class: "btn-row" },
       h("button", { type: "button", class: "btn", disabled: ui.step === 0, onclick: () => stepTo(ui.step - 1), "aria-label": "Previous step", "data-k": "prev" }, "← Back"),
       h("button", { type: "button", class: "btn primary", disabled: ui.step >= p.length - 1, onclick: () => stepTo(ui.step + 1), "aria-label": "Next step", "data-k": "next" }, "Next →"),
@@ -644,7 +791,7 @@ function chartButton(x, r) {
 function cleanSvg(text) {
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
   const svg = doc.documentElement; if (!svg || svg.nodeName !== "svg") return h("p", { class: "muted" }, "The picture could not be read.");
-  svg.querySelectorAll("script,foreignObject iframe").forEach((n) => n.remove());
+  svg.querySelectorAll("script,style,foreignObject").forEach((n) => n.remove());
   for (const el of svg.querySelectorAll("*")) for (const a of [...el.attributes]) if (/^on/i.test(a.name)) el.removeAttribute(a.name);
   return document.importNode(svg, true);
 }
@@ -665,7 +812,7 @@ function runsSection(x) {
       const playable = r.checked && r.checked.path && r.checked.path.length;
       return h("article", { class: "card run", id: "run-" + x.runKey(r) },
         h("div", { style: "display:grid;gap:8px;min-width:0" }, runKindBlock(x, r),
-          h("ul", { class: "rules" }, r.rules.map((q) => { const v = verdicts.get(q.rule) || "not checked"; const rule = x.rules.get(q.rule); return h("li", null, h("span", { class: "verdict " + v }, v === "breaks" ? "Breaks: " : v === "holds" ? "Holds: " : "Not checked: "), rule ? rule.says : q.rule); })),
+          h("ul", { class: "rules" }, r.rules.map((q) => { const v = verdicts.get(q.rule) || "not checked"; const rule = x.rules.get(q.rule); return h("li", null, h("span", { class: "verdict " + (r.kind === "reaches" && v === "breaks" ? "holds" : v) }, r.kind === "reaches" && v === "breaks" ? "Reached, as meant: " : v === "breaks" ? "Breaks: " : v === "holds" ? "Holds: " : "Not checked: "), rule ? rule.says : q.rule); })),
           h("div", { class: "small muted" }, r.checked ? r.checked.states + " situations checked · " + r.checked.engine : "Not run yet", " · ", ref(x.m.id + "/run/" + x.runKey(r)))),
         h("div", { class: "btn-row", style: "align-self:start" }, playable ? h("button", { type: "button", class: "btn primary", onclick: () => { ui.mode = "play"; ui.run = x.runKey(r); ui.step = 0; go(routeFor(x)); } }, "Play the path") : null, r.checked && r.checked.chart && CHARTS[x.m.id + "/" + x.runKey(r)] ? chartButton(x, r) : null));
     })));
@@ -703,8 +850,7 @@ function leadCard(x, l) {
 function madeOf(x) {
   const m = x.m;
   const kinds = m.kinds || [];
-  const pic = PICS[m.id];
-  if (!has(m.carriers) && !has(m.writers) && !kinds.length && !pic) return null;
+  if (!has(m.carriers) && !has(m.writers) && !kinds.length) return null;
   return h("section", { id: "made-of", "aria-labelledby": "mo-h" },
     h("div", { class: "sec-head" }, h("h2", { id: "mo-h" }, "Where it lives in the code")),
     h("div", { class: "grid2" },
@@ -713,8 +859,7 @@ function madeOf(x) {
         has(m.writers) ? h("div", null, h("h3", { style: "margin-bottom:6px" }, "What changes it"), h("ul", { style: "margin:0;padding-inline-start:18px;display:grid;gap:6px" }, m.writers.map((w) => h("li", null, w.what, h("span", { class: "muted" }, " · " + w.by + " "), locs(w.at))))) : null),
       kinds.length ? h("div", { class: "card", style: "padding:16px" }, h("h3", { style: "margin-bottom:6px" }, "Kinds of state bug considered"),
         h("ul", { style: "margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:14px" }, kinds.map((k) => h("li", null, h("strong", null, k.kind[0].toUpperCase() + k.kind.slice(1)), ": ",
-          k.leads.length ? k.leads.map((id, i) => [i ? ", " : "", h("a", { href: "#" + m.id + "/" + id }, "lead " + id)]) : h("span", { class: "muted" }, k.none))))) : null),
-    pic ? h("details", { style: "margin-top:12px" }, h("summary", { style: "cursor:pointer;min-height:32px" }, "The generated picture of this machine"), h("div", { class: "pic card" }, cleanSvg(pic))) : null);
+          k.leads.length ? k.leads.map((id, i) => [i ? ", " : "", h("a", { href: "#" + m.id + "/" + id }, "lead " + id)]) : h("span", { class: "muted" }, k.none))))) : null));
 }
 
 /* ---------- routing ---------- */
@@ -733,16 +878,18 @@ function parse() {
   return r;
 }
 let skipScroll = false;
-function go(hash, keepScroll) { skipScroll = !!keepScroll; if (location.hash.slice(1) === hash) render(); else location.hash = hash; }
-function rerender() { const y = window.scrollY; const k = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null; render(true); window.scrollTo(0, y);
-  if (k) { const el = document.querySelector('[data-k="' + k + '"]'); if (el && !el.disabled) el.focus({ preventScroll: true }); else { const p = document.getElementById("panel"); if (p) { p.tabIndex = -1; p.focus({ preventScroll: true }); } } } }
+function go(hash, keepScroll) {
+  if (keepScroll) { if (location.hash.slice(1) !== hash) history.replaceState(null, "", "#" + hash); rerender(); return; }
+  if (location.hash.slice(1) === hash) render(); else location.hash = hash; }
+function rerender() { const y = window.scrollY; const a = document.activeElement; const k = a && a.dataset ? a.dataset.k : null; render(true); window.scrollTo(0, y);
+  if (k) { const el = document.querySelector('[data-k="' + CSS.escape(k) + '"]'); if (el && !el.disabled) el.focus({ preventScroll: true }); else { const p = document.getElementById("panel"); if (p) { p.tabIndex = -1; p.focus({ preventScroll: true }); } } } }
 function render(soft) {
   route = parse();
   let content;
   if (route.view === "machine") {
     const x = MI.get(route.m);
     if (uiMachine !== route.m) { uiMachine = null; }
-    content = (() => { if (uiMachine !== route.m) { uiMachine = route.m; Object.assign(ui, { mode: "explore", sel: null, walk: [], run: null, step: 0 }); }
+    content = (() => { if (uiMachine !== route.m) { uiMachine = route.m; Object.assign(ui, { mode: "explore", sel: null, edge: null, walk: [], run: null, step: 0 }); }
       if (!soft) {
         if (route.state && x.st.has(route.state)) { ui.mode = "explore"; ui.sel = route.state; }
         if (route.run && x.runs.some((r) => x.runKey(r) === route.run)) { const r = x.runs.find((r) => x.runKey(r) === route.run); if (r.checked && r.checked.path && r.checked.path.length) { if (ui.mode !== "play" || ui.run !== route.run) { ui.mode = "play"; ui.run = route.run; ui.step = 0; } } }
