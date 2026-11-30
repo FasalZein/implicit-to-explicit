@@ -32,7 +32,7 @@ Mark each claim with how you know it:
 
 - `read`: you read it in the source.
 - `checked`: the model checker showed it, at the bounds that you state.
-- `replayed`: the real code did it, in a test that enters where a user, a client, or a job enters and observes what they can observe. A crash or an outage has no entry point: inject it at the store or the network, and write `replayed (fault)`.
+- `replayed`: the real code did it, in a test that enters where a user, a client, or a job enters and observes what they can observe. Produce an order of steps with overlapping calls. A crash, an outage, or a slow write has no entry point: inject it at the store or the network, and write `replayed (fault)`.
 
 Reading settles what one call does. Only `replayed` makes a finding a bug in the code.
 
@@ -80,7 +80,7 @@ Write a TLA+ model for each machine, by "What makes it good" in `/create-formal-
 
 Check each model with `/statechart`, with small constants: two callers and two or three retries find most design bugs. `/statechart` and `/create-formal-verification-skill` say how to judge a broken rule and a pass.
 
-Done when each rule of each model has a verdict, each broken rule is `replayed` in the real code or traced to a model error that you fixed, each model that passes has failed once on a broken variant, and each lead in the ledger is closed.
+Done when each rule of each model holds or breaks (`not checked` is no verdict), each broken rule is `replayed` in the real code or traced to a model error that you fixed, each rule that holds has broken once on a broken variant, and each lead in the ledger is closed.
 
 ## 4. Report, then ask
 

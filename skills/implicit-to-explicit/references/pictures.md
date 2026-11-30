@@ -14,7 +14,7 @@ Write `state-machines/<machine>/<machine>.machine.json`, an XState config, cell 
 - a transition for each cell that holds a next state, with the check as its `guard` and each effect as an entry of `actions`, in the product's words;
 - an `actions` entry `unspecified: <lead>` on each transition from an `unspecified` cell. The picture shows action names, and it does not show a transition's `description`;
 - no transition for a `refused` cell;
-- `"type": "final"` on each end state.
+- `"type": "final"` on each end state that has no step out in the table. An end state that the code still lets events change keeps its steps and gets no final mark.
 
 The config and the TLA+ model come from the same table. When a cell changes, change both.
 
