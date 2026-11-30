@@ -34,3 +34,7 @@ In pi: `/skill:implicit-to-explicit`, with an area of the code if you want less 
 ## Credits
 
 The lead ledger, the kinds of state bug, the parity checks, and the ranking scores follow the `stately` skill of [statelyai/skills](https://github.com/statelyai/skills) (MIT), rewritten here for TLA+ models. The formal verification skills and `statechart` are Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT), as shipped by pi-pstack.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
