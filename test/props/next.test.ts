@@ -17,6 +17,18 @@ const ORDER = new Map(NEXT.map((n, i) => [n.kind, i]));
 
 // injections that open one kind of item on a drawn ledger; each returns false when the ledger has no site
 const INJECT: Record<string, (tc: TestCase, l: J) => boolean> = {
+  "run failed": (_tc, l) => {
+    const m = l.machines.find((x: J) => x.model?.runs?.[0]?.checked);
+    if (!m) return false;
+    m.model.runs[0].checked.stopped = true;
+    return true;
+  },
+  empty: (_tc, l) => {
+    l.machines = [];
+    l.coverage = [];
+    l.questions = [];
+    return true;
+  },
   "no model": (_tc, l) => {
     const m = l.machines.find((x: J) => x.treatment === "modelled");
     if (!m) return false;
@@ -84,7 +96,7 @@ const INJECT: Record<string, (tc: TestCase, l: J) => boolean> = {
     const m = l.machines.find((x: J) => x.cells?.length);
     if (!m) return false;
     const at = m.carriers[0].at[0];
-    m.leads.push({ id: "LQ", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at }], missing: { does: "d", at }, harm: "h", question: "Q9", attempt: { outcome: "reproduced", test: "t.ts", harmShown: true } });
+    m.leads.push({ id: "LQ", kind: "a stuck state", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at }], missing: { does: "d", at }, harm: "h", question: "Q9", attempt: { outcome: "reproduced", test: "t.ts", harmShown: true } });
     l.questions.push({ id: "Q8", leads: [], asks: "first?", recommended: "r", because: "b", answer: null });
     l.questions.push({ id: "Q9", leads: [m.id + "/LQ"], after: ["Q8"], asks: "then?", recommended: "r", because: "b", answer: null });
     return true;
@@ -179,7 +191,7 @@ test("next: doing what it says removes that item and brings back no earlier kind
     tc.assume(f.errors.length === 0);
     for (let step = 0; step < 6; step++) {
       const n = next(g.ledger, f, "L.json");
-      if (n.kind === "nothing open" || n.kind === "error" || n.kind === "no model") return;
+      if (n.kind === "nothing open" || n.kind === "error" || n.kind === "no model" || n.kind === "empty" || n.kind === "run failed") return;
       const before = [...f.open].map((i) => kindOf(i, false) + " " + i.path);
       if (n.kind === "area not read in full") {
         const i = f.open.find((x) => x.path === n.path) as J;
@@ -258,4 +270,17 @@ test("next: a question no finding needs is not open work; next says nothing open
     tc.assume(f.errors.length === 0 && f.open.length === 0);
     const n = next(g.ledger, f, "L.json");
     if (n.kind !== "nothing open" || !n.also.join(" ").includes("Q5")) throw new Error(show(n));
+  }));
+
+test("next: its sentences read whole, an error under checked sends the agent to runs, and an empty ledger is the start", () =>
+  hegel.test((tc) => {
+    const g = drawOpen(tc);
+    const n = next(g.ledger, validate(g.ledger, ctxOf(g)), "L.json");
+    if (/\.\. |\. and |\.\)|\.\.$/.test(n.do)) throw new Error("broken sentence: " + n.do);
+    if (n.kind === "not analysed" && !/^Read the code for state "[^"]*" and event "[^"]*" of "[^"]*" and write/.test(n.do)) throw new Error(n.do);
+    const f0 = validate(g.ledger, ctxOf(g));
+    if (n.path && f0.errors.some((x) => x.path === n.path) && /\.checked(\.|$)/.test(n.path) && (n.kind !== "run failed" || !n.do.includes("ledger runs L.json"))) throw new Error("checked error routed to " + n.kind + ": " + n.do);
+    const empty = { schema: g.ledger.schema, project: "p", scope: "s", commit: "abc1234", coverage: [], machines: [], questions: [] };
+    const e = next(empty, validate(empty, ctxOf(g)), "L.json");
+    if (e.kind !== "empty") throw new Error("empty ledger: " + e.kind);
   }));

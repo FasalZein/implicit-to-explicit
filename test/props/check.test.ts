@@ -242,7 +242,7 @@ test("10 a lead reference resolves only inside its own machine", () =>
     // L7 exists only in a sibling machine
     const other = g.ledger.machines.find((x: J, i: number) => i !== ms[0]);
     other.leads ??= [];
-    other.leads.push({ id: "L7", kind: "k", text: "t", result: "cleared", mark: "checked" });
+    other.leads.push({ id: "L7", kind: "a stuck state", text: "t", result: "cleared", mark: "checked" });
     m.cells[0].results = [{ outcome: "refused", does: "x", at: [m.carriers[0].at[0]], lead: "L7" }];
     const f = validate(g.ledger, ctxOf(g));
     const want = "2 machines[" + ms[0] + "].cells[0].results[0].lead";

@@ -71,7 +71,10 @@ async function peleModule(): Promise<J> {
 }
 
 // a test file: a folder test, tests or __tests__ on its path, or a name like x.test.ts or x.spec.js
-export const isTestFile = (p: string) => /(^|\/)(test|tests|__tests__)\//.test(p) || /\.(test|spec)\.[^./]+$/.test(p);
+// a test file: under a folder test, tests, __tests__ or spec; or named x.test.ts, x.spec.js, x_test.go,
+// test_x.py, x_test.py, x_spec.rb or x_test.rb
+export const isTestFile = (p: string) =>
+  /(^|\/)(test|tests|__tests__|spec)\//.test(p) || /\.(test|spec)\.[^./]+$/.test(p) || /_test\.(go|py|rb)$/.test(p) || /(^|\/)test_[^/]*\.py$/.test(p) || p.endsWith("_spec.rb");
 export function gitListFiles(root: string, commit: string, area: string): string[] {
   const git = (args: string[]) => spawnSync("git", ["-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (git(["cat-file", "-e", "--end-of-options", commit + "^{commit}"]).status !== 0) throw new Error("no commit " + JSON.stringify(commit) + " in the repository at " + root + "; the file counts cannot be checked");
@@ -450,7 +453,8 @@ async function tryCmd(l: Loaded, tools: Tools, io: Io, only: string | null, runs
     let view: J = {};
     try {
       view = await import(pathToFileURL(abs(l, m.model.view)).href);
-    } catch {
+    } catch (e) {
+      io.out("try: cannot load the view " + m.model.view + " (" + ((e as Error).message.split("\n")[0]) + "); the paths below show raw values\n");
       view = {};
     }
     const label = (vars: J) => {
@@ -532,7 +536,41 @@ function answerCmd(l: Loaded, io: Io, args: string[]): number {
   return 0;
 }
 
-export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list", "areas", "note"];
+// The first ledger: schema, project, the commit from git, the date given, empty lists. Never overwrites.
+function initCmd(file: string, rest: string[], io: Io): number {
+  const abs = path.resolve(file);
+  if (fs.existsSync(abs)) return io.err("init: " + file + " exists; init never overwrites a ledger\n"), 1;
+  const opt = (flag: string) => {
+    const i = rest.indexOf(flag);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  let root: string;
+  try {
+    root = findRoot(path.dirname(abs));
+  } catch (e) {
+    return io.err("init: " + (e as Error).message + "\n"), 1;
+  }
+  const head = spawnSync("git", ["rev-parse", "--verify", "HEAD^{commit}"], { cwd: root, encoding: "utf8" });
+  if (head.status !== 0) return io.err("init: the repository at " + root + " has no commit yet; commit the code first\n"), 1;
+  const date = opt("--date");
+  if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return io.err("init: --date needs YYYY-MM-DD, got " + JSON.stringify(date) + "\n"), 1;
+  const ledger: J = {
+    schema: "implicit-to-explicit/ledger@1",
+    project: opt("--project") ?? path.basename(root),
+    scope: "Not written yet: say what part of the code this run covers, and what it leaves out.",
+    commit: head.stdout.trim(),
+    ...(date ? { updated: date } : {}),
+    coverage: [],
+    machines: [],
+    questions: [],
+  };
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, JSON.stringify(ledger, null, 2) + "\n");
+  io.out("init: wrote " + file + "; run ledger next " + file + "\n");
+  return 0;
+}
+
+export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list", "areas", "note", "init"];
 
 export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
   const [cmd, file, ...rest] = argv;
@@ -547,6 +585,11 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   if (mi >= 0 && (only === undefined || only === null || only.startsWith("--"))) {
     io.err("ledger: --machine needs an id\n");
     return 1;
+  }
+  if (cmd === "init") return initCmd(file, rest, io);
+  if (cmd === "next" && !fs.existsSync(file)) {
+    io.out("Next: no ledger at " + file + "\nRun ledger init " + file + " to write the first ledger, then run ledger next " + file + " again.\n");
+    return 0;
   }
   let l: Loaded;
   try {

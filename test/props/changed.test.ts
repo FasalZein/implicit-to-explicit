@@ -111,4 +111,20 @@ test("changed: a commit that looks like an option is never read as one", () => {
   if (!failed || fs.existsSync(out)) throw new Error("git took the commit as an option");
 });
 
+// Eleventh batch: paths reach git as literal paths, so app/[id] is not a pattern that matches app/i
+test("changed: a folder named like a pattern matches only itself", () => {
+  reset();
+  for (const f of ["app/[id]/page.ts", "app/i/page.ts"]) {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    fs.writeFileSync(path.join(root, f), "one\ntwo\nthree\n");
+  }
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "routes");
+  const c = git("rev-parse", "HEAD").trim();
+  fs.writeFileSync(path.join(root, "app/i/page.ts"), "one\nTWO\nthree\n");
+  fs.writeFileSync(path.join(root, "app/[id]/page.ts"), "ONE\ntwo\nthree\n");
+  const got = classify({ machines: [{ id: "m", carriers: [{ what: "w", at: ["app/[id]/page.ts:2"] }] }] }, changesSince(c, (args) => git(...args)), []);
+  if (JSON.stringify(got) !== JSON.stringify([{ id: "m", lines: [], files: ["app/[id]/page.ts"] }])) throw new Error(JSON.stringify(got));
+});
+
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));

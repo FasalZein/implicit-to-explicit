@@ -15,6 +15,8 @@ Ask the owner the questions `next` names, in the session, in rounds: only ready 
 | Kind | Instruction |
 |---|---|
 | error | Fix the error at {path}: {message} Then run ledger check {file}. |
+| run failed | The run at {path} did not give a result: {message} Fix what made it fail (the model, its bounds, its view or the chartStates), then run ledger runs {file} --machine {machine} again. Do not edit checked: only runs writes it. |
+| empty | Start the sweep: read the code the scope names, add a coverage entry for each area (ledger areas {file} prints the file counts) and a machine for each state machine you find. |
 | no model | Run ledger scaffold {file} {machine}, then add outside the markers what the table cannot hold. |
 | pending | Trace machine {machine}: read its code, fill its states, events and cells, and set its treatment. |
 | not analysed | Read the code for {message} and write the cell's result: moves, refused, unspecified or cannot happen. |
@@ -23,7 +25,7 @@ Ask the owner the questions `next` names, in the session, in rounds: only ready 
 | run not checked | Run ledger runs {file} --machine {machine}. |
 | project check fails | Run the project's own check of machine {machine} again, and fix the code or record why it fails. |
 | never seen to fail | For machine {machine}: {message} Add the run (a broken-on-purpose copy of the config, or a reaches run), then run ledger runs {file} --machine {machine}. |
-| no attempt | Run ledger outline {file} {machine}/{lead} --fast-check (or without it), write the test in the project, and record the lead's attempt. |
+| no attempt | For lead {machine}/{lead}: run ledger outline {file} {machine}/{lead} --fast-check (or without it), write the test in the project and record its attempt; when the attempt exists and its test does not show the loss yet, make the test assert on the loss and set harmShown. |
 | area not read in full | Read the area in full, then set its read to "in full": {message} |
 | ready question | Ask the owner question {question}: {message} Then run ledger answer {file} {question} (--option ID \| --text TEXT \| --keep). |
 | nothing open | Nothing is open. Run ledger all {file} for the report and the page. |
@@ -36,6 +38,7 @@ All take the path of the ledger. Paths inside the ledger are relative to the rep
 
 | Command | Does | Exit |
 |---|---|---|
+| `init FILE [--project NAME] [--date YYYY-MM-DD]` | Writes the first ledger: the schema, the project (the repository folder's name, or `--project`), the commit of `HEAD`, the date given or none, an unwritten scope and empty lists. Refuses to overwrite a file, and a repository with no commit. | 0; 1 |
 | `next FILE [--json]` | The next thing to do, from the table above, and the count of what remains. Writes nothing. | 0 |
 | `show FILE ID [--json]` | One part: a machine (`m`), a lead (`m/L…`), a run (`m/MC_….cfg`), a state (`m/state/<id>`) or a question (`Q…`), as compact text or its JSON. Writes nothing. | 0; 1 naming an unknown id |
 | `list FILE [--open] [--json]` | One line per machine with its counts and how many errors and open items it has; `--open` only those with any. Writes nothing. | 0 |
@@ -68,7 +71,7 @@ Pictures and charts are drawn with Pele, at the version held in `scripts/render.
 
 ## Objects
 
-Fields of top: `schema`, `project`, `scope`, `commit`, `updated`, `coverage`, `machines`, `questions`.
+Fields of top: `schema`, `project`, `scope`, `commit`, `updated?`, `coverage`, `machines`, `questions`.
 `schema` is `"implicit-to-explicit/ledger@1"`. `commit` is the code the ledger describes: a commit hash of 7 to 40 lowercase hexadecimal digits (rule 1), which `changed` passes to git as data. `machines` are in rank order, the worst harm first.
 
 Fields of coverage: `area`, `inScope`, `files`, `read`, `by`, `note*`, `machines`.

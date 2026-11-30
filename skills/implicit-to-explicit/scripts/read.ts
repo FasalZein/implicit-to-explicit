@@ -39,7 +39,7 @@ export function partText(kind: string, v: J): string {
 
 export type Row = { id: string; treatment: string; states: number; events: number; cells: number; leads: number; runs: number; errors: number; open: number };
 export function rows(l: J, f: Findings, onlyOpen: boolean): Row[] {
-  const at = (items: { path: string }[], i: number) => items.filter((x) => x.path === "machines[" + i + "]" || x.path.startsWith("machines[" + i + "].") || x.path.startsWith("machines[" + i + "]")).length;
+  const at = (items: { path: string }[], i: number) => items.filter((x) => x.path === "machines[" + i + "]" || x.path.startsWith("machines[" + i + "].")).length;
   return (l.machines ?? [])
     .map((m: J, i: number) => ({ id: m.id, treatment: m.treatment, states: n(m.states), events: n(m.events), cells: n(m.cells), leads: n(m.leads), runs: n(m.model?.runs), errors: at(f.errors, i), open: at(f.open, i) }))
     .filter((r: Row) => !onlyOpen || r.errors + r.open > 0);

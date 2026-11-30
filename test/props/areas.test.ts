@@ -56,4 +56,11 @@ test("areas: a commit that is not in the repository is a rule 1 error at commit"
   if (errs.length !== 1 || errs[0].path !== "commit" || !errs[0].message.includes('"abcdef0"')) throw new Error(JSON.stringify(errs));
 });
 
+test("eleventh batch: the test-file rule names the test files of JavaScript, Go, Python and Ruby", () => {
+  const tests = ["src/x.test.ts", "a/b.spec.js", "tests/u.ts", "a/__tests__/v.ts", "pkg/x_test.go", "lib/test_x.py", "lib/x_test.py", "app/x_spec.rb", "app/x_test.rb", "spec/models/m.rb"];
+  const code = ["src/x.ts", "pkg/x.go", "lib/x.py", "app/x.rb", "lib/latest_x.py", "src/contest.ts", "specs.ts", "app/inspect.rb"];
+  for (const f of tests) if (!isTestFile(f)) throw new Error("not a test file: " + f);
+  for (const f of code) if (isTestFile(f)) throw new Error("a test file: " + f);
+});
+
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));

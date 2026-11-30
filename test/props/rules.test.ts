@@ -23,7 +23,7 @@ test("15 rule 3: a no-meaning state needs a lead of its own machine", () =>
     for (const e of m.events) m.cells.push({ state: "odd", event: e.id, results: [{ outcome: "cannot happen" }] });
     // a sibling machine's lead naming "odd" does not count
     const other = g.ledger.machines.find((x: J, i: number) => i > 0 && x.leads);
-    if (other) other.leads.push({ id: "L5", kind: "k", text: "t", states: [], result: "cleared", mark: "checked" });
+    if (other) other.leads.push({ id: "L5", kind: "a stuck state", text: "t", states: [], result: "cleared", mark: "checked" });
     expectOnly(keys(validate(g.ledger, ctxOf(g)).errors), "3 machines[0].states[" + (m.states.length - 1) + "]");
     m.leads[0].states = [...(m.leads[0].states ?? []), "odd"];
     if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error("named state still an error");
@@ -83,7 +83,7 @@ test("17 rule 5: a finding run needs a replayed lead with its rule in the same m
     const proof = m.model.runs.find((x: J) => x.kind === "broken on purpose" && x.rules[0].rule === rule);
     m.model.runs.push({ config: "MC_finding.cfg", kind: "finding", rules: rr, checked: { ...proof.checked } });
     expectOnly(keys(validate(g.ledger, ctxOf(g)).errors), "5 machines[0].model.runs[" + (m.model.runs.length - 1) + "]");
-    m.leads.push({ id: "L3", kind: "k", text: "t", result: "cleared", mark: "replayed", replay: "tests/x.test.ts", clearedBy: [m.carriers[0].at[0]], rule });
+    m.leads.push({ id: "L3", kind: "a stuck state", text: "t", result: "cleared", mark: "replayed", replay: "tests/x.test.ts", clearedBy: [m.carriers[0].at[0]], rule });
     if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error(show(validate(g.ledger, ctxOf(g)).errors));
   }));
 
@@ -149,7 +149,7 @@ test("23 rule 14: the longest area decides, for modelled machines only", () =>
 test("24 rule 10: pending, a lead without result, an unanswered question a finding names", () =>
   hegel.test((tc) => {
     const { g, m } = modelledLedger(tc);
-    m.leads.push({ id: "L4", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at: m.carriers[0].at[0] }], missing: { does: "d", at: m.carriers[0].at[0] }, harm: "h", question: "Q9", attempt: { outcome: "reproduced", test: "t.ts", harmShown: true } });
+    m.leads.push({ id: "L4", kind: "a stuck state", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at: m.carriers[0].at[0] }], missing: { does: "d", at: m.carriers[0].at[0] }, harm: "h", question: "Q9", attempt: { outcome: "reproduced", test: "t.ts", harmShown: true } });
     g.ledger.questions.push({ id: "Q9", leads: [m.id + "/L4"], asks: "a", recommended: "r", because: "b", answer: null });
     const f = validate(g.ledger, ctxOf(g));
     if (f.errors.length) throw new Error(show(f.errors));
@@ -249,7 +249,7 @@ test("G20 a lead that names a question the question does not list is an error, i
   hegel.test((tc) => {
     const { g, m } = modelledLedger(tc);
     const at = m.carriers[0].at[0];
-    m.leads.push({ id: "LQ", kind: "k", text: "t", result: "question", mark: "read", question: "Q8" });
+    m.leads.push({ id: "LQ", kind: "a stuck state", text: "t", result: "question", mark: "read", question: "Q8" });
     g.ledger.questions.push({ id: "Q8", leads: [m.id + "/LQ"], asks: "a", recommended: "r", because: "b", at: [at], answer: null });
     if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error("linked pair refused");
     const qi = g.ledger.questions.length - 1;
@@ -258,7 +258,7 @@ test("G20 a lead that names a question the question does not list is an error, i
     let want: string;
     if (reverse) {
       // the lead names Q8, Q8 does not list it: another lead is listed instead
-      m.leads.push({ id: "LR", kind: "k", text: "t", result: "question", mark: "read", question: "Q8" });
+      m.leads.push({ id: "LR", kind: "a stuck state", text: "t", result: "question", mark: "read", question: "Q8" });
       g.ledger.questions[qi].leads = [m.id + "/LR"];
       want = "2 machines[0].leads[" + li + "].question";
     } else {
@@ -302,7 +302,7 @@ test("sixth batch: commit form, the owner's answer, model and verify by treatmen
       m.verify = { skill: m.model.spec, command: "c", inSync: "i", checked: { result: "pass", engine: "e", states: 1, summary: "s" }, notCovered: "n" };
       want = ["1 machines[0].verify"];
     } else if (which === "finding") {
-      m.leads.push({ id: "LF", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at }], missing: { does: "d", at }, harm: "h" });
+      m.leads.push({ id: "LF", kind: "a stuck state", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at }], missing: { does: "d", at }, harm: "h" });
       want = ["4 machines[0].leads[" + (m.leads.length - 1) + "].attempt"];
     } else {
       const o = g.ledger.machines.find((x: J) => x.treatment === "verify skill");
@@ -319,7 +319,7 @@ test("ninth batch: a lead about overlapping actors names its gap, unless cleared
   hegel.test((tc) => {
     const { g, m } = modelledLedger(tc);
     const at = m.carriers[0].at[0];
-    const kind = tc.draw(gs.sampledFrom(["check, then act", "suspensions", "overlaps", "stored state", "Overlaps", "a stuck state"]), "kind");
+    const kind = tc.draw(gs.sampledFrom(["check, then act", "suspensions", "overlaps", "stored state", "a stuck state"]), "kind");
     const result = tc.draw(gs.sampledFrom(["question", "cleared"]), "result");
     const lead: J = { id: "LG", kind, text: "t", result, mark: "checked" };
     if (result === "question") lead.question = "Q4";
@@ -333,4 +333,13 @@ test("ninth batch: a lead about overlapping actors names its gap, unless cleared
     if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error("a lead with its gap refused");
     lead.gap.at = "src/elsewhere/x.ts:3";
     if (!keys(validate(g.ledger, ctxOf(g)).errors).includes("8 machines[0].leads[" + (m.leads.length - 1) + ".gap.at".replace("[", "[").replace(".gap", "].gap"))) throw new Error("the gap's line is not checked against coverage");
+  }));
+
+test("eleventh batch: lead.kind is one of the named kinds; a spelling of its own is a rule 1 error", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const kind = tc.draw(gs.sampledFrom(["Overlaps", "overlaps.", "two cancels overlap", "events twice", ""]), "kind");
+    m.leads[0].kind = kind;
+    const got = keys(validate(g.ledger, ctxOf(g)).errors);
+    if (!got.includes("1 machines[0].leads[0].kind")) throw new Error(show(kind) + " accepted: " + show(got));
   }));

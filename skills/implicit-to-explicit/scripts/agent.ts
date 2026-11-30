@@ -160,7 +160,8 @@ export type FileChange = { path: string; status: "modified" | "added" | "deleted
 // the hunks of each file come from its own 'git diff -U0', of which only the @@ lines are read.
 // '--end-of-options' keeps the commit from being read as an option.
 export function changesSince(commit: string, git: (args: string[]) => string): FileChange[] {
-  const base = ["diff", "--no-color", "--no-ext-diff", "-M"];
+  // paths are literal paths, not patterns: a folder like app/[id] matches only itself
+  const base = ["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "-M"];
   const f = git([...base, "-z", "--name-status", "--end-of-options", commit, "--"]).split("\0");
   const out: FileChange[] = [];
   for (let i = 0; i + 1 < f.length && f[i] !== ""; ) {

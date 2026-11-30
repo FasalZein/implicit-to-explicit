@@ -87,6 +87,14 @@ test("scaffold: the module checks with the real checker, and its states and step
     const want = table(m);
     if (show([...new Set(node.values())].sort()) !== show(want.states)) throw new Error("states " + show([...node.values()]) + " want " + show(want.states) + "\n" + dot);
     if (show([...new Set(steps)].sort()) !== show(want.steps)) throw new Error("steps " + show(steps) + " want " + show(want.steps));
+    // eleventh batch: each result with when has its own guard constant in its own disjunct
+    const mod = fs.readFileSync(path.join(dir, "M1.tla"), "utf8");
+    for (const c of m.cells)
+      c.results.forEach((r: J, k: number) => {
+        if (r.when === undefined || r.to === undefined) return;
+        const line = "\\/ state = " + JSON.stringify(c.state) + " /\\ When_" + c.event.replace(/-/g, "_") + "__" + c.state.replace(/-/g, "_") + "__" + k + " /\\ state' = " + JSON.stringify(r.to);
+        if (!mod.includes(line)) throw new Error("no guard in the disjunct: " + line);
+      });
     // the view names each state and each event as the table does
     const view = await import(pathToFileURL(path.join(dir, "view.mjs")).href);
     for (const s of m.states) {

@@ -78,3 +78,31 @@ test("ninth batch: try uses the everystate on PATH exactly when its version is t
     if ((c.file === "everystate") !== want) throw new Error(JSON.stringify(out) + " gave " + JSON.stringify(c));
     if (!want && (c.file !== "npx" || c.args.join(" ") !== "--yes everystate@0.4.3")) throw new Error("fallback " + JSON.stringify(c));
   }));
+
+test("try says why when it cannot load the view, before it prints raw values", () =>
+  hegel.testAsync(async (tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const m = g.ledger.machines[0];
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-try-view-")));
+    fs.mkdirSync(path.join(root, ".git"));
+    for (const f of g.files) {
+      fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+      fs.writeFileSync(path.join(root, f), f.endsWith(".mjs") ? "export const state = (v) => (;\n" : "x\n");
+    }
+    const file = path.join(root, "docs", "state-machines.json");
+    fs.writeFileSync(file, JSON.stringify(g.ledger, null, 2) + "\n");
+    const tools: Tools = {
+      statechart: async () => Promise.reject(new Error("not used")),
+      renderMermaid: async () => Promise.reject(new Error("not used")),
+      simulate: async (_s, config) => {
+        const run = m.model.runs.find((r: J) => r.config === path.basename(config));
+        return { status: 12, output: JSON.stringify({ status: "invariant", name: run.rules[0].rule, trace: [{ action: null, state: { state: '"s0"' } }] }) + "\n" };
+      },
+    };
+    const q = quiet();
+    await main(["try", file, "--machine", m.id], tools, q.io);
+    const out = q.o.join("");
+    const why = out.indexOf("try: cannot load the view " + m.model.view);
+    if (why < 0 || why > out.indexOf("  0. ")) throw new Error(out);
+    fs.rmSync(root, { recursive: true });
+  }, { testCases: 5 }));

@@ -1,6 +1,7 @@
 // Eighth batch: show and list read small parts and write nothing.
 import { test } from "node:test";
 import * as fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as hegel from "@hegeldev/hegel";
@@ -79,3 +80,42 @@ test("note prints one line naming the ledger and changed, and writes nothing", (
     if (fs.readFileSync(file, "utf8") !== before || listing() !== was) throw new Error("note wrote something");
     fs.rmSync(root, { recursive: true });
   }, { testCases: 10 }));
+
+test("list counts by exact machine: machine 1 does not take the items of machines 10 to 19", async () => {
+  const l = drawLedgerFixed();
+  const { root, file } = repo(l, new Set());
+  const o = quiet();
+  await main(["list", file, "--json"], {} as Tools, o.io);
+  const rows = JSON.parse(o.o.join(""));
+  if (rows[1].errors !== 0 || rows[10].errors !== 1) throw new Error(JSON.stringify(rows.map((r: J) => [r.id, r.errors])));
+  fs.rmSync(root, { recursive: true });
+});
+function drawLedgerFixed(): J {
+  const machines = Array.from({ length: 12 }, (_, i) => ({ id: "m" + i, name: "M" + i, loss: "l", treatment: "pending", why: "w" }));
+  (machines[10] as J).loss = "loses the order_id";
+  return { schema: "implicit-to-explicit/ledger@1", project: "p", scope: "s", commit: "abc1234", coverage: [], machines, questions: [] };
+}
+
+test("init writes the first ledger once, with the commit from git, and next says to run it when there is none", async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-init-")));
+  const git = (...a: string[]) => execFileSync("git", a, { cwd: root, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+  git("init", "-q");
+  const file = path.join(root, "docs", "state-machines.json");
+  const n0 = quiet();
+  await main(["next", file], {} as Tools, n0.io);
+  if (!n0.o.join("").includes("ledger init " + file)) throw new Error("next on no file: " + n0.o.join(""));
+  const q0 = quiet();
+  if ((await main(["init", file], {} as Tools, q0.io)) !== 1 || !q0.o.join("").includes("no commit")) throw new Error("init without a commit: " + q0.o.join(""));
+  git("commit", "-q", "--allow-empty", "-m", "c");
+  if ((await main(["init", file, "--date", "2026-12-01"], {} as Tools, quiet().io)) !== 0) throw new Error("init");
+  const l = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (l.commit !== git("rev-parse", "HEAD").trim() || l.project !== path.basename(root) || l.updated !== "2026-12-01" || l.machines.length || l.coverage.length) throw new Error(JSON.stringify(l));
+  const before = fs.readFileSync(file, "utf8");
+  const q2 = quiet();
+  if ((await main(["init", file, "--project", "x"], {} as Tools, q2.io)) !== 1 || fs.readFileSync(file, "utf8") !== before) throw new Error("init overwrote");
+  const c = quiet();
+  await main(["check", file, "--json"], {} as Tools, c.io);
+  const f = JSON.parse(c.o.join(""));
+  if (f.errors.length || f.open.length !== 1 || f.open[0].rule !== 14) throw new Error("the new ledger: " + JSON.stringify(f));
+  fs.rmSync(root, { recursive: true });
+});

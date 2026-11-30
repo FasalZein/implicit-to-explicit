@@ -145,7 +145,7 @@ test("changed lists exactly the machines that cite a file changed since the ledg
     const fm = g.ledger.machines.find((m: J) => Array.isArray(m.leads));
     if (fm) {
       g.ledger.coverage.push({ area: "steps", inScope: true, files: 2, read: "in full", by: "agent", machines: [] });
-      fm.leads.push({ id: "L7", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at: "steps/step.ts:1" }], missing: { does: "d", at: "steps/missing.ts:2" }, harm: "h", attempt: { outcome: "reproduced", test: "t.ts", harmShown: true } });
+      fm.leads.push({ id: "L7", kind: "a stuck state", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at: "steps/step.ts:1" }], missing: { does: "d", at: "steps/missing.ts:2" }, harm: "h", attempt: { outcome: "reproduced", test: "t.ts", harmShown: true } });
     }
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-changed-")));
     const git = (...a: string[]) => execFileSync("git", a, { cwd: root, encoding: "utf8" });

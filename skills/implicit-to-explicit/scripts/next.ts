@@ -8,6 +8,8 @@ type J = Record<string, any>;
 // are filled in. references/ledger.md cites every text of this table.
 export const NEXT: { kind: string; does: string }[] = [
   { kind: "error", does: "Fix the error at {path}: {message} Then run ledger check {file}." },
+  { kind: "run failed", does: "The run at {path} did not give a result: {message} Fix what made it fail (the model, its bounds, its view or the chartStates), then run ledger runs {file} --machine {machine} again. Do not edit checked: only runs writes it." },
+  { kind: "empty", does: "Start the sweep: read the code the scope names, add a coverage entry for each area (ledger areas {file} prints the file counts) and a machine for each state machine you find." },
   { kind: "no model", does: "Run ledger scaffold {file} {machine}, then add outside the markers what the table cannot hold." },
   { kind: "pending", does: "Trace machine {machine}: read its code, fill its states, events and cells, and set its treatment." },
   { kind: "not analysed", does: "Read the code for {message} and write the cell's result: moves, refused, unspecified or cannot happen." },
@@ -16,7 +18,7 @@ export const NEXT: { kind: string; does: string }[] = [
   { kind: "run not checked", does: "Run ledger runs {file} --machine {machine}." },
   { kind: "project check fails", does: "Run the project's own check of machine {machine} again, and fix the code or record why it fails." },
   { kind: "never seen to fail", does: "For machine {machine}: {message} Add the run (a broken-on-purpose copy of the config, or a reaches run), then run ledger runs {file} --machine {machine}." },
-  { kind: "no attempt", does: "Run ledger outline {file} {machine}/{lead} --fast-check (or without it), write the test in the project, and record the lead's attempt." },
+  { kind: "no attempt", does: "For lead {machine}/{lead}: run ledger outline {file} {machine}/{lead} --fast-check (or without it), write the test in the project and record its attempt; when the attempt exists and its test does not show the loss yet, make the test assert on the loss and set harmShown." },
   { kind: "area not read in full", does: "Read the area in full, then set its read to \"in full\": {message}" },
   { kind: "ready question", does: "Ask the owner question {question}: {message} Then run ledger answer {file} {question} (--option ID | --text TEXT | --keep)." },
   { kind: "nothing open", does: "Nothing is open. Run ledger all {file} for the report and the page." },
@@ -24,7 +26,11 @@ export const NEXT: { kind: string; does: string }[] = [
 const ORDER = new Map(NEXT.map((n, i) => [n.kind, i]));
 
 export function kindOf(i: Item, isError: boolean): string {
-  if (isError) return /^machines\[\d+\]\.model$/.test(i.path) && i.message.includes("missing: required when treatment is \"modelled\"") ? "no model" : "error";
+  if (isError) {
+    if (/^machines\[\d+\]\.model$/.test(i.path) && i.message.includes("missing: required when treatment is \"modelled\"")) return "no model";
+    return /\.checked(\.|$)/.test(i.path) ? "run failed" : "error";
+  }
+  if (i.rule === 14 && i.path === "machines") return "empty";
   if (i.rule === 9) return "not analysed";
   if (i.rule === 10) return i.path.endsWith(".treatment") ? "pending" : i.path.endsWith(".result") ? "lead without result" : "ready question";
   if (i.rule === 11) return "never seen to fail";
@@ -55,12 +61,22 @@ export function next(l: J, f: Findings, file: string): Next {
     const li = /\.leads\[(\d+)\]/.exec(i.path);
     const ci = /\.cells\[(\d+)\]/.exec(i.path);
     const cell = ci && m ? m.cells[Number(ci[1])] : null;
-    const message = cell ? "state " + JSON.stringify(cell.state) + " and event " + JSON.stringify(cell.event) + " of " + JSON.stringify(m.id) : i.message.slice(i.path.length + 2);
-    return { path: i.path, message: /[.!?:]$/.test(message) ? message : message + ".", machine: m?.id ?? "?", lead: li && m ? m.leads[Number(li[1])]?.id : "?" };
+    const missing = /no cell for state ("[^"]*") and event ("[^"]*")/.exec(i.message);
+    const raw = i.message.slice(i.path.length + 2);
+    // a message the template goes on after is not ended; one that ends a sentence gets its full stop
+    const message = cell
+      ? "state " + JSON.stringify(cell.state) + " and event " + JSON.stringify(cell.event) + " of " + JSON.stringify(m.id)
+      : missing && m
+        ? "state " + missing[1] + " and event " + missing[2] + " of " + JSON.stringify(m.id)
+        : /[.!?:]$/.test(raw) || i.path.endsWith(".kinds")
+          ? raw
+          : raw + ".";
+    return { path: i.path, message, machine: m?.id ?? "?", lead: li && m ? m.leads[Number(li[1])]?.id : "?" };
   };
   // errors first, the first one; a missing model is the scaffold step
   if (f.errors.length) {
-    const i = f.errors[0];
+    // an error in what runs wrote comes after the others: fixing the model first may change the run
+    const i = f.errors.find((x) => kindOf(x, true) !== "run failed") ?? f.errors[0];
     const kind = kindOf(i, true);
     return { kind, path: i.path, do: fill(kind, vars(i)), remaining, also: [] };
   }

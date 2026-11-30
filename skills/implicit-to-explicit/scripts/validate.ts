@@ -239,7 +239,7 @@ export function validate(input: unknown, ctx: Context): Findings {
   str(top, "scope", "$", true);
   // the commit is data for git, never an option: a hexadecimal object name
   if (str(top, "commit", "$", false) !== null && !COMMIT.test(top.commit as string)) err(1, "$.commit", "not a commit hash of 7 to 40 hexadecimal digits: " + show(top.commit));
-  str(top, "updated", "$", false);
+  str(top, "updated", "$", false, false);
   // paths below are written without the leading "$."
   const fix = (items: Item[], from: number) => {
     for (let i = from; i < items.length; i++) {
@@ -451,7 +451,7 @@ export function validate(input: unknown, ctx: Context): Findings {
       const o = obj(l, q, KEYS.lead);
       if (!o) return;
       re(o, "id", q, LEAD_ID, "lead id");
-      str(o, "kind", q, true);
+      en(o, "kind", q, [...KINDS]);
       str(o, "text", q, true);
       (arr(o, "states", q, false) ?? []).forEach((s, j) => stateRef(s, q + ".states[" + j + "]"));
       (arr(o, "cells", q, false) ?? []).forEach((c, j) => {
@@ -788,6 +788,9 @@ export function validate(input: unknown, ctx: Context): Findings {
     }
     if (pending) todo(10, p + ".treatment", "the machine " + show(mid) + " is pending");
   });
+
+  // an empty ledger is the start of a run, not its end
+  if (machines.length === 0 && covList.length === 0) todo(14, "machines", "the ledger has no machine and no coverage area yet");
 
   // questions
   const qList = arr(top, "questions", "$") ?? [];

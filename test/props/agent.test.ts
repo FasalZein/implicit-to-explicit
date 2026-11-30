@@ -21,10 +21,10 @@ function withAttempt(g: J, outcome: string): { m: J; i: number } {
   const at = m.carriers[0].at[0];
   let lead: J;
   if (outcome === "reproduced")
-    lead = { id: "LA", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at }], missing: { does: "d", at }, harm: "h", attempt: { outcome, test: "t.ts", harmShown: true } };
-  else if (outcome === "refused by the code") lead = { id: "LA", kind: "k", text: "t", result: "cleared", mark: "checked", clearedBy: [at], attempt: { outcome, test: "t.ts", at, harmShown: false } };
+    lead = { id: "LA", kind: "a stuck state", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at }], missing: { does: "d", at }, harm: "h", attempt: { outcome, test: "t.ts", harmShown: true } };
+  else if (outcome === "refused by the code") lead = { id: "LA", kind: "a stuck state", text: "t", result: "cleared", mark: "checked", clearedBy: [at], attempt: { outcome, test: "t.ts", at, harmShown: false } };
   else {
-    lead = { id: "LA", kind: "k", text: "t", result: "question", mark: "checked under an assumption", assumes: "a", question: "Q7", attempt: { outcome, why: "w", harmShown: false } };
+    lead = { id: "LA", kind: "a stuck state", text: "t", result: "question", mark: "checked under an assumption", assumes: "a", question: "Q7", attempt: { outcome, why: "w", harmShown: false } };
     g.ledger.questions.push({ id: "Q7", leads: [m.id + "/LA"], asks: "a", recommended: "r", because: "b", answer: "keep" });
   }
   m.leads.push(lead);
