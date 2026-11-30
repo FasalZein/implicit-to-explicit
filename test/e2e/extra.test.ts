@@ -312,3 +312,23 @@ test("scaffold then the real runs: the generated rules all close, nothing is lef
   if (!n.out.startsWith("Next: nothing open")) throw new Error(n.out);
   fs.rmSync(dir, { recursive: true });
 });
+
+// A real run in a linked worktree got a page titled with the worktree's folder name: the project is the repository.
+test("init in a linked worktree names the project after the main checkout's folder, not the worktree's", () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-wt-")));
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, env, encoding: "utf8" });
+  const shop = path.join(dir, "shop");
+  fs.mkdirSync(shop);
+  git(shop, "init", "-q");
+  git(shop, "commit", "-q", "--allow-empty", "-m", "c");
+  const wt = path.join(dir, "fresh-run");
+  git(shop, "worktree", "add", "-q", wt);
+  const tool = path.join(REPO, "skills", "implicit-to-explicit", "scripts", "ledger");
+  for (const root of [wt, shop]) {
+    const file = path.join(root, "docs", "state-machines.json");
+    execFileSync(tool, ["init", file, "--scope", "the orders of the shop"], { encoding: "utf8" });
+    const project = JSON.parse(fs.readFileSync(file, "utf8")).project;
+    if (project !== "shop") throw new Error("init in " + path.basename(root) + " wrote the project " + JSON.stringify(project) + ", expected \"shop\"");
+  }
+});
