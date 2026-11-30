@@ -90,7 +90,8 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       const rules: J[] = [{ id: "TypeOK", kind: "type", says: words(tc, "says") }, { id: "NoDeadlock", kind: "deadlock", says: words(tc, "says") }];
       // NoLost and NoLostRows: rule ids that are prefixes of each other
       for (let i = 0; i < nRules; i++) rules.push({ id: ["NoLost", "NoLostRows", "Once"][i], kind: "rule", says: words(tc, "says") });
-      const chartStates = m.states.map((s: J, i: number) => ({ label: words(tc, "label") + " #" + i, state: s.id }));
+      // a label is one line: /statechart prints each path step on one line
+      const chartStates = m.states.map((s: J, i: number) => ({ label: words(tc, "label").replace(/[\r\n\u2028\u2029]/g, " ") + " #" + i, state: s.id }));
       const withChart = tc.draw(gs.booleans(), "chart");
       const checked = (rs: J[]) => ({
         engine: "TLC2 Version 2.19 (everystate 0.4.3)",

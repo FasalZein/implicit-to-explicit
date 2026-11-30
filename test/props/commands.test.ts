@@ -45,9 +45,8 @@ const same = (a: Map<string, string>, b: Map<string, string>) => show([...a].sor
 function fakeTools(tc: TestCase | null, ledger: J, opts: { mismatch?: boolean; chart?: boolean } = {}): Tools {
   return {
     statechart: async (spec, config, _view, out) => {
-      const m = ledger.machines.find((m: J) => m.model && path.join(...m.model.spec.split("/")).endsWith(path.relative(path.dirname(path.dirname(path.dirname(spec))), spec)));
-      const run = (m ?? ledger.machines.find((m: J) => m.model)).model.runs.find((r: J) => r.config === path.basename(config));
-      const mm = m ?? ledger.machines.find((m: J) => m.model);
+      const mm = ledger.machines.find((m: J) => m.model && spec.endsWith(path.sep + path.join(...m.model.spec.split("/"))));
+      const run = mm.model.runs.find((r: J) => r.config === path.basename(config));
       const label = mm.model.chartStates[0]?.label;
       const lines = ["# Spec", "", "TLC reached 7 states and 3 steps."];
       const holds: string[] = [];

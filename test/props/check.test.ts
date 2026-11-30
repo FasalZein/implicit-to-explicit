@@ -38,7 +38,7 @@ const MUTATIONS: Record<string, (tc: TestCase, l: J) => Site | null> = {
     const ms = sites(l, withCells);
     if (!ms.length) return null;
     const i = pick(tc, ms, "m");
-    const c = pick(tc, l.machines[i].cells.map((_: J, k: number) => k), "c");
+    const c = pick<number>(tc, l.machines[i].cells.map((_: J, k: number) => k), "c");
     l.machines[i].cells[c].results = [];
     return { rule: 1, path: "machines[" + i + "].cells[" + c + "].results" };
   },
@@ -304,7 +304,7 @@ test("20 rule 9 counts missing pairs and not-analysed results exactly", () =>
     const m = g.ledger.machines[ms[0]];
     const total = m.states.length * m.events.length;
     const keep = m.cells.filter(() => tc.draw(gs.booleans(), "keep"));
-    tc.assume(keep.length > 0 && keep.some((c: J) => c.state === "s0"));
+    tc.assume(keep.some((c: J) => c.state === "s0"));
     let notAnalysed = 0;
     for (const c of keep)
       if (tc.draw(gs.booleans(), "na")) {

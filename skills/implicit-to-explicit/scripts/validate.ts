@@ -404,7 +404,6 @@ export function validate(input: unknown, ctx: Context): Findings {
       model = obj(m.model, p + ".model", KEYS.model);
     }
     if (model) {
-      const q = p + ".model";
       for (const r of (Array.isArray(model.rules) ? model.rules : []) as unknown[])
         if (isObj(r) && typeof r.id === "string" && typeof r.kind === "string" && !ruleIds.has(r.id)) ruleIds.set(r.id, r.kind);
     }
@@ -512,6 +511,8 @@ export function validate(input: unknown, ctx: Context): Findings {
         const o = obj(c, cq, KEYS.chartState);
         if (!o) return;
         const label = str(o, "label", cq, true);
+        // /statechart prints each path step on one line of report.md, so a label is one line
+        if (label !== null && /[\r\n\u2028\u2029]/.test(label)) err(1, cq + ".label", "a chart label is one line: " + show(label));
         if (need(o, "state", cq)) stateRef(o.state, cq + ".state");
         if (label !== null) {
           if (labels.has(label)) err(2, cq + ".label", "duplicate chart label " + show(label));

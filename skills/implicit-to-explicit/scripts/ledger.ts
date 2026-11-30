@@ -279,7 +279,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
     io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID]\n");
     return 1;
   }
-  if (mi >= 0 && (only === undefined || only.startsWith("--"))) {
+  if (mi >= 0 && (only === undefined || only === null || only.startsWith("--"))) {
     io.err("ledger: --machine needs an id\n");
     return 1;
   }

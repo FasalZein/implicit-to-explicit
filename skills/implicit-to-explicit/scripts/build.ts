@@ -94,9 +94,10 @@ export function esc(s: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/([\\`*_\[\]|#$~])/g, "\\$1")
+    .replace(/([\\`*_[\]|#$~])/g, "\\$1")
     .replace(/\r\n|\r|\n|\u2028|\u2029/g, "<br>")
-    .replace(/\u0000/g, "&#xFFFD;");
+    .split("\u0000")
+    .join("&#xFFFD;");
 }
 
 export function relLink(fromDir: string, to: string): string {
