@@ -10,6 +10,7 @@ import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
 import { applyAnswer, changesSince, classify, outline, outlineFastCheck } from "./agent.ts";
 import { merge, moduleName, scaffold } from "./scaffold.ts";
 import { next, nextText } from "./next.ts";
+import { part, partText, rowText, rows } from "./read.ts";
 import { generatedBase, validate, type Findings } from "./validate.ts";
 
 type J = Record<string, any>;
@@ -513,7 +514,7 @@ function answerCmd(l: Loaded, io: Io, args: string[]): number {
   return 0;
 }
 
-export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next"];
+export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list"];
 
 export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
   const [cmd, file, ...rest] = argv;
@@ -562,6 +563,21 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   }
   if (cmd === "scaffold") return scaffoldCmd(l, io, rest[0]);
   if (cmd === "outline") return outlineCmd(l, io, rest.find((x) => !x.startsWith("--")), flags.has("--fast-check"));
+  if (cmd === "show") {
+    const id = rest.find((x) => !x.startsWith("--"));
+    try {
+      const p = part(l.ledger, id ?? "");
+      io.out(flags.has("--json") ? JSON.stringify(p.value, null, 2) + "\n" : partText(p.kind, p.value));
+      return 0;
+    } catch (e) {
+      return io.err((e as Error).message + "\n"), 1;
+    }
+  }
+  if (cmd === "list") {
+    const rs = rows(l.ledger, l.findings, flags.has("--open"));
+    io.out(flags.has("--json") ? JSON.stringify(rs, null, 2) + "\n" : rs.map((r) => rowText(r) + "\n").join(""));
+    return 0;
+  }
   if (cmd === "next") {
     const n = next(l.ledger, l.findings, file);
     io.out(flags.has("--json") ? JSON.stringify(n, null, 2) + "\n" : nextText(n));
