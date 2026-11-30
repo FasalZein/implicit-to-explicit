@@ -31,6 +31,8 @@ test("show --json of a part equals that part; an unknown id is named with exit 1
   hegel.testAsync(async (tc) => {
     const g = drawLedger(tc, { minMachines: 1 });
     const l = g.ledger;
+    // sometimes a machine whose only problem is an error
+    if (tc.draw(gs.booleans(), "error")) l.machines.push({ id: "broken", name: "Broken", loss: "loses the order_id", treatment: "left as is", why: "w", scores: { harm: "low", interleavings: 0, noMeaning: 0, modules: 1 }, carriers: [], writers: [], states: [], events: [], cells: [], kinds: [], leads: [] });
     const { root, file } = repo(l, g.files);
     const before = fs.readFileSync(file, "utf8");
     // every part a show id can name
