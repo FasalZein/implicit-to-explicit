@@ -32,9 +32,11 @@ function withAttempt(g: J, outcome: string): { m: J; i: number } {
   return { m, i: m.leads.length - 1 };
 }
 
-const MUT: Record<string, [string, (l: J) => string][]> = {
+const MUT: Record<string, [string, (l: J) => string | string[]][]> = {
   reproduced: [
-    ["mark", (l) => ((l.mark = "replayed (fault)"), "mark")],
+    // either replayed mark goes with a reproduced attempt (A2); a mark that is not a replay is the error, once
+    // for the finding and once for the attempt
+    ["mark", (l) => ((l.mark = "checked"), ["mark", "mark"])],
     ["not a finding", (l) => ((l.result = "cleared"), (l.clearedBy = [l.steps[0].at]), "mark")],
     ["why present", (l) => ((l.attempt.why = "w"), "attempt.why")],
     ["at present", (l) => ((l.attempt.at = "x.ts:1"), "attempt.at")],
@@ -62,9 +64,9 @@ test("attempt: each outcome is valid as written, and each broken conditional fie
     void m;
     for (const [name, mut] of MUT[outcome]) {
       const l = JSON.parse(JSON.stringify(g.ledger));
-      const p = "machines[0].leads[" + i + "]." + mut(l.machines[0].leads[i]);
+      const want = [mut(l.machines[0].leads[i])].flat().map((f) => "4 machines[0].leads[" + i + "]." + f);
       const got = keys(validate(l, ctxOf(g)).errors);
-      if (got.length !== 1 || got[0] !== "4 " + p) throw new Error(outcome + "/" + name + ": want [4 " + p + "] got " + show(got));
+      if (show(got) !== show(want)) throw new Error(outcome + "/" + name + ": want " + show(want) + " got " + show(got));
     }
   }));
 
