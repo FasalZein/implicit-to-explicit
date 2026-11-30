@@ -803,7 +803,7 @@
         "order/L1"
       ],
       "asks": "Should a payment on a cancelled order be refunded automatically?",
-      "recommended": "Yes, but only once: record the refund and refuse a second one.",
+      "recommended": "refund-once",
       "because": "The shop loses money on every second refund.",
       "at": [
         "src/orders/webhook.ts:30-40"
@@ -839,7 +839,7 @@
           "text": "Yes, and the second cancel does nothing."
         }
       ],
-      "recommended": "Lock the order while a cancel runs.",
+      "recommended": "lock",
       "because": "The refund call is slow, so a double click can send two cancels.",
       "at": [
         "src/orders/cancel.ts:10-18"

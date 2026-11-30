@@ -822,6 +822,10 @@ export function validate(input: unknown, ctx: Context): Findings {
     });
     unique(opts.flatMap((x, j) => (isObj(x) && typeof x.id === "string" ? [{ v: x.id, p: q + ".options[" + j + "].id" }] : [])), "option id");
     str(o, "recommended", q, true);
+    // with options, the recommendation is one of them, named by its id; readers get that option's words
+    const optionIds = opts.flatMap((x: unknown) => (isObj(x) && typeof x.id === "string" ? [x.id] : []));
+    if (optionIds.length && typeof o.recommended === "string" && o.recommended !== "" && !optionIds.includes(o.recommended))
+      err(2, q + ".recommended", "no option " + JSON.stringify(o.recommended) + " in this question; with options, recommended is the id of one of them: " + optionIds.join(", "));
     str(o, "because", q, true);
     ats(o, "at", q, false);
     if (!has(o, "answer")) err(1, q + ".answer", "missing: required (null until the owner answers)");
