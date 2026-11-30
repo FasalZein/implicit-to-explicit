@@ -64,3 +64,16 @@ test("show --json of a part equals that part; an unknown id is named with exit 1
     if (fs.readFileSync(file, "utf8") !== before || fs.readdirSync(path.dirname(file)).length !== 1 + (fs.existsSync(path.join(root, "docs/state-machines")) ? 1 : 0)) throw new Error("something was written");
     fs.rmSync(root, { recursive: true });
   }, { testCases: 60 }));
+
+test("note prints one line naming the ledger and changed, and writes nothing", () =>
+  hegel.testAsync(async (tc) => {
+    const g = drawLedger(tc, { minMachines: 0 });
+    const { root, file } = repo(g.ledger, g.files);
+    const before = fs.readFileSync(file, "utf8");
+    const q = quiet();
+    if ((await main(["note", file], {} as Tools, q.io)) !== 0) throw new Error("exit");
+    const out = q.o.join("");
+    if (out.split("\n").filter(Boolean).length !== 1 || !out.includes("docs/state-machines.json") || !out.includes("ledger changed")) throw new Error(out);
+    if (fs.readFileSync(file, "utf8") !== before || fs.readdirSync(path.dirname(file)).length !== 1) throw new Error("note wrote something");
+    fs.rmSync(root, { recursive: true });
+  }, { testCases: 10 }));

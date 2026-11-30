@@ -532,7 +532,7 @@ function answerCmd(l: Loaded, io: Io, args: string[]): number {
   return 0;
 }
 
-export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list", "areas"];
+export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list", "areas", "note"];
 
 export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
   const [cmd, file, ...rest] = argv;
@@ -581,6 +581,11 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   }
   if (cmd === "scaffold") return scaffoldCmd(l, io, rest[0]);
   if (cmd === "outline") return outlineCmd(l, io, rest.find((x) => !x.startsWith("--")), flags.has("--fast-check"));
+  if (cmd === "note") {
+    const rel = path.relative(l.root, l.file).split(path.sep).join("/");
+    io.out("- State machines: " + rel + " is the ledger of this project's state machines (skill implicit-to-explicit). Before you edit code that a machine cites, run its ledger changed " + rel + " and trace again each machine it names.\n");
+    return 0;
+  }
   if (cmd === "areas") {
     if (!tools.listFiles) return io.err("areas: needs git\n"), 1;
     try {
