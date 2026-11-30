@@ -576,6 +576,8 @@ function initFromCmd(part: string, rest: string[], tools: Tools, io: Io): number
   const value = (i: number) => (rest[i + 1] === undefined || rest[i + 1].startsWith("--") ? null : rest[i + 1]);
   const from = value(rest.indexOf("--from"));
   if (from === null) return fail(["init: --from needs the path of the main ledger"]);
+  const stray = rest.filter((x, i) => !x.startsWith("--") && !(i > 0 && rest[i - 1].startsWith("--")));
+  if (stray.length) return fail(["init: " + stray.map((x) => JSON.stringify(x)).join(", ") + " is neither a flag nor a flag's value; give each machine its own flag: --machine A --machine B"]);
   const bad = ["--scope", "--project", "--date"].filter((f) => rest.includes(f));
   if (bad.length) return fail(["init: " + bad.join(", ") + " cannot go with --from; a part takes them from " + from]);
   if (fs.existsSync(part)) return fail(["init: " + part + " exists; init never overwrites a ledger"]);

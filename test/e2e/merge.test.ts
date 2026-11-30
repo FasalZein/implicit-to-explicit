@@ -71,3 +71,13 @@ test("e2e merge: a machine handed out with init --from and merged back gives the
   if (all.status !== 0) throw new Error("all: " + all.out);
   fs.rmSync(dir, { recursive: true });
 });
+
+// A1: init --from refuses an argument that is neither a flag nor a flag's value, so that a second bare id
+// is not dropped in silence
+test("e2e init --from: a bare second machine id is refused by name, the repeated flag is shown, and no part is written", () => {
+  const { dir, shop, ledger: file } = setup();
+  const part = path.join(shop, "docs", "state-machines.part.json");
+  const r = ledger(dir, ["init", part, "--from", file, "--machine", "gift-card", "order"], shop);
+  if (r.status !== 1 || !r.out.includes('"order"') || !r.out.includes("--machine A --machine B") || fs.existsSync(part)) throw new Error("init: " + r.status + " " + r.out);
+  fs.rmSync(dir, { recursive: true });
+});
