@@ -211,11 +211,11 @@ test("next: doing what it says removes that item and brings back no earlier kind
   }, { testCases: 80 }));
 
 test("next: every kind of its table is reached by some ledger, and --json carries the same", () => {
-  const seen = new Set<string>();
-  hegel.test((tc) => {
-    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+  // each kind gets its own cases, and every case must reach it: nothing here is left to the luck of a draw
+  for (const kind of Object.keys(INJECT)) hegel.test((tc) => {
+    // a modelled machine and one with the project's own check, so that every kind has a place in every case
+    const g = drawLedger(tc, { minMachines: 2, modelled: true, verifySkill: true });
     // only one kind open, so that it is the one next names
-    const kind = tc.draw(gs.sampledFrom(Object.keys(INJECT)), "kind");
     // clear what the drawn ledger has open, then inject
     for (let k = 0; k < 20; k++) {
       const f = validate(g.ledger, ctxOf(g));
@@ -230,11 +230,10 @@ test("next: every kind of its table is reached by some ledger, and --json carrie
     }
     tc.assume(INJECT[kind](tc, g.ledger));
     const n = next(g.ledger, validate(g.ledger, ctxOf(g)), "L.json");
-    if (n.kind === kind) seen.add(kind);
+    if (n.kind !== kind) throw new Error("opened " + show(kind) + " alone and next names " + show(n.kind) + ": " + n.do);
     if (JSON.stringify(JSON.parse(JSON.stringify(n))) !== JSON.stringify(n)) throw new Error("json");
-  }, { testCases: 300 });
-  seen.add("nothing open");
-  const missing = NEXT.map((x) => x.kind).filter((k) => !seen.has(k));
+  }, { testCases: 30 });
+  const missing = NEXT.map((x) => x.kind).filter((k) => k !== "nothing open" && !(k in INJECT));
   if (missing.length) throw new Error("kinds never reached: " + show(missing));
 });
 

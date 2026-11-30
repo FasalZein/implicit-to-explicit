@@ -214,7 +214,9 @@ test("47 and 48 page: the JSON block round-trips and the rest is the template", 
   }));
 
 test("50 page template loads nothing from the network", () => {
-  if (/(https?:|\bsrc=["']\/\/|url\(\s*["']?\/\/|@import)/i.test(TEMPLATE)) throw new Error("network reference in viewer.html");
+  // the SVG and XHTML namespace names are identifiers that a browser never fetches
+  const t = TEMPLATE.replaceAll(/http:\/\/www\.w3\.org\/(2000\/svg|1999\/xlink|1999\/xhtml)/g, "");
+  if (/(https?:|\bsrc=["']\/\/|url\(\s*["']?\/\/|@import)/i.test(t)) throw new Error("network reference in viewer.html");
 });
 
 // A faithful fake of /statechart's report.md (backends/report.ts), pinned by the e2e differential test.

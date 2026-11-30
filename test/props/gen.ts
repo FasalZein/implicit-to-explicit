@@ -15,7 +15,7 @@ export function words(tc: TestCase, label = "text"): string {
 
 export type Gen = { ledger: J; files: Set<string> };
 
-export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?: boolean } = {}): Gen {
+export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?: boolean; verifySkill?: boolean } = {}): Gen {
   const files = new Set<string>();
   const nMachines = tc.draw(gs.integers({ minValue: opts.minMachines ?? 0, maxValue: 4 }), "machines");
   const machines: J[] = [];
@@ -23,7 +23,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
   const questionLeads: string[] = [];
   for (let mi = 0; mi < nMachines; mi++) {
     const id = "m" + mi + (mi % 2 ? "-x" : "");
-    const treatment = opts.modelled && mi === 0 ? "modelled" : tc.draw(gs.sampledFrom(["modelled", "left as is", "verify skill", "pending"]), "treatment");
+    const treatment = opts.modelled && mi === 0 ? "modelled" : opts.verifySkill && mi === 1 ? "verify skill" : tc.draw(gs.sampledFrom(["modelled", "left as is", "verify skill", "pending"]), "treatment");
     const area = "src/" + id;
     coverage.push({ area, inScope: true, files: 1, read: "in full", by: "agent", machines: [id] });
     // a sibling area that is a string prefix of this one, to test segment-wise containment
