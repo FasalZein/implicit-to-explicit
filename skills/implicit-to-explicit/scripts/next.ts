@@ -12,6 +12,7 @@ export const NEXT: { kind: string; does: string }[] = [
   { kind: "empty", does: "Start the sweep: read the code the scope names, add a coverage entry for each area (ledger areas {file} prints the file counts) and a machine for each state machine you find." },
   { kind: "no model", does: "Run ledger scaffold {file} {machine}, then add outside the markers what the table cannot hold." },
   { kind: "pending", does: "Trace machine {machine}: read its code, fill its states, events and cells, and set its treatment." },
+  { kind: "left as is does not hold", does: "Machine {machine} is left as is, but {message} Set its treatment to modelled, then run ledger next {file} again." },
   { kind: "not analysed", does: "Read the code for {message} and write the cell's result: moves, refused, unspecified or cannot happen." },
   { kind: "kind not considered", does: "Look for this kind of state bug in machine {machine} ({message}) and add its kinds entry: the leads, or why none can occur." },
   { kind: "lead without result", does: "Decide lead {lead}: a finding (replay it), cleared (cite the line that stops it), or a question for the owner." },
@@ -32,7 +33,7 @@ export function kindOf(i: Item, isError: boolean): string {
   }
   if (i.rule === 14 && i.path === "machines") return "empty";
   if (i.rule === 9) return "not analysed";
-  if (i.rule === 10) return i.path.endsWith(".treatment") ? "pending" : i.path.endsWith(".result") ? "lead without result" : "ready question";
+  if (i.rule === 10) return i.path.endsWith(".treatment") ? (i.message.includes(" is left as is, but ") ? "left as is does not hold" : "pending") : i.path.endsWith(".result") ? "lead without result" : "ready question";
   if (i.rule === 11) return "never seen to fail";
   if (i.rule === 12) return i.path.endsWith(".kinds") ? "kind not considered" : "no attempt";
   if (i.rule === 13) return i.path.endsWith(".verify.checked.result") ? "project check fails" : "run not checked";
@@ -64,8 +65,15 @@ export function next(l: J, f: Findings, file: string): Next {
     const cell = kind === "not analysed" && ci && m ? m.cells[Number(ci[1])] : null;
     const missing = /no cell for state ("[^"]*") and event ("[^"]*")/.exec(i.message);
     const raw = i.message.slice(i.path.length + 2);
+    // a machine left as is: the reason its treatment does not hold; or the table it lacks
+    const reason = kind === "left as is does not hold" ? / is left as is, but (.*): give it the treatment "modelled"$/s.exec(raw) : null;
+    const noTable = kind === "not analysed" && / has no table: /.test(raw);
     // a message the template goes on after is not ended; one that ends a sentence gets its full stop
-    const message = cell
+    const message = reason
+      ? reason[1] + "."
+      : noTable && m
+        ? "the states, events and cells of " + JSON.stringify(m.id)
+        : cell
       ? "state " + JSON.stringify(cell.state) + " and event " + JSON.stringify(cell.event) + " of " + JSON.stringify(m.id)
       : missing && m
         ? "state " + missing[1] + " and event " + missing[2] + " of " + JSON.stringify(m.id)
