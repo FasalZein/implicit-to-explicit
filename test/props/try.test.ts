@@ -31,12 +31,13 @@ test("try: the ledger is byte-identical afterwards; a break prints its rule and 
     fs.writeFileSync(file, JSON.stringify(g.ledger, null, 3) + "\n");
     const before = fs.readFileSync(file);
     const runs = tc.draw(gs.integers({ minValue: 1, maxValue: 5000 }), "runs");
+    const seed = tc.draw(gs.integers({ minValue: 0, maxValue: 99 }), "seed");
     const outcome = new Map<string, J>();
     const tools: Tools = {
       statechart: async () => Promise.reject(new Error("not used")),
       renderMermaid: async () => Promise.reject(new Error("not used")),
       simulate: async (_spec, config, o) => {
-        if (o.runs !== runs) throw new Error("runs not passed");
+        if (o.runs !== runs || o.seed !== seed) throw new Error("runs or seed not passed: " + JSON.stringify(o));
         const run = m.model.runs.find((r: J) => r.config === path.basename(config));
         const breaks = tc.draw(gs.booleans(), "breaks " + run.config);
         const n = tc.draw(gs.integers({ minValue: 1, maxValue: 4 }), "steps");
@@ -48,7 +49,7 @@ test("try: the ledger is byte-identical afterwards; a break prints its rule and 
       },
     };
     const q = quiet();
-    const code = await main(["try", file, "--machine", m.id, "--runs", String(runs)], tools, q.io);
+    const code = await main(["try", file, "--machine", m.id, "--runs", String(runs), "--seed", String(seed)], tools, q.io);
     const out = q.o.join("");
     if (code !== 0) throw new Error("exit " + code + ": " + out);
     if (Buffer.compare(before, fs.readFileSync(file)) !== 0) throw new Error("try changed the ledger");
