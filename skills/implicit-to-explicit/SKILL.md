@@ -1,104 +1,99 @@
 ---
 name: implicit-to-explicit
-description: "Find every state machine in a codebase, model-check each one in TLA+, draw it, report the cases that nobody decided, then make each machine explicit in the code."
+description: "Find the state machines hidden in a codebase (flags, status fields, order of calls), model-check each one, report in plain words the cases nobody decided, then make each machine explicit in the code. Its ledger tool drives the run."
 disable-model-invocation: true
 ---
 
 # Implicit to explicit
 
-A state machine is anything where the right answer to an event depends on a phase that persists: an order, a job, a session, a connection, a screen. In an implicit machine, that phase is spread over flags, nullable fields, status strings, and the order of calls, so the code can reach phases that nobody decided. In an explicit machine, one type names the states and one place holds the steps, and that place refuses every other step.
+A state machine is anything where the right answer to an event depends on a phase that persists: an order, a job, a session, a connection, a screen. In an implicit machine that phase is spread over flags, nullable fields, status strings and the order of calls, so the code can reach phases that nobody decided. An explicit machine has one type for its states and one place for its steps, and that place refuses every other step.
 
-This skill takes a codebase from the first form to the second: sweep for every machine, check each one with a model checker, report, then make each machine explicit. Write the report for a user who does not read TLA+.
+## The loop
 
-Three skills do part of the work. Read each one when a step names it:
+The tool `scripts/ledger` in this skill's folder is the path through the run. It keeps one file, the ledger, checks it, and names the next thing to do.
 
-- [`/statechart`](../statechart/SKILL.md) checks a TLA+ model and gives each broken rule as its shortest path. It runs everystate, unless the machine sets another engine.
-- [`/create-formal-verification-skill`](../create-formal-verification-skill/SKILL.md) holds the rules for a model that is true to the code, and leaves a check for later changes.
-- [`/maintain-formal-verification-skill`](../maintain-formal-verification-skill/SKILL.md) brings an old model back in line with the code.
+```sh
+L=<this skill's folder>/scripts/ledger
+$L init docs/state-machines.json   # once; another folder where the project keeps design documents
+$L next docs/state-machines.json   # do what it says, then run it again
+$L all docs/state-machines.json    # when next says that nothing is open
+```
 
-The scope is the area that the user named, or else the whole repository.
+- Run `next` after each piece of work and do what it names, until it says that nothing is open. The rules live in `check`, and `next` reads them for you.
+- Run `check` after each edit, and read the ledger in small parts, through `show FILE <id>` and `list FILE --open`.
+- Read [`references/ledger.md`](references/ledger.md) before you write the first field: the format, every command, the rules by number.
+- Replace the `scope` that `init` leaves unwritten: the area the user named, or else the whole repository, and what the run leaves out.
 
-## The ledger
+## Sweep
 
-Keep one document for the whole run: `state-machines.md`, in `docs/` or where the project keeps its design documents. It holds the coverage record, one row for each machine, and under each machine its table, its picture, and its leads. It is also the report. Beside it, the folder `state-machines/` holds one folder for each machine with its model, its config, and its picture. The checker's output stays in a scratch folder, as `/statechart` says. When the ledger exists from an earlier run, update it in place, and mark a row whose code is gone as `removed?`.
+Read the code in scope with [`references/signals.md`](references/signals.md). Add a coverage entry for each area (`areas` prints the file counts) and a `pending` machine for each machine you find, with its `loss` and `why`.
 
-A **lead** is a state, an event, or an exit of a handler where a machine may go wrong. Every lead in the ledger ends as one of these:
+- **With helpers** (you can start subagents): give each area to a read-only helper with `references/signals.md` and the machine fields of `ledger.md`. Re-read the cited lines of what it returns before you write it down; a claim you did not re-read keeps the mark `read (helper)`.
+- **Alone**: read every file of each area yourself, in full. A keyword search misses most machines. When the scope is too large, read fewer areas in full and mark the rest `not read` with a note. Model only machines whose areas you read in full.
 
-- **finding**: it has a state, an event, numbered steps from an entry point with `file:line` for each, the line that acts without the needed check, and the harm in one sentence.
-- **cleared**: with the `file:line` that blocks the sequence on every path. You read that line yourself. A lead that depends on the order of events is cleared only by a `checked` verdict.
-- **question**: the sequence has a step that you could not confirm, or the outcome is a product decision that nobody made.
+Values that track one entity under one owner are one machine; values that change independently are separate machines. A machine that a verify skill or a `Verified code:` line of the project already checks takes the treatment `verify skill`: run the project's check, bring it in line with `/maintain-formal-verification-skill` when it lags, and record what its model leaves out.
 
-Mark each claim with how you know it:
+Keep the machines in rank order, the worst first: by harm, then by the points where other code can run between a read and the write that follows, then by combinations with no meaning, then by modules. Harm is the worst that a bad state does, not how likely it is: follow the stored values to what a user sees, pays or owns. The scale is under `scores` in `ledger.md`.
 
-- `read`: you read it in the source.
-- `checked`: the model checker showed it, at the bounds that you state.
-- `replayed`: the real code did it, in a test that enters where a user, a client, or a job enters and observes what they can observe. Produce an order of steps with overlapping calls. A crash, an outage, or a slow write has no entry point: inject it at the store or the network, and write `replayed (fault)`.
+## Trace a machine
 
-Reading settles what one call does. Only `replayed` makes a finding a bug in the code.
+For each machine that `next` names:
 
-Keep each replay as a test in the project's suite. It asserts the rule that the finding breaks, names the finding, and is marked as an expected failure (`test.failing`, `xfail`, or what the test runner has). The suite stays green, and a fix shows as an unexpected pass.
+1. **Carriers and writers.** Each value that carries the state (a field, a column, a variable, a handle, an order of calls), and each place that writes one, with who runs it.
+2. **States.** The states the code means, and each combination the values can hold that the code does not mean, as a `no meaning` state. Three booleans hold eight; when the code means four, the other four have no meaning.
+3. **Events.** Each thing that can happen to the entity, also the event that creates it.
+4. **Cells.** For each state and event, read the handler as it runs in that state: `moves`; `refused` at the check that rejects it; `unspecified` when no check in the handler reads this state, so the unguarded code decides (a lead); `cannot happen` when the event cannot arrive. A cell holds one event; orders of events are leads.
+5. **Kinds.** Run every kind and every parity of [`references/state-bugs.md`](references/state-bugs.md) over the machine. Each hit is a lead; a kind with none says why.
+6. **Treatment.** `left as is`, with its reason, for a machine with two phases, one writer, no point where other code runs between a read and a write, and no lead. `modelled` for every other machine.
 
-## 1. Sweep
+## Model
 
-1. **Write the coverage record first.** List each area in scope (package, feature, service) with its file count, before you read one of them in depth. The count of machines follows from the code, and this list is how you know that you saw all of it.
-2. **Take what is already verified.** For each verify skill in the project, and each `Verified code:` line in the project's AGENTS.md, run `/maintain-formal-verification-skill` and reuse its model. The ledger row names that skill.
-3. **Sweep each area in turn** with [`references/signals.md`](references/signals.md). Read every implementation behind one interface: each holds its own copy of the lifecycle. In a large repository, give each area to a read-only helper agent (in pi, a `scout` child) with `references/signals.md` and the row below, and re-trace from the cited lines what it returns.
-4. **Write one row for each machine**, in the project's nouns:
-   - its name, and what a user loses when it is in a bad state;
-   - each value that carries state, with `file:line`: field, column, variable, handle, or call order;
-   - each place that writes one of those values, with `file:line`, and who runs it: a request, a worker, a webhook, a timer, a user action;
-   - the states that the code means to have, and the count of combinations that the values can hold. Three booleans hold eight; when the code means four, the other four are leads;
-   - four scores: the harm; the points where other code can run between a read of the state and the write that follows it; the combinations with no meaning; the modules that read or write the values.
-5. **Merge and split.** Values that track one entity under one owner are one machine. Values that change independently of each other are separate machines.
+Every modelled machine gets a model, generated and then extended:
 
-Done when each area in the coverage record is marked swept, with its machines or `none`, and each row has every item. When you must stop early, the report opens with the areas that you did not sweep.
+- `scaffold FILE MACHINE` writes the model from the table: module, configs, view, rules and runs.
+- Outside its markers, add what a table cannot hold, by "The hand part of a model" in `state-bugs.md`: stored values, write sites, a second actor, a crash.
+- `try FILE --machine ID` while you edit: random runs, in under a second.
+- `runs FILE --machine ID` for the record: the full check, written into the ledger.
 
-## 2. Trace each machine
+A rule counts only when a run has shown that it can fail: a copy of the config with one guard switched off, as "Start here" in `ledger.md` says.
 
-Rank the rows once, over the whole ledger: by harm, then by the points where other code can run between a read and a write, then by combinations with no meaning, then by modules. A row with no failing path yet keeps its rank. Work in rank order from here on.
+A lead about two actors overlapping, a stale read, or a failure between two writes names its **gap**: the line where one actor waits (an await, the end of a transaction, a separate request, an outside call) and what the other does meanwhile. When you cannot name the gap, the code runs in one piece: clear the lead with the line that shows it.
 
-For each machine:
+## Finding or lead
 
-1. **Write its table**: a row for each state, also the combinations that the code does not mean to have, and a column for each event, also the event that creates the entity. Each cell holds what the code does there, with `file:line`: the next state, or `refused` where a check rejects the event. Mark a cell `unspecified` when no check in the handler reads this state, so that the outcome is whatever the unguarded code does. The table shows one event at a time. Orders of events belong to the leads.
-2. **Collect its leads.** Run every kind and every parity in [`references/state-bugs.md`](references/state-bugs.md) over the machine. Each hit, each `unspecified` cell, and each combination with no meaning is a lead.
-3. **Draw it** from the table, by [`references/pictures.md`](references/pictures.md).
+A **finding** is a lead that the real code did, in a test. Everything else stays a lead, however sure the model is. A break that rests on a step the code does not settle is `checked under an assumption`, and its lead ends as a question.
 
-A machine with two phases, one writer, no point where other code can run between a read and a write, and no lead stays as it is. Mark its row `left as is` with that reason. Steps 3 and 5 pass over it.
+- Every checked lead of a high-harm machine is owed an attempt. `outline FILE MACHINE/LEAD` prints the test to write; `--fast-check` prints it in TypeScript. Ask the owner before you add a test library to the project.
+- Replay the cheap half first: the server's half of a screen lead before the screen.
+- Enter where a user, a client or a job enters, and assert on the machine's `loss`, beyond the broken rule. Inject a crash, an outage or a slow write at the store or the network, and mark the lead `replayed (fault)`.
+- Keep each replay in the project's suite as an expected failure (`test.failing`, `xfail`) that names its lead, so a fix shows as an unexpected pass. When the project's rules admit no such file, ask the owner where it goes.
+- A clear cites the line that blocks the sequence on every path; `state-bugs.md` says which reasons clear a lead. A lead that depends on the order of events is cleared only by a checked run.
+- Before `all`, re-trace each finding, and each clear whose line is in another module, with a fresh read: a helper gets the finding alone, without your reasoning; alone, start again from the entry point. A step that fails makes the finding a question.
 
-Done when no cell is empty, each machine records its leads or `none` for every kind and every parity, and each picture has one step for each cell that holds a next state.
+## Questions for the owner
 
-## 3. Check
+A question is a product decision that the code cannot answer. Ask the questions that `next` names, in the session, in rounds. With the `grilling` skill installed, run them through it. Without it:
 
-Write a TLA+ model for each machine, by "What makes it good" in `/create-formal-verification-skill`. These points decide whether the model can reach what an implicit machine hides:
+1. Ask only ready questions.
+2. Give each one recommendation, with its reason: the answer the code or its tests point to.
+3. Find facts yourself instead of asking for them.
+4. Stop when no question is ready.
 
-- **Model the state as the code stores it**: one variable for each flag, field, or column. A single variable for the intended state can only reach the intended states.
-- **One action for each write site.** A read and a later write are two actions. Three things make them one: a lock held across both, a write that is conditional on the value read, or a serializable transaction. A transaction at the database's default isolation leaves them two.
-- **Take each guard from a line of code**, and cite its `file:line` in a comment. A check that the code lacks stays a lead, so the action stays enabled there. This is how an `unspecified` cell becomes a path that the checker finds.
-- **Let the world act.** Each lead names an event that the code does not control: a second caller in the same handler, a crash between two writes, a retry, an event that arrives twice, late, or out of order. Make each one an action. Wherever code can run at the same time as itself, model two callers. Bound the world with a `CONSTRAINT`, so that a state where the bound ran out is not checked as a dead end.
-- **Put two machines in one model when a lead crosses them**: all of the one, and of the other only the values and steps that the lead needs.
-- **Write the rules from what the machine should do, apart from what the code does**: a type rule, and one rule for each lead. `references/state-bugs.md` names the rule for each kind.
+Write each answer with `answer`. Answers come only from the owner: with nobody there, leave them unwritten and go on with work that hangs on no question.
 
-Check each model with `/statechart`, with small constants: two callers and two or three retries find most design bugs. `/statechart` and `/create-formal-verification-skill` say how to judge a broken rule and a pass.
+## What the reader gets
 
-Done when each rule of each model holds or breaks (`not checked` is no verdict), each broken rule is `replayed` in the real code or traced to a model error that you fixed, each rule that holds has broken once on a broken variant, and each lead in the ledger is closed.
+`all` writes the report `state-machines.md` and the page `state-machines/index.html` beside the ledger, with a picture of each machine and a chart of each bug path, all drawn by the tool from the ledger. Their reader reads no code:
 
-## 4. Report, then ask
+- **Plain words.** Every name, meaning, loss, harm, lead text and question uses the product's nouns and the words its screens show, and no name from the code or the model. `check` catches code tokens, not jargon.
+- **Every chart needs a view.** `runs` gives `/statechart` the model's view as `--view`; its `state` and `step` turn model values into plain words. When the hand part adds a variable or an action, extend them. Run `/statechart` by hand only to debug, and then with `--view` set to the model's view.
 
-The ledger is the report. It opens with the coverage, then the ranked rows. Under each machine it gives:
+## Afterwards
 
-- the picture and the table;
-- each finding and each question, with its mark;
-- the checker's chart of the bug paths, as a `mermaid` block, when `/statechart` writes one;
-- the bounds of the check, what the model leaves out, and the paths of the model files.
+- **Make each machine explicit**, in rank order, by [`references/make-explicit.md`](references/make-explicit.md). It changes only cells that have an answer.
+- **`changed FILE` is the gate for later edits**: it names each machine whose cited code changed since the ledger's `commit`. Trace those again and run their checks. `runs` is the check for every machine; this skill writes no verify skill for a machine.
+- **`note FILE`** prints one line for the project's `AGENTS.md`. Add it only when the owner says yes.
 
-Before you show it, re-trace with a fresh read each finding, and each cleared lead whose blocking line is in another module. When a helper agent is at hand, give it the finding alone, without the reasoning that led to it. A finding with a step that fails becomes a question.
+## Requirements
 
-Then ask the user what the code cannot tell you. For each finding and each `unspecified` cell: what should happen there? For each combination with no meaning: can stored data hold it today? These are product decisions. Bundle them into few questions, and recommend the answer that the code or its tests point to.
-
-When no user can answer, every open case keeps its present behavior and stays in the ledger as a question.
-
-Done when each finding, each `unspecified` cell, and each combination with no meaning has in the ledger the user's answer or `keep`.
-
-## 5. Make each machine explicit
-
-Read [`references/make-explicit.md`](references/make-explicit.md) and follow it for each machine, in rank order. It changes only the cells that have an answer.
+Node 22.18 or newer. The `statechart` skill in the folder beside this one, with the checker it pins (everystate): `runs` needs both, `try` the checker. The network once, when the tool first draws and installs its renderer.
