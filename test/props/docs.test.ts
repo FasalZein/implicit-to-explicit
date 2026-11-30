@@ -130,5 +130,11 @@ test("references/ledger.md has a row for every command the tool accepts, and the
   const { COMMANDS } = await import("../../skills/implicit-to-explicit/scripts/ledger.ts");
   const doc = ref("ledger.md");
   for (const c of COMMANDS) if (!new RegExp("^\\| `" + c + " FILE", "m").test(doc)) throw new Error("ledger.md has no row for " + c);
-  if (doc.indexOf("## Order of work") < 0 || doc.indexOf("## Order of work") > doc.indexOf("## Commands")) throw new Error("the order of work is not before the commands");
+  if (doc.indexOf("## Start here") !== doc.indexOf("\n## ") + 1 || !/Run `scripts\/ledger next FILE`/.test(doc)) throw new Error("the document does not open with next");
+});
+
+test("references/ledger.md cites every instruction of the next table", async () => {
+  const { NEXT } = await import("../../skills/implicit-to-explicit/scripts/next.ts");
+  const doc = ref("ledger.md");
+  for (const n of NEXT) if (!doc.includes("| " + n.kind + " | " + n.does.replace(/\|/g, "\\|") + " |")) throw new Error("ledger.md does not cite the instruction for " + n.kind);
 });

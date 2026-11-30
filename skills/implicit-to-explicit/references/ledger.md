@@ -2,13 +2,33 @@
 
 The ledger is the one data file of a run of this skill. You write it; `scripts/ledger` (a launcher for `scripts/ledger.ts`, run by Node 22.18 or later) checks it and generates everything else from it: the picture of each machine, the checker runs, the report `state-machines.md` and the page `state-machines/index.html`. Read this file before you write or change a ledger. The validator in `scripts/validate.ts` is the authority; a test keeps this file and the validator in step.
 
-## Order of work
+## Start here
 
-1. Fill the machine's table: states, events, and one cell for each pair.
-2. `scaffold FILE <machine id>`: the model, its configs and its view, generated from the table.
-3. Add outside the generated part what a table cannot hold: stored values, a second actor, a failure between two writes, the rules about them.
-4. `try FILE --machine <id>` while you edit: random runs, seconds, nothing written.
-5. `runs FILE` for the record: the full check, written into `checked`.
+Run `scripts/ledger next FILE`. Do what it says. Run it again, until it says that nothing is open. It names the most important open item and the command or the instruction for it, then how many items of each kind remain; `--json` gives the same as data. Read one part of the ledger with `show` and the state of every machine with `list --open` instead of loading the whole file.
+
+While you write a model: fill the table, `scaffold`, add outside the generated part what a table cannot hold, `try` while you edit, `runs` for the record.
+
+Ask the owner the questions `next` names, in the session, in rounds: only ready questions, each with one recommendation and its reason; find facts yourself instead of asking; stop when none is ready. When a skill called `grilling` is installed, run them through it. Write each answer with `answer`. With nobody there, never write an answer: go on with work that hangs on no question.
+
+### What next says
+
+| Kind | Instruction |
+|---|---|
+| error | Fix the error at {path}: {message} Then run ledger check {file}. |
+| no model | Run ledger scaffold {file} {machine}, then add outside the markers what the table cannot hold. |
+| pending | Trace machine {machine}: read its code, fill its states, events and cells, and set its treatment. |
+| not analysed | Read the code for {message} and write the cell's result: moves, refused, unspecified or cannot happen. |
+| kind not considered | Look for this kind of state bug in machine {machine} ({message}) and add its kinds entry: the leads, or why none can occur. |
+| lead without result | Decide lead {lead}: a finding (replay it), cleared (cite the line that stops it), or a question for the owner. |
+| run not checked | Run ledger runs {file} --machine {machine}. |
+| project check fails | Run the project's own check of machine {machine} again, and fix the code or record why it fails. |
+| never seen to fail | For machine {machine}: {message} Add the run (a broken-on-purpose copy of the config, or a reaches run), then run ledger runs {file} --machine {machine}. |
+| no attempt | Run ledger outline {file} {machine}/{lead} --fast-check (or without it), write the test in the project, and record the lead's attempt. |
+| area not read in full | Read the area in full, then set its read to "in full": {message} |
+| ready question | Ask the owner question {question}: {message} Then run ledger answer {file} {question} (--option ID \| --text TEXT \| --keep). |
+| nothing open | Nothing is open. Run ledger all {file} for the report and the page. |
+
+Errors come first, the first one; a modelled machine with no model is the `scaffold` step. Then, machine by machine in rank order, the kinds in the order of this table. Then the ready questions, while a finding still needs an answer.
 
 ## Commands
 
@@ -16,6 +36,11 @@ All take the path of the ledger. Paths inside the ledger are relative to the rep
 
 | Command | Does | Exit |
 |---|---|---|
+| `next FILE [--json]` | The next thing to do, from the table above, and the count of what remains. Writes nothing. | 0 |
+| `show FILE ID [--json]` | One part: a machine (`m`), a lead (`m/L…`), a run (`m/MC_….cfg`), a state (`m/state/<id>`) or a question (`Q…`), as compact text or its JSON. Writes nothing. | 0; 1 naming an unknown id |
+| `list FILE [--open] [--json]` | One line per machine with its counts and how many errors and open items it has; `--open` only those with any. Writes nothing. | 0 |
+| `areas FILE` | The non-test files under each coverage area at the ledger's commit (`git ls-tree`), for the `files` field; `check` compares them (rule 1). A test file has a folder `test`, `tests` or `__tests__` on its path, or a name like `x.test.ts`. | 0; 1 when git cannot read the commit |
+| `note FILE` | Prints the one line to offer the owner for the project's `AGENTS.md`: where the ledger is, and to run `changed` before editing code a machine cites. Add it only on the owner's yes. Writes nothing. | 0 |
 | `check FILE [--json] [--done]` | Lists every error (rules 1 to 8) and every item of open work (rules 9 to 14). `--json` prints `{ "errors": [{ "rule", "path", "message" }], "open": [...] }`. | 0 no error; 1 an error; with `--done`, 2 when there is open work and no error |
 | `pictures FILE` | Writes `state-machines/<id>/<id>.mmd` (Mermaid), `<id>.svg` and `<id>.map.json` for each machine with cells, and sets `picture`. | 0; 1 when Pele fails or loses a state or an arrow, naming the machine |
 | `runs FILE [--machine ID]` | Runs `/statechart` on each run's config with the model's view, fills `checked`, copies the chart to `state-machines/<id>/charts/<config without .cfg>.mmd` and draws its `.svg`. | 0 when every verdict equals its `expect` and every chart is drawn; else 1, with `checked` still written |
@@ -47,7 +72,7 @@ Fields of top: `schema`, `project`, `scope`, `commit`, `updated`, `coverage`, `m
 `schema` is `"implicit-to-explicit/ledger@1"`. `commit` is the code the ledger describes: a commit hash of 7 to 40 lowercase hexadecimal digits (rule 1), which `changed` passes to git as data. `machines` are in rank order, the worst harm first.
 
 Fields of coverage: `area`, `inScope`, `files`, `read`, `by`, `note*`, `machines`.
-One entry for each area the run read, also an area outside the scope that a machine draws on (`inScope: false`). An area is a folder or one file. `files` counts non-test files. "cited lines": only the lines the ledger cites were read; it is allowed only outside the scope. `note` is required unless `read` is "in full". `machines` lists machine ids, `[]` when none was found.
+One entry for each area the run read, also an area outside the scope that a machine draws on (`inScope: false`). An area is a folder or one file. `files` counts the non-test files under the area at the ledger's `commit`; `ledger areas` prints it and `check` compares it (rule 1), and names an area that is not there at that commit. "cited lines": only the lines the ledger cites were read; it is allowed only outside the scope. `note` is required unless `read` is "in full". `machines` lists machine ids, `[]` when none was found.
 Values of read: `in full`, `in part`, `searched`, `not read`, `cited lines`.
 Values of coverageBy: `agent`, `helper`.
 
