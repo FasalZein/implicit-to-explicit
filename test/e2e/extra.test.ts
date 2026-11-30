@@ -5,7 +5,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { parseStatechart, buildPage } from "../../skills/implicit-to-explicit/scripts/build.ts";
+import { parseStatechart, buildPage, machineMermaid, machineMap } from "../../skills/implicit-to-explicit/scripts/build.ts";
+import { realPele } from "../props/pele.ts";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..");
 const STATECHART = process.env.STATECHART_SKILL ?? path.join(os.homedir(), ".agents", "skills", "statechart");
@@ -122,6 +123,44 @@ test("e2e 4: hostile SVG in the page block runs no script and loads nothing in a
     if (got.pwned !== "undefined" || got.drawn !== true || got.name !== "M <!--" || got.bad !== 0) throw new Error("page state: " + state);
     const net = ab("network", "requests").stdout;
     if (/https?:\/\//.test(net.replace(/data:[^\s]*/g, ""))) throw new Error("network request: " + net.slice(0, 500));
+  } finally {
+    ab("close");
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test("e2e page: the page colours a machine's map itself, so a state with no meaning is readable in the dark theme too", async () => {
+  // Pele writes the report's light colours into the drawing; on the page they must not win over the theme
+  const machine = {
+    id: "m", name: "M", treatment: "left as is", why: "w", loss: "l", scores: { harm: "low" }, carriers: [], writers: [], kinds: [], leads: [],
+    states: [{ id: "a", name: "Open", means: "x", kind: "start" }, { id: "b", name: "Open and closed at once", means: "y", kind: "no meaning" }],
+    events: [{ id: "e", name: "a clerk closes it", by: "user action" }],
+    cells: [{ state: "a", event: "e", results: [{ outcome: "unspecified", to: "b", does: "d", at: "src/a.ts:1" }] }, { state: "b", event: "e", results: [{ outcome: "cannot happen", why: "w" }] }],
+  };
+  const maps: Record<string, unknown> = {};
+  for (const [k, dir] of [["wide", "LR"], ["tall", "TB"]] as const) {
+    const d = machineMermaid(machine, dir);
+    const r = await realPele(d.text);
+    maps[k] = machineMap("m", d, r.graph, r.svg);
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-page-"));
+  const page = path.join(dir, "index.html");
+  const data = { ledger: { schema: "implicit-to-explicit/ledger@1", project: "p", scope: "s", commit: "abc1234", coverage: [], questions: [], machines: [machine] }, maps: { m: maps }, charts: {} };
+  fs.writeFileSync(page, buildPage(fs.readFileSync(path.join(REPO, "skills/implicit-to-explicit/assets/viewer.html"), "utf8"), data));
+  const session = "ledger-e2e-colours-" + process.pid;
+  const ab = (...a: string[]) => spawnSync("agent-browser", ["--session", session, ...a], { encoding: "utf8", timeout: 60_000 });
+  try {
+    ab("set", "media", "dark");
+    const open = ab("open", "file://" + page + "#m");
+    if (open.status !== 0) throw new Error(open.stdout + open.stderr);
+    ab("wait", "--fn", "!!document.querySelector('.map-svg .pele-node.nomeaning rect.box')");
+    // the box takes the fill the theme gives (a probe with the same variable), and its text stands out from it
+    const probe =
+      "(() => { const b = document.querySelector('.map-svg .pele-node.nomeaning rect.box'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); p.style.fill = 'var(--amber-bg)'; b.ownerSVGElement.append(p); " +
+      "const want = getComputedStyle(p).fill; p.remove(); return JSON.stringify({ fill: getComputedStyle(b).fill, want, inline: document.querySelectorAll('.map-svg .pele-node [style]').length }); })()";
+    const state = ab("eval", probe).stdout.trim();
+    const got = JSON.parse(JSON.parse(state));
+    if (got.fill !== got.want || got.inline !== 0) throw new Error("the map keeps Pele's colours: " + state);
   } finally {
     ab("close");
     fs.rmSync(dir, { recursive: true });

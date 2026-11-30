@@ -245,6 +245,9 @@ dialog .pele{--pele-bg:var(--surface);--pele-surface:var(--bg)}
 .ev{display:grid;grid-template-columns:minmax(200px,300px) minmax(0,1fr);gap:4px 24px;padding:12px 0;border-bottom:1px solid var(--line)}
 .ev .evn{font-weight:500;font-size:0.875rem;display:grid;gap:2px;align-content:start}
 .evres{display:grid;gap:4px;min-width:0}
+/* In a narrow details panel (the map pinned as a column beside it) what happens sits under the event's name, not beside it. */
+#panel{container-type:inline-size}
+@container (max-width:900px){.ev{grid-template-columns:minmax(0,1fr);gap:8px}}
 .ev .by{font-size:0.75rem;font-weight:400;color:var(--faint)}
 .ev .res{display:grid;gap:4px;font-size:0.875rem;min-width:0;justify-items:start}
 .ev .res+.res{border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
@@ -796,6 +799,8 @@ function cleanSvg(text) {
   }
   return document.importNode(svg, true);
 }
+// The page colours a machine's map itself, in both themes: the colours Pele wrote into each state for the report's picture go.
+function mapSvg(text) { const s = cleanSvg(text); s.querySelectorAll(".pele-node [style]").forEach((e) => e.removeAttribute("style")); return s; }
 function openSvg(title, sub, text) {
   const opener = document.activeElement;
   const d = h("dialog", { "aria-label": title },
@@ -1050,7 +1055,7 @@ const READABLE = 0.7;
 /* the corner overview: where the view is in the whole drawing; click or drag moves the view */
 function buildMini(x, frameEl, svg) {
   const k = Math.min(180 / x.size[0], 130 / x.size[1]); const ms = [Math.round(x.size[0] * k), Math.round(x.size[1] * k)];
-  const s = cleanSvg(x.map.svg); s.setAttribute("width", ms[0]); s.setAttribute("height", ms[1]);
+  const s = mapSvg(x.map.svg); s.setAttribute("width", ms[0]); s.setAttribute("height", ms[1]);
   const view = h("div", { class: "mini-view" });
   const el = h("div", { class: "mini", title: "Where you are in the whole map. Click or drag to move.", "aria-hidden": "true", style: "width:" + ms[0] + "px;height:" + ms[1] + "px" }); el.append(s, view); el.hidden = true;
   const move = (e) => { const r = el.getBoundingClientRect(), sr = svg.getBoundingClientRect(), fr = frameEl.getBoundingClientRect();
@@ -1090,7 +1095,7 @@ function workbench(x, rest) {
   const broken = m.states.filter((s) => x.brokenOnly.has(s.id) || (x.map && !x.nodeOf.has(s.id)));
   const frameEl = h("div", { class: "mapframe", "data-k": "frame" });
   let svg = null;
-  if (x.map) { svg = cleanSvg(x.map.svg); decorateMap(x, svg); frameEl.append(svg); }
+  if (x.map) { svg = mapSvg(x.map.svg); decorateMap(x, svg); frameEl.append(svg); }
   else frameEl.append(h("div", { class: "cardgrid" }, m.states.filter((s) => !broken.includes(s)).map((s) => stateCard(x, s))));
   const playable = x.runs.filter(playableRun);
   const goodNews = playable.some((r) => r.kind === "reaches");
