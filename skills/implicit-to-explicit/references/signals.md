@@ -55,5 +55,5 @@ Find every write to the state of these too. A machine is partly explicit when so
 - For each field, find every write: assignments, update calls, raw SQL, serializers that build the record.
 - Search for the literals of a status, to find the comparisons that form the real steps.
 - Read each entry point that can run at the same time as another: routes, job handlers, webhook handlers, timers, listeners.
-- Read each error handler that follows a write to the state. One that only logs leaves the state half written.
+- Read each error handler that follows a write to the state. When one only logs, trace which writes survive, and what a retry does.
 - Read the tests for states that they build by hand. A state that no code path produces is one that someone thought could exist.
