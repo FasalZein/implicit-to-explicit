@@ -21,7 +21,7 @@ The config and the TLA+ model come from the same table. When a cell changes, cha
 ## Draw it
 
 ```sh
-npx --yes statelyai@0.24.3 render state-machines/order/order.machine.json -o state-machines/order/order.svg
+npx --yes statelyai@0.23.2 render state-machines/order/order.machine.json -o state-machines/order/order.svg
 ```
 
 The command draws on this machine, with no account and no network. Put the picture in the ledger as an image link.
