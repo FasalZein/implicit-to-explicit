@@ -97,4 +97,18 @@ test("changed: paths with ' b/', quotes, tabs or backslashes are read exactly", 
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(JSON.stringify(name) + ": " + JSON.stringify(got));
   }, { testCases: 20 }));
 
+// Review P2: the commit reaches git as data, not as an option, even past the validator
+test("changed: a commit that looks like an option is never read as one", () => {
+  reset();
+  const out = path.join(os.tmpdir(), "ledger-gate-output-" + process.pid);
+  fs.rmSync(out, { force: true });
+  let failed = false;
+  try {
+    changesSince("--output=" + out, (args) => git(...args));
+  } catch {
+    failed = true;
+  }
+  if (!failed || fs.existsSync(out)) throw new Error("git took the commit as an option");
+});
+
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
