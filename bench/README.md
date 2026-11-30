@@ -53,7 +53,7 @@ Read `found` and `reproduced` as recall, and `trapsReported + otherWrongClaims` 
 
 ## Limits
 
-- The code is invented and is one application of 66 TypeScript files with one storage layer. A skill tuned to this bench may not do as well on real code. Do not tune a skill against this key.
+- The code is invented and is one application of 81 TypeScript source files with one storage layer. A skill tuned to this bench may not do as well on real code. Do not tune a skill against this key.
 - The judge is an agent. "Found" and "same failure" are its judgement. The scorer only checks claim ids and locations. Judge with an agent other than the one that ran, and read any refused or cannot-tell entries.
 - Interleavings in this app go through `ctx.hooks` extension points and the in-process lock. A skill that only reasons about database transactions sees fewer of them.
 - A skill that has seen this repository, or the key, has seen the answers. Run it only on prepared folders.
