@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>State machines</title>
+<!-- The page of the implicit-to-explicit skill. One file, no network: the build tool fills #ledger-data with
+     { "ledger": <ledger>, "pictures": { "<machine id>": "<svg>" }, "charts": { "<machine id>/<config without .cfg>": "<svg>" } }.
+     Escape every "<" in the JSON as \u003c so the data cannot close this script element. -->
+<style>
+:root{color-scheme:light dark;
+--bg:oklch(0.975 0.005 85);--surface:oklch(0.993 0.003 85);--sunken:oklch(0.955 0.007 85);--line:oklch(0.89 0.009 85);--line-strong:oklch(0.78 0.012 85);
+--text:oklch(0.25 0.012 85);--muted:oklch(0.46 0.012 85);--accent:oklch(0.46 0.12 255);--accent-soft:oklch(0.93 0.03 255);
+--red:oklch(0.5 0.17 27);--red-bg:oklch(0.94 0.035 27);--amber:oklch(0.47 0.1 65);--amber-bg:oklch(0.93 0.06 85);--amber-hatch:oklch(0.82 0.1 80);
+--green:oklch(0.46 0.1 150);--green-bg:oklch(0.94 0.035 150);--blue:oklch(0.47 0.07 245);--blue-bg:oklch(0.94 0.02 245);--gray-bg:oklch(0.93 0.006 85);
+--shadow:0 1px 2px oklch(0.3 0.02 85 / 0.08);--overlay-shadow:0 2px 6px oklch(0.2 0.02 85 / 0.12),0 16px 40px oklch(0.2 0.02 85 / 0.18);
+--radius:5px;--backdrop:oklch(0.2 0.01 85 / 0.45);--chart-bg:oklch(0.99 0.002 85);--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;--serif:ui-serif,"Iowan Old Style","Charter","Georgia",serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:oklch(0.19 0.008 85);--surface:oklch(0.225 0.009 85);--sunken:oklch(0.17 0.007 85);--line:oklch(0.32 0.01 85);--line-strong:oklch(0.45 0.012 85);
+--text:oklch(0.93 0.008 85);--muted:oklch(0.74 0.01 85);--accent:oklch(0.78 0.1 255);--accent-soft:oklch(0.3 0.05 255);
+--red:oklch(0.78 0.12 27);--red-bg:oklch(0.3 0.07 27);--amber:oklch(0.83 0.11 80);--amber-bg:oklch(0.3 0.05 80);--amber-hatch:oklch(0.45 0.08 80);
+--green:oklch(0.8 0.1 150);--green-bg:oklch(0.29 0.05 150);--blue:oklch(0.8 0.06 245);--blue-bg:oklch(0.29 0.04 245);--gray-bg:oklch(0.3 0.008 85);
+--shadow:0 1px 2px oklch(0 0 0 / 0.3);--overlay-shadow:0 2px 6px oklch(0 0 0 / 0.4),0 16px 40px oklch(0 0 0 / 0.5)}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 var(--sans)}
+h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.25;letter-spacing:-0.01em;text-wrap:balance;margin:0}
+h1{font-size:28px}h2{font-size:21px}h3{font-size:17px}
+p{margin:0;text-wrap:pretty}
+a{color:var(--accent);text-underline-offset:2px}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+code,.mono{font-family:var(--mono);font-size:12.5px}
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100dvh}
+.side{position:sticky;top:0;height:100dvh;overflow-y:auto;border-inline-end:1px solid var(--line);background:var(--sunken);padding:16px 8px 24px}
+.side-head{padding:4px 8px 16px}
+.side-head .proj{font-family:var(--serif);font-weight:600;font-size:17px}
+.nav-group{margin-top:16px}
+.nav-label{font-size:12px;color:var(--muted);padding:0 8px 4px;letter-spacing:0.04em;text-transform:uppercase}
+.nav a{display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 8px;border-radius:var(--radius);color:var(--text);text-decoration:none;font-size:14px}
+.nav a:hover{background:var(--gray-bg)}
+.nav a[aria-current=page]{background:var(--surface);box-shadow:var(--shadow);font-weight:600}
+.nav .rank{width:20px;flex:none;color:var(--muted);font-size:12px;text-align:end}
+.nav .nm{flex:1;min-width:0}
+.nav .marks{display:flex;gap:3px;flex:none}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.dot.finding{background:var(--red)}.dot.lead{background:var(--amber)}.dot.question{background:var(--accent)}.dot.none{background:var(--line-strong)}
+.main{min-width:0;padding:32px 40px 64px;max-width:1240px}
+.main>section+section{margin-top:48px}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.lede{max-width:72ch;margin-top:8px;color:var(--muted)}
+.meta-line{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:13px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:12.5px;line-height:20px;white-space:nowrap;background:var(--gray-bg);color:var(--text)}
+.chip.red{background:var(--red-bg);color:var(--red)}.chip.amber{background:var(--amber-bg);color:var(--amber)}.chip.green{background:var(--green-bg);color:var(--green)}.chip.blue{background:var(--blue-bg);color:var(--blue)}.chip.accent{background:var(--accent-soft);color:var(--accent)}
+.chip.hatch{background:repeating-linear-gradient(135deg,var(--amber-bg) 0 5px,var(--surface) 5px 8px);color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber-hatch)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.ref{display:inline-flex;align-items:center;gap:2px;font-family:var(--mono);font-size:12px;color:var(--muted);vertical-align:middle;max-width:100%}
+.ref a{color:var(--muted);text-decoration:none;padding:2px 4px;border-radius:4px;overflow-wrap:anywhere}
+.ref a:hover{color:var(--accent);text-decoration:underline}
+.copy{border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:1px 6px;font-size:11.5px;font-family:var(--sans);cursor:pointer;color:var(--muted);min-height:22px}
+.copy:hover{color:var(--text);border-color:var(--line-strong)}
+.loc{font-family:var(--mono);font-size:12px;background:var(--sunken);border:1px solid var(--line);border-radius:4px;padding:1px 5px;cursor:copy;color:var(--muted);overflow-wrap:anywhere;text-align:start;display:inline;line-height:1.7}
+.loc:hover{color:var(--text);border-color:var(--line-strong)}
+.locs{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:baseline}
+/* trust */
+.trust{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,1fr);gap:24px;align-items:start}
+.readbar{display:flex;height:12px;border-radius:3px;overflow:hidden;background:var(--sunken);margin:12px 0 8px}
+.readbar span{display:block;height:100%}
+.r-full{background:var(--green)}.r-part{background:var(--amber)}.r-searched{background:var(--blue)}.r-not{background:var(--red)}.r-cited{background:var(--line-strong)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-inline-end:6px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font-weight:600;text-align:start;color:var(--muted);font-size:12.5px;padding:8px 12px;border-bottom:1px solid var(--line)}
+td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.tablewrap{overflow-x:auto}
+.area{font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere}
+.open-list{list-style:none;margin:0;padding:0}
+.open-list li{display:flex;gap:12px;align-items:baseline;padding:8px 16px;border-bottom:1px solid var(--line)}
+.open-list li:last-child{border-bottom:0}
+.open-list .n{font-weight:600;min-width:28px;text-align:end;font-variant-numeric:tabular-nums}
+/* machine list */
+.mlist{list-style:none;margin:0;padding:0}
+.mrow{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 16px;padding:12px 16px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.mlist li:last-child .mrow{border-bottom:0}
+a.mrow:hover{background:var(--sunken)}
+.mrow .rank{color:var(--muted);font-variant-numeric:tabular-nums;padding-top:1px}
+.mrow .name{font-weight:600}
+.mrow .loss{color:var(--muted);font-size:14px;max-width:80ch}
+.mrow .chips{justify-content:flex-end;align-content:flex-start;max-width:340px}
+.harm{font-size:12px;color:var(--muted)}
+/* machine page */
+.mhead{display:grid;gap:8px}
+.mhead .top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px}
+.facts{display:grid;grid-template-columns:minmax(120px,22%) 1fr;gap:8px 16px;font-size:14px;margin-top:16px}
+.facts dt{color:var(--muted)}.facts dd{margin:0}
+.workbench{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start;margin-top:24px}
+.modes{display:flex;gap:4px;padding:4px;background:var(--sunken);border:1px solid var(--line);border-radius:7px;width:max-content;max-width:100%;flex-wrap:wrap;margin-bottom:12px}
+.modes button{border:0;background:none;padding:6px 12px;border-radius:5px;cursor:pointer;font-size:14px;min-height:32px;white-space:nowrap}
+.modes button[aria-pressed=true]{background:var(--surface);box-shadow:var(--shadow);font-weight:600}
+.modes button:hover:not([aria-pressed=true]){background:var(--gray-bg)}
+.mapbox{position:relative;overflow:auto;padding:16px;background:var(--sunken);border:1px solid var(--line);border-radius:var(--radius)}
+.map{position:relative;display:flex;gap:48px;padding-bottom:32px;align-items:flex-start;width:max-content;min-width:100%}
+.map svg.edges{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.col{display:flex;flex-direction:column;gap:16px;width:172px;position:relative;z-index:1}
+.scard{display:block;width:100%;text-align:start;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius);padding:8px 10px;cursor:pointer;box-shadow:var(--shadow);font-size:13.5px;line-height:1.35}
+.scard:hover{border-color:var(--accent)}
+.scard .sn{display:block;font-weight:600;overflow-wrap:break-word}
+.scard .sm{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.scard .sm .chip{font-size:11.5px;line-height:18px;padding:0 6px}
+.scard.nomeaning{border-style:dashed;border-color:var(--amber);background:repeating-linear-gradient(135deg,var(--surface) 0 8px,var(--amber-bg) 8px 10px)}
+.scard.start{border-width:2px}
+.scard.end{box-shadow:var(--shadow),inset 0 0 0 3px var(--surface),inset 0 0 0 4px var(--line-strong)}
+.scard.sel{outline:2px solid var(--accent);outline-offset:2px}
+.scard.lit{background:var(--accent-soft);border-color:var(--accent);outline:2px solid var(--accent);outline-offset:2px}
+.scard.visited:not(.lit){border-color:var(--accent)}
+.scard.dim{opacity:.55}
+.edge{fill:none;stroke:var(--line-strong);stroke-width:1.25}
+.edge.undecided{stroke:var(--amber);stroke-dasharray:5 4;stroke-width:1.5}
+.edge.hot{stroke:var(--accent);stroke-width:2}
+.edge.hot.undecided{stroke:var(--amber);stroke-width:2.25}
+.edge.trail{stroke:var(--accent);stroke-width:2.5}
+.broken-box{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line-strong)}
+.broken-box .col{flex-direction:row;flex-wrap:wrap;width:auto}
+.broken-box .scard{width:172px;border-style:dotted}
+.maplegend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin-top:8px}
+.maplegend svg{vertical-align:middle;margin-inline-end:4px}
+.panel{padding:16px;display:grid;gap:12px;position:sticky;top:16px;max-height:calc(100dvh - 32px);overflow-y:auto}
+.panel h3{font-size:18px}
+.evlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ev{border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;background:var(--surface)}
+.ev.undecided{border-color:var(--amber);background:repeating-linear-gradient(135deg,var(--surface) 0 10px,var(--amber-bg) 10px 12px)}
+.ev .evn{font-weight:600;font-size:14px}
+.ev .by{font-size:12px;color:var(--muted)}
+.res{display:grid;gap:4px;margin-top:6px;font-size:13.5px}
+.res+.res{border-top:1px dashed var(--line);padding-top:6px}
+.res .when{color:var(--muted);font-size:13px}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:start}
+.cannot{font-size:13px;color:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line-strong);background:var(--surface);border-radius:var(--radius);padding:6px 12px;min-height:34px;cursor:pointer;font-size:14px;white-space:nowrap;text-decoration:none;color:var(--text)}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.btn-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.walk-ev{width:100%;text-align:start;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;white-space:normal}
+.walk-ev.undecided{border-color:var(--amber);border-style:dashed}
+.log{margin:0;padding-inline-start:20px;font-size:13.5px;display:grid;gap:4px}
+.log li::marker{color:var(--muted);font-variant-numeric:tabular-nums}
+.steps{margin:0;padding:0;list-style:none;display:grid;gap:0;counter-reset:st}
+.steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;padding:8px 0;border-top:1px solid var(--line);counter-increment:st}
+.steps li::before{content:counter(st);font-variant-numeric:tabular-nums;color:var(--muted);text-align:end;font-size:13px;padding-top:1px}
+.steps li.cur{background:var(--accent-soft);border-radius:4px}
+.steps li.cur::before{color:var(--accent);font-weight:600}
+.steps li.future{opacity:.5}
+.note{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}
+.says{font-family:var(--serif);font-size:16px}
+.kindline{display:grid;gap:4px}
+.section-list{display:grid;gap:12px}
+details.lead{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+details.lead>summary{list-style:none;cursor:pointer;padding:12px 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:baseline}
+details.lead>summary::-webkit-details-marker{display:none}
+details.lead>summary .t{max-width:90ch}
+details.lead[open]>summary{border-bottom:1px solid var(--line)}
+details.lead .body{padding:12px 16px 16px;display:grid;gap:12px;font-size:14px}
+.target{animation:flash 1.6s ease-out 1}
+@keyframes flash{from{box-shadow:0 0 0 3px var(--accent)}to{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.target{animation:none;box-shadow:0 0 0 2px var(--accent)}}
+.kv{display:grid;grid-template-columns:minmax(110px,20%) minmax(0,1fr);gap:6px 16px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.story .harm-line{padding:8px 12px;background:var(--red-bg);color:var(--red);border-radius:var(--radius)}
+.story .missing{padding:8px 12px;background:var(--sunken);border:1px dashed var(--line-strong);border-radius:var(--radius)}
+.runs{display:grid;gap:8px}
+.run{padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:start}
+.run .rules{margin:0;padding:0;list-style:none;display:grid;gap:2px;font-size:14px}
+.verdict{font-size:12.5px;font-weight:600;white-space:nowrap}
+.verdict.breaks{color:var(--red)}.verdict.holds{color:var(--green)}
+.q{padding:16px;display:grid;gap:8px}
+.q .asks{font-family:var(--serif);font-size:17px;font-weight:600}
+.q .rec{padding:8px 12px;background:var(--sunken);border-radius:var(--radius)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.pic{background:var(--surface);border-radius:var(--radius);padding:12px;overflow:auto}
+.pic svg{max-width:100%;height:auto}
+dialog{border:1px solid var(--line);border-radius:8px;padding:0;background:var(--surface);color:var(--text);box-shadow:var(--overlay-shadow);width:min(1100px,94vw);max-height:90dvh}
+dialog::backdrop{background:var(--backdrop)}
+dialog .dh{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
+dialog .db{padding:16px;overflow:auto;background:var(--chart-bg)}
+dialog .db svg{max-width:100%;height:auto}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:6px 14px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .15s;pointer-events:none;z-index:10}
+.toast.on{opacity:1}
+.mobile-nav{display:none}
+.empty{padding:24px;color:var(--muted)}
+.workbench.wide{grid-template-columns:minmax(0,1fr)}.workbench.wide .panel{position:static;max-height:none}
+@media (max-width:1100px){.workbench{grid-template-columns:minmax(0,1fr)}.panel{position:static;max-height:none}.trust{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){
+.shell{grid-template-columns:minmax(0,1fr)}
+.side{display:none}
+.mobile-nav{display:block;border-bottom:1px solid var(--line);background:var(--sunken);padding:8px 16px}
+.mobile-nav summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.main{padding:20px 16px 48px}
+.mrow{grid-template-columns:24px minmax(0,1fr)}
+.mrow .chips{grid-column:2;justify-content:flex-start}
+.facts,.kv{grid-template-columns:minmax(0,1fr)}
+.facts dd,.kv dd{margin-bottom:8px}
+.grid2{grid-template-columns:minmax(0,1fr)}
+.run{grid-template-columns:minmax(0,1fr)}
+.btn,.copy,.modes button{min-height:44px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script id="ledger-data" type="application/json">{"ledger":null,"pictures":{},"charts":{}}</script>
+<script>
+"use strict";
+const RAW = JSON.parse(document.getElementById("ledger-data").textContent);
+const LEDGER = RAW && RAW.ledger;
+const PICS = (RAW && RAW.pictures) || {};
+const CHARTS = (RAW && RAW.charts) || {};
+const app = document.getElementById("app");
+
+function h(tag, attrs, ...kids) {
+  const el = tag === "svg" || tag === "path" || tag === "marker" || tag === "defs" ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.setAttribute("class", v);
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
+const has = (v) => v != null && !(Array.isArray(v) && v.length === 0) && v !== "";
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+
+if (!LEDGER) {
+  app.append(h("main", { class: "main" }, h("h1", null, "No ledger in this page"), h("p", { class: "lede" }, "The build tool fills this page with a run's ledger. This copy holds none.")));
+  throw new Error("viewer: the ledger-data element holds no ledger");
+}
+
+/* ---------- words ---------- */
+const OUTCOME = { moves: "Moves", refused: "Refused", unspecified: "Nobody decided", "cannot happen": "Cannot happen", "not analysed": "Not analysed yet" };
+const MARK = {
+  read: "Read in the code", "read (helper)": "Read in the code by a helper", checked: "Checked by the model",
+  "checked under an assumption": "Breaks in the model, only under an assumption", replayed: "Reproduced in the real code",
+  "replayed (fault)": "Reproduced in the real code with an injected fault" };
+const RESULT = { finding: ["Finding", "red"], question: ["Question for you", "accent"], cleared: ["Cleared", "green"] };
+const RUNKIND = {
+  code: { label: "On the code as it is", tone: "", says: "The model of the code as written." },
+  finding: { label: "Reproduced finding", tone: "red", says: "The model breaks the rule, and a test reproduced the same break in the real code." },
+  lead: { label: "Lead: breaks only in the model", tone: "amber", says: "It breaks only under an assumption the code does not settle. Not shown in the real code; it is not a bug until someone answers the question." },
+  "broken on purpose": { label: "Guard removed on purpose", tone: "blue", says: "A guard was removed on purpose to prove the check can catch this break. Not a bug in the code." },
+  "possible fix": { label: "Possible fix", tone: "green", says: "Checks a change that is not in the code yet." } };
+const STATEKIND = { start: "Start", end: "End", "no meaning": "No meaning", "broken only": "Reached only with a guard removed" };
+const READ = { "in full": ["r-full", "Read in full"], "in part": ["r-part", "Read in part"], searched: ["r-searched", "Only searched"], "not read": ["r-not", "Not read"], "cited lines": ["r-cited", "Only the cited lines"] };
+
+/* ---------- index ---------- */
+const machines = LEDGER.machines;
+const MI = new Map();
+machines.forEach((m, i) => {
+  const st = new Map(m.states.map((s) => [s.id, s]));
+  const ev = new Map(m.events.map((e) => [e.id, e]));
+  const cells = new Map(m.cells.map((c) => [c.state + "|" + c.event, c]));
+  const leads = new Map(m.leads.map((l) => [l.id, l]));
+  const byState = new Map();
+  for (const c of m.cells) { if (!byState.has(c.state)) byState.set(c.state, []); byState.get(c.state).push(c); }
+  const brokenOnly = new Set();
+  for (const s of m.states) {
+    if (s.kind === "broken only") { brokenOnly.add(s.id); continue; }
+    const cs = byState.get(s.id) || [];
+    if (s.kind !== "start" && s.kind !== "end" && cs.length && cs.every((c) => c.results.every((r) => r.outcome === "cannot happen"))) brokenOnly.add(s.id);
+  }
+  const runs = (m.model && m.model.runs) || [];
+  const runKey = (r) => r.config.replace(/\.cfg$/, "");
+  const rules = new Map(((m.model && m.model.rules) || []).map((r) => [r.id, r]));
+  const undecided = new Map();
+  for (const c of m.cells) if (c.results.some((r) => r.outcome === "unspecified")) undecided.set(c.state, (undecided.get(c.state) || 0) + 1);
+  const chartNotes = new Map(((m.model && m.model.chartStates) || []).map((c) => [c.label, c]));
+  MI.set(m.id, { m, rank: i + 1, st, ev, cells, leads, byState, brokenOnly, runs, runKey, rules, undecided, chartNotes });
+});
+function status(m) {
+  const out = [];
+  const leads = m.leads;
+  const f = leads.filter((l) => l.result === "finding").length;
+  const a = leads.filter((l) => l.mark === "checked under an assumption").length;
+  const q = leads.filter((l) => l.result === "question" && l.mark !== "checked under an assumption").length;
+  const u = m.cells.reduce((n, c) => n + c.results.filter((r) => r.outcome === "unspecified").length, 0);
+  if (f) out.push(["finding", "red", plural(f, "reproduced finding")]);
+  if (a) out.push(["lead", "amber", plural(a, "lead that breaks only in the model", "leads that break only in the model")]);
+  if (q) out.push(["question", "accent", plural(q, "open question")]);
+  if (u) out.push(["undecided", "hatch", plural(u, "case nobody decided", "cases nobody decided")]);
+  if (!out.length) out.push(["none", "", m.treatment === "pending" ? "Not traced yet" : "Nothing found"]);
+  return out;
+}
+const machineName = (id) => (MI.get(id) ? MI.get(id).m.name : id);
+
+/* ---------- copy ---------- */
+const toast = h("div", { class: "toast", role: "status", "aria-live": "polite" });
+document.body.append(toast);
+let toastT = 0;
+function say(msg) { toast.textContent = msg; toast.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove("on"), 1400); }
+async function copy(text, what) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (_) {
+    const ta = h("textarea", { "aria-hidden": "true", style: "position:fixed;opacity:0" }); ta.value = text; document.body.append(ta); ta.select();
+    const ok = document.execCommand("copy"); ta.remove();
+    if (!ok) { say("Copy failed: select the text instead"); return; }
+  }
+  say("Copied " + (what || "") + text);
+}
+function ref(r, label) {
+  return h("span", { class: "ref" },
+    h("a", { href: "#" + r, title: "Link to this item" }, r),
+    h("button", { class: "copy", type: "button", "aria-label": "Copy reference " + r, onclick: (e) => { e.stopPropagation(); e.preventDefault(); copy(r, ""); } }, "Copy"));
+}
+function loc(at) { return h("button", { class: "loc", type: "button", title: "Copy this code location", onclick: (e) => { e.stopPropagation(); e.preventDefault(); copy(at, ""); } }, at); }
+function locs(list) { return has(list) ? h("span", { class: "locs" }, [].concat(list).map(loc)) : null; }
+
+/* ---------- shell ---------- */
+let route = { view: "overview" };
+function navList() {
+  const cur = route.m;
+  return h("nav", { class: "nav", "aria-label": "Machines" },
+    h("a", { href: "#", "aria-current": route.view === "overview" && !route.q ? "page" : null }, h("span", { class: "rank" }), h("span", { class: "nm" }, "Overview")),
+    h("a", { href: "#questions", "aria-current": route.q === "all" ? "page" : null }, h("span", { class: "rank" }), h("span", { class: "nm" }, "Questions"), h("span", { class: "small muted num" }, String(LEDGER.questions.filter((q) => q.answer == null).length))),
+    h("div", { class: "nav-group" }, h("div", { class: "nav-label" }, "Machines, worst harm first"),
+      machines.map((m) => h("a", { href: "#" + m.id, "aria-current": cur === m.id ? "page" : null, title: m.name },
+        h("span", { class: "rank num" }, MI.get(m.id).rank), h("span", { class: "nm" }, m.name),
+        h("span", { class: "marks", "aria-label": status(m).map((s) => s[2]).join(", ") }, status(m).filter((s) => s[0] !== "undecided").map((s) => h("span", { class: "dot " + s[0] })))))));
+}
+function frame(content) {
+  app.replaceChildren(
+    h("div", { class: "shell" },
+      h("aside", { class: "side" }, h("div", { class: "side-head" }, h("div", { class: "proj" }, LEDGER.project), h("div", { class: "small muted" }, "State machines, " + LEDGER.updated)), navList()),
+      h("div", { style: "min-width:0" },
+        h("details", { class: "mobile-nav" }, h("summary", null, "Machines and questions"), navList()),
+        h("main", { class: "main", id: "main" }, content))));
+}
+
+/* ---------- overview ---------- */
+function openWork() {
+  const items = [];
+  let missing = 0, notAn = 0, noRes = 0, unchecked = 0;
+  for (const m of machines) {
+    const x = MI.get(m.id);
+    if (m.cells.length || m.treatment === "modelled") {
+      for (const s of m.states) { if (x.brokenOnly.has(s.id)) continue; for (const e of m.events) { const c = x.cells.get(s.id + "|" + e.id); if (!c) missing++; else notAn += c.results.filter((r) => r.outcome === "not analysed").length; } }
+    }
+    noRes += m.leads.filter((l) => !l.result).length;
+    unchecked += x.runs.filter((r) => !r.checked).length;
+  }
+  const pending = machines.filter((m) => m.treatment === "pending").length;
+  const unanswered = LEDGER.questions.filter((q) => q.answer == null).length;
+  if (unanswered) items.push([unanswered, "questions wait for your answer", "#questions"]);
+  if (pending) items.push([pending, pending === 1 ? "machine found but not traced yet" : "machines found but not traced yet"]);
+  if (missing) items.push([missing, "state and event pairs nobody looked at"]);
+  if (notAn) items.push([notAn, "cases marked not analysed"]);
+  if (noRes) items.push([noRes, "leads not yet judged"]);
+  if (unchecked) items.push([unchecked, "checker runs not yet run"]);
+  return items;
+}
+function overview() {
+  const cov = LEDGER.coverage;
+  const tot = {}; let all = 0;
+  for (const c of cov) { tot[c.read] = (tot[c.read] || 0) + c.files; all += c.files; }
+  const areasBy = {}; for (const c of cov) areasBy[c.read] = (areasBy[c.read] || 0) + 1;
+  const work = openWork();
+  const trust = h("section", { id: "trust", "aria-labelledby": "trust-h" },
+    h("div", { class: "sec-head" }, h("h2", { id: "trust-h" }, "What was read")),
+    h("div", { class: "trust" },
+      h("div", { class: "card", style: "padding:16px" },
+        h("p", null, h("strong", { class: "num" }, (tot["in full"] || 0) + " of " + all), " files in ", plural(cov.length, "area"), " were read in full. The rest were read in part or only searched, so a problem there can be missed."),
+        h("div", { class: "readbar", role: "img", "aria-label": Object.keys(READ).filter((k) => tot[k]).map((k) => READ[k][1] + ": " + tot[k] + " files").join(", ") },
+          Object.keys(READ).filter((k) => tot[k]).map((k) => h("span", { class: READ[k][0], style: "width:" + (100 * tot[k] / all).toFixed(2) + "%" }))),
+        h("div", { class: "legend" }, Object.keys(READ).filter((k) => tot[k]).map((k) => h("span", null, h("i", { class: READ[k][0] }), READ[k][1] + " ", h("span", { class: "muted num" }, plural(tot[k], "file") + ", " + plural(areasBy[k], "area"))))),
+        h("details", { style: "margin-top:12px" }, h("summary", { style: "cursor:pointer;min-height:32px" }, "Every area"),
+          h("div", { class: "tablewrap" }, h("table", null,
+            h("thead", null, h("tr", null, h("th", null, "Area"), h("th", null, "Files"), h("th", null, "Read"), h("th", null, "What was left out"), h("th", null, "Machines"))),
+            h("tbody", null, cov.map((c) => h("tr", null,
+              h("td", { class: "area" }, loc(c.area)), h("td", { class: "num" }, c.files),
+              h("td", { style: "white-space:nowrap" }, (READ[c.read] || [0, c.read])[1], c.by === "helper" ? h("div", { class: "small muted" }, "by a helper") : null),
+              h("td", null, c.note || ""),
+              h("td", null, c.machines.length ? c.machines.map((id, i) => [i ? ", " : "", h("a", { href: "#" + id }, machineName(id))]) : h("span", { class: "muted" }, "none found"))))))))),
+      h("div", { class: "card" },
+        h("div", { style: "padding:12px 16px;border-bottom:1px solid var(--line)" }, h("h3", null, "Still open")),
+        work.length ? h("ul", { class: "open-list" }, work.map(([n, t, href]) => h("li", null, h("span", { class: "n" }, n), href ? h("a", { href }, t) : h("span", null, t))))
+          : h("p", { class: "empty" }, "No open work: every pair was decided and every run checked."))));
+  const list = h("section", { "aria-labelledby": "ml-h" },
+    h("div", { class: "sec-head" }, h("h2", { id: "ml-h" }, "Machines, worst harm first"), h("span", { class: "small muted" }, plural(machines.length, "machine"))),
+    h("ul", { class: "mlist card" }, machines.map((m) => h("li", null, h("a", { class: "mrow", href: "#" + m.id },
+      h("span", { class: "rank num" }, MI.get(m.id).rank),
+      h("span", { style: "min-width:0;display:grid;gap:2px" }, h("span", null, h("span", { class: "name" }, m.name), " ", h("span", { class: "harm" }, m.scores ? "· " + m.scores.harm + " harm" : ""), m.treatment !== "modelled" ? h("span", { class: "harm" }, " · " + (m.treatment === "verify skill" ? "checked by a verify skill" : m.treatment)) : null), h("span", { class: "loss" }, m.loss)),
+      h("span", { class: "chips" }, status(m).map(([k, tone, t]) => h("span", { class: "chip " + tone }, k === "none" ? null : h("span", { class: "dot " + (k === "undecided" ? "lead" : k), "aria-hidden": "true" }), t))))))));
+  return [
+    h("header", { style: "margin-bottom:32px" }, h("h1", null, "Hidden state machines in " + LEDGER.project), h("p", { class: "lede" }, LEDGER.scope),
+      h("div", { class: "meta-line" }, h("span", null, "Code at ", h("span", { class: "mono" }, LEDGER.commit)), h("span", null, "Updated " + LEDGER.updated), h("span", null, "A lead is not a bug. A model checks only within its stated bounds."))),
+    trust, list, questionsSection()];
+}
+function questionsSection(only) {
+  const qs = only ? LEDGER.questions.filter((q) => q.leads.some((r) => r.split("/")[0] === only)) : LEDGER.questions;
+  if (!qs.length) return null;
+  const open = qs.filter((q) => q.answer == null).length;
+  return h("section", { id: "questions", "aria-labelledby": "q-h" + (only ? "-m" : "") },
+    h("div", { class: "sec-head" }, h(only ? "h2" : "h2", { id: "q-h" + (only ? "-m" : "") }, only ? "Questions about this machine" : "Questions for you"), h("span", { class: "small muted" }, open + " of " + qs.length + " unanswered")),
+    h("div", { class: "section-list" }, qs.map(questionCard)));
+}
+function questionCard(q) {
+  return h("article", { class: "card q", id: "q-" + q.id },
+    h("div", { class: "chips", style: "justify-content:space-between" }, h("span", { class: "chip " + (q.answer == null ? "amber" : "green") }, q.answer == null ? "Unanswered" : "Answered"), ref(q.id)),
+    h("p", { class: "asks" }, q.asks),
+    q.answer != null ? h("p", null, h("strong", null, "Answer: "), q.answer === "keep" ? "Keep the code as it is." : q.answer) : null,
+    h("div", { class: "rec" }, h("p", null, h("strong", null, "Recommended: "), q.recommended), h("p", { class: "small muted", style: "margin-top:4px" }, "Why: " + q.because)),
+    has(q.at) ? h("div", { class: "small" }, h("span", { class: "muted" }, "Code: "), locs(q.at)) : null,
+    h("div", { class: "small" }, h("span", { class: "muted" }, "Comes from: "), q.leads.map((r, i) => { const [mid, lid] = r.split("/"); const x = MI.get(mid); const l = x && x.leads.get(lid); return [i ? " · " : "", h("a", { href: "#" + r }, (x ? x.m.name : mid) + (l ? ": " + leadShort(l) : ""))]; })));
+}
+function leadShort(l) { const t = l.text; return t.length > 90 ? t.slice(0, t.lastIndexOf(" ", 88)) + "…" : t; }
+
+/* ---------- machine ---------- */
+const ui = { mode: "explore", sel: null, walk: [], run: null, step: 0 };
+let uiMachine = null;
+function machineView(id) {
+  const x = MI.get(id); const m = x.m;
+  if (uiMachine !== id) { uiMachine = id; Object.assign(ui, { mode: "explore", sel: null, walk: [], run: null, step: 0 }); }
+  const start = m.states.find((s) => s.kind === "start");
+  if (!ui.sel && start) ui.sel = start.id;
+  if (!ui.walk.length && start) ui.walk = [{ state: start.id }];
+  const head = h("header", { class: "mhead" },
+    h("div", { class: "top" }, h("span", { class: "muted num" }, "#" + x.rank), h("h1", null, m.name), ref(m.id)),
+    h("p", { class: "lede", style: "color:var(--text)" }, m.loss),
+    h("div", { class: "chips" }, m.scores ? h("span", { class: "chip " + (m.scores.harm === "high" ? "red" : m.scores.harm === "medium" ? "amber" : "") }, m.scores.harm + " harm") : null,
+      h("span", { class: "chip" }, m.treatment === "modelled" ? "Modelled and checked" : m.treatment === "verify skill" ? "Checked by an existing verify skill" : m.treatment === "pending" ? "Found, not traced yet" : "Left as is"),
+      status(m).filter((s) => s[0] !== "none").map(([k, tone, t]) => h("span", { class: "chip " + tone }, t))),
+    has(m.why) ? h("p", { style: "max-width:80ch" }, h("strong", null, m.treatment === "pending" ? "Why it waits: " : "Why: "), m.why) : null);
+  const parts = [head];
+  if (m.states.length) parts.push(workbench(x));
+  else if (m.treatment !== "verify skill") parts.push(h("p", { class: "card empty", style: "margin-top:24px" }, m.treatment === "pending" ? "No states were traced for this machine yet, so there is nothing to explore." : "No states were traced: it was left as is."));
+  if (m.verify) parts.push(verifyBlock(m.verify));
+  if (x.runs.length) parts.push(runsSection(x));
+  if (m.leads.length) parts.push(leadsSection(x));
+  const qs = questionsSection(m.id); if (qs) parts.push(qs);
+  parts.push(madeOf(x));
+  return parts;
+}
+function verifyBlock(v) {
+  return h("section", { "aria-labelledby": "v-h" }, h("div", { class: "sec-head" }, h("h2", { id: "v-h" }, "Checked by an existing verify skill")),
+    h("dl", { class: "card kv", style: "padding:16px;margin:0" },
+      h("dt", null, "Result"), h("dd", null, h("span", { class: "chip " + (v.checked.result === "pass" ? "green" : "red") }, v.checked.result === "pass" ? "Passes" : "Fails"), " ", v.checked.summary, h("span", { class: "muted small" }, " · " + v.checked.states + " states, " + v.checked.engine)),
+      h("dt", null, "Up to date"), h("dd", null, v.inSync),
+      h("dt", null, "Not covered"), h("dd", null, v.notCovered),
+      h("dt", null, "Skill"), h("dd", null, loc(v.skill)),
+      h("dt", null, "Run it"), h("dd", null, loc(v.command))));
+}
+function layers(x) {
+  const m = x.m; const main = m.states.filter((s) => !x.brokenOnly.has(s.id));
+  const depth = new Map(); const start = main.find((s) => s.kind === "start") || main[0];
+  if (!start) return [];
+  depth.set(start.id, 0); const q = [start.id];
+  while (q.length) { const s = q.shift(); for (const c of x.byState.get(s) || []) for (const r of c.results) if (r.to && !depth.has(r.to) && !x.brokenOnly.has(r.to)) { depth.set(r.to, depth.get(s) + 1); q.push(r.to); } }
+  let maxD = Math.max(...depth.values());
+  const cols = [];
+  for (const s of main) { let d = depth.has(s.id) ? depth.get(s.id) : maxD + 1; (cols[d] = cols[d] || []).push(s); }
+  // split tall columns so that 14 states stay readable
+  const out = [];
+  for (const c of cols.filter(Boolean)) { for (let i = 0; i < c.length; i += 4) out.push(c.slice(i, i + 4)); }
+  return out;
+}
+function stateCard(x, s) {
+  const u = x.undecided.get(s.id) || 0;
+  const cls = ["scard", s.kind === "no meaning" ? "nomeaning" : "", s.kind === "start" ? "start" : "", s.kind === "end" ? "end" : ""];
+  if (ui.mode === "explore" && ui.sel === s.id) cls.push("sel");
+  if (ui.mode === "walk") { const cur = ui.walk[ui.walk.length - 1].state; if (cur === s.id) cls.push("lit"); else if (ui.walk.some((w) => w.state === s.id)) cls.push("visited"); }
+  if (ui.mode === "play" && ui.run) { const p = playPath(x); const cur = p[ui.step]; if (cur && cur.state === s.id) cls.push("lit"); else if (p.slice(0, ui.step).some((w) => w.state === s.id)) cls.push("visited"); }
+  return h("button", { type: "button", class: cls.join(" "), "data-state": s.id, "aria-pressed": ui.mode === "explore" ? String(ui.sel === s.id) : null,
+      onclick: () => { ui.mode = "explore"; ui.sel = s.id; go(x.m.id + "/state/" + s.id, true); } },
+    h("span", { class: "sn" }, s.name),
+    h("span", { class: "sm" }, STATEKIND[s.kind] && s.kind !== "broken only" ? h("span", { class: "chip " + (s.kind === "no meaning" ? "amber" : "") }, STATEKIND[s.kind]) : null,
+      u ? h("span", { class: "chip hatch" }, u + " undecided") : null));
+}
+function workbench(x) {
+  const m = x.m;
+  const cols = layers(x);
+  const map = h("div", { class: "map" }, cols.map((c) => h("div", { class: "col" }, c.map((s) => stateCard(x, s)))));
+  const broken = m.states.filter((s) => x.brokenOnly.has(s.id));
+  const mapbox = h("div", { class: "mapbox", role: "group", "aria-label": "Map of the states" }, map,
+    broken.length ? h("div", { class: "broken-box" }, h("p", { class: "small muted", style: "margin-bottom:8px" }, "Reached only in a checker run that removes a guard on purpose; the code never gets here."), h("div", { class: "col" }, broken.map((s) => stateCard(x, s)))) : null);
+  const hasRuns = x.runs.some((r) => r.checked && r.checked.path && r.checked.path.length);
+  const modes = h("div", { class: "modes", role: "group", "aria-label": "What to do with the map" },
+    [["explore", "Explore"], ["walk", "Walk through"], hasRuns ? ["play", "Play a bug path"] : null].filter(Boolean).map(([k, t]) =>
+      h("button", { type: "button", "aria-pressed": String(ui.mode === k), onclick: () => { ui.mode = k; if (k === "play" && !ui.run) { const r = x.runs.find((r) => r.checked && r.checked.path && r.checked.path.length && r.kind === "finding") || x.runs.find((r) => r.checked && r.checked.path && r.checked.path.length); ui.run = x.runKey(r); ui.step = 0; } go(routeFor(x), true); } }, t)));
+  const legend = h("div", { class: "maplegend" },
+    h("span", null, svgLine("edge"), "moves"), h("span", null, svgLine("edge undecided"), "nobody decided where it goes"),
+    h("span", null, h("span", { class: "chip hatch", style: "font-size:11.5px;line-height:16px" }, "hatched"), " a combination with no meaning, or a case nobody decided"));
+  const panel = h("div", { class: "card panel", id: "panel", "aria-live": "polite" }, ui.mode === "walk" ? walkPanel(x) : ui.mode === "play" ? playPanel(x) : explorePanel(x));
+  const wb = h("section", { "aria-label": "Explore the machine", id: "workbench" }, h("div", { class: "workbench" + (cols.length > 3 ? " wide" : "") }, h("div", { style: "min-width:0" }, modes, mapbox, legend), panel));
+  requestAnimationFrame(() => drawEdges(x, map));
+  return wb;
+}
+function svgLine(cls) { const s = h("svg", { width: "28", height: "8", "aria-hidden": "true" }); s.append(h("path", { d: "M1 4H27", class: cls })); return s; }
+function routeFor(x) {
+  if (ui.mode === "play" && ui.run) return x.m.id + "/run/" + ui.run;
+  if (ui.mode === "walk") return x.m.id + "/walk";
+  return x.m.id + (ui.sel ? "/state/" + ui.sel : "");
+}
+let edgeObs = null;
+function drawEdges(x, map) {
+  if (!map.isConnected) return;
+  map.querySelectorAll("svg.edges").forEach((n) => n.remove());
+  const box = map.getBoundingClientRect();
+  const pos = new Map();
+  map.querySelectorAll(".scard").forEach((el) => { const r = el.getBoundingClientRect(); pos.set(el.dataset.state, { l: r.left - box.left, r: r.right - box.left, t: r.top - box.top, b: r.bottom - box.top, cx: (r.left + r.right) / 2 - box.left, cy: (r.top + r.bottom) / 2 - box.top }); });
+  const svg = h("svg", { class: "edges", width: String(box.width), height: String(box.height), "aria-hidden": "true" });
+  const defs = h("defs");
+  for (const [id, color] of [["a-base", "var(--line-strong)"], ["a-und", "var(--amber)"], ["a-hot", "var(--accent)"]]) {
+    const mk = h("marker", { id: id, viewBox: "0 0 8 8", refX: "7", refY: "4", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" });
+    mk.append(h("path", { d: "M0 0L8 4L0 8z", style: "fill:" + color })); defs.append(mk);
+  }
+  svg.append(defs);
+  const pairs = new Map();
+  for (const c of x.m.cells) for (const r of c.results) if (r.to && r.to !== c.state && pos.has(c.state) && pos.has(r.to)) {
+    const k = c.state + ">" + r.to; const p = pairs.get(k) || { from: c.state, to: r.to, und: false }; if (r.outcome === "unspecified") p.und = true; pairs.set(k, p);
+  }
+  const focus = ui.mode === "explore" ? ui.sel : ui.mode === "walk" ? ui.walk[ui.walk.length - 1].state : null;
+  const trail = new Set();
+  if (ui.mode === "walk") for (let i = 1; i < ui.walk.length; i++) trail.add(ui.walk[i - 1].state + ">" + ui.walk[i].state);
+  if (ui.mode === "play" && ui.run) { const p = playPath(x); for (let i = 1; i <= ui.step && i < p.length; i++) if (p[i - 1].state && p[i].state) trail.add(p[i - 1].state + ">" + p[i].state); }
+  const ordered = [...pairs.entries()].sort((a, b) => (trail.has(a[0]) || a[1].from === focus ? 1 : 0) - (trail.has(b[0]) || b[1].from === focus ? 1 : 0));
+  for (const [k, p] of ordered) {
+    const a = pos.get(p.from), b = pos.get(p.to); let d;
+    if (b.l > a.r + 4) { const mx = (a.r + b.l) / 2; d = "M" + a.r + " " + a.cy + "C" + mx + " " + a.cy + " " + mx + " " + b.cy + " " + (b.l - 2) + " " + b.cy; }
+    else if (b.r < a.l - 4) { const y = Math.max(a.b, b.b) + 28; d = "M" + (a.cx - 24) + " " + a.b + "C" + (a.cx - 24) + " " + y + " " + (b.cx + 24) + " " + y + " " + (b.cx + 24) + " " + (b.b + 2); }
+    else { const side = a.r + 26; const y1 = b.cy > a.cy ? a.cy + 4 : a.cy - 4; d = "M" + a.r + " " + y1 + "C" + side + " " + y1 + " " + side + " " + b.cy + " " + (b.r + 2) + " " + b.cy; }
+    const hot = trail.has(k) ? " trail" : p.from === focus ? " hot" : "";
+    const cls = "edge" + (p.und ? " undecided" : "") + hot;
+    svg.append(h("path", { d, class: cls, "marker-end": "url(#" + (p.und ? "a-und" : hot ? "a-hot" : "a-base") + ")" }));
+  }
+  map.prepend(svg);
+  if (edgeObs) edgeObs.disconnect();
+  edgeObs = new ResizeObserver(() => { const s = map.querySelector("svg.edges"); if (s && (Math.abs(+s.getAttribute("width") - map.getBoundingClientRect().width) > 1 || Math.abs(+s.getAttribute("height") - map.getBoundingClientRect().height) > 1)) drawEdges(x, map); });
+  edgeObs.observe(map);
+}
+function resultBlock(x, c, r, multi) {
+  const to = r.to && x.st.get(r.to);
+  return h("div", { class: "res" },
+    multi && r.when ? h("div", { class: "when" }, r.when === "otherwise" ? "Otherwise:" : "When " + r.when + ":") : null,
+    h("div", { class: "chips", style: "align-items:baseline" },
+      h("span", { class: "chip " + (r.outcome === "unspecified" ? "hatch" : r.outcome === "refused" ? "blue" : r.outcome === "moves" ? "" : r.outcome === "not analysed" ? "red" : "") }, OUTCOME[r.outcome]),
+      to ? h("span", null, h("span", { class: "muted" }, r.outcome === "moves" ? "to " : "drifts to "), h("button", { type: "button", class: "linkbtn", onclick: () => { ui.sel = to.id; go(x.m.id + "/state/" + to.id, true); } }, to.name)) : null),
+    r.does ? h("p", null, r.does) : null,
+    has(r.at) ? locs(r.at) : null,
+    r.lead && x.leads.get(r.lead) ? h("p", { class: "small" }, h("a", { href: "#" + x.m.id + "/" + r.lead }, "See the lead: " + leadShort(x.leads.get(r.lead)))) : null);
+}
+function explorePanel(x) {
+  const s = x.st.get(ui.sel); if (!s) return h("p", { class: "muted" }, "Pick a state on the map.");
+  const cells = x.m.events.map((e) => ({ e, c: x.cells.get(s.id + "|" + e.id) }));
+  const live = cells.filter(({ c }) => !c || c.results.some((r) => r.outcome !== "cannot happen"));
+  const never = cells.filter(({ c }) => c && c.results.every((r) => r.outcome === "cannot happen"));
+  live.sort((a, b) => (b.c && b.c.results.some((r) => r.outcome === "unspecified") ? 1 : 0) - (a.c && a.c.results.some((r) => r.outcome === "unspecified") ? 1 : 0));
+  const kindNote = x.brokenOnly.has(s.id) ? "The code never reaches this state. Only a checker run with a guard removed on purpose gets here." : s.kind === "no meaning" ? "No meaning: the stored values can hold this combination, but the code never meant it." : null;
+  return [
+    h("div", { style: "display:grid;gap:6px" },
+      h("div", { class: "chips" }, STATEKIND[s.kind] ? h("span", { class: "chip " + (s.kind === "no meaning" ? "amber" : "") }, STATEKIND[s.kind]) : null, x.brokenOnly.has(s.id) && s.kind !== "broken only" ? h("span", { class: "chip blue" }, STATEKIND["broken only"]) : null),
+      h("h3", null, s.name), h("p", null, s.means), kindNote ? h("p", { class: "small", style: "color:var(--amber)" }, kindNote) : null, ref(x.m.id + "/state/" + s.id)),
+    h("h4", { class: "small muted", style: "margin:4px 0 0;font-weight:600" }, live.length ? "What can happen here" : "Nothing can happen here"),
+    h("ul", { class: "evlist" }, live.map(({ e, c }) => {
+      const und = c && c.results.some((r) => r.outcome === "unspecified");
+      return h("li", { class: "ev" + (und ? " undecided" : "") }, h("div", { class: "evn" }, e.name, " ", h("span", { class: "by" }, "· " + e.by)),
+        c ? c.results.map((r) => resultBlock(x, c, r, c.results.length > 1)) : h("div", { class: "res" }, h("span", { class: "chip red" }, "Nobody looked at this pair")));
+    })),
+    never.length ? h("p", { class: "cannot" }, h("strong", null, "Cannot happen here: "), never.map(({ e, c }, i) => [i ? "; " : "", h("span", { title: c.results[0].does || null }, e.name)])) : null,
+    s.stored ? h("details", { class: "small" }, h("summary", { style: "cursor:pointer" }, "For an agent: the stored values"), h("p", { class: "mono", style: "margin-top:6px" }, s.stored)) : null];
+}
+function walkPanel(x) {
+  const cur = x.st.get(ui.walk[ui.walk.length - 1].state);
+  const options = [];
+  for (const e of x.m.events) { const c = x.cells.get(cur.id + "|" + e.id); if (!c) continue; c.results.forEach((r) => { if (r.outcome !== "cannot happen") options.push({ e, c, r }); }); }
+  return [
+    h("div", { style: "display:grid;gap:6px" }, h("p", { class: "small muted" }, ui.walk.length > 1 ? "After " + plural(ui.walk.length - 1, "step") + ", you are in" : "You start in"), h("h3", null, cur.name), h("p", null, cur.means),
+      cur.kind === "no meaning" ? h("p", { class: "small", style: "color:var(--amber)" }, "No meaning: the code never meant to be here.") : null),
+    h("div", { class: "btn-row" },
+      h("button", { type: "button", class: "btn", disabled: ui.walk.length < 2, "data-k": "wback", onclick: () => { ui.walk.pop(); rerender(); } }, "Back"),
+      h("button", { type: "button", class: "btn", disabled: ui.walk.length < 2, onclick: () => { ui.walk.length = 1; rerender(); } }, "Reset to start")),
+    h("h4", { class: "small muted", style: "margin:4px 0 0;font-weight:600" }, options.length ? "Pick what happens next" : "Nothing can happen from here"),
+    h("div", { style: "display:grid;gap:8px" }, options.map(({ e, c, r }) => {
+      const to = r.to && x.st.get(r.to);
+      const move = r.outcome === "moves" || r.outcome === "unspecified";
+      return h("button", { type: "button", class: "btn walk-ev" + (r.outcome === "unspecified" ? " undecided" : ""), disabled: !move && r.outcome !== "refused", "data-k": "w-" + e.id + "-" + c.results.indexOf(r),
+          onclick: () => { ui.walk.push({ state: move ? r.to : cur.id, event: e.id, outcome: r.outcome, when: r.when, does: r.does }); rerender(); } },
+        h("span", { style: "font-weight:600" }, e.name), c.results.length > 1 && r.when ? h("span", { class: "small muted" }, r.when === "otherwise" ? "otherwise" : "when " + r.when) : null,
+        h("span", { class: "small" }, r.outcome === "moves" ? "→ " + to.name : r.outcome === "unspecified" ? "Nobody decided → " + to.name : OUTCOME[r.outcome] + (r.does ? ": " + r.does : "")));
+    })),
+    ui.walk.length > 1 ? h("div", null, h("h4", { class: "small muted", style: "margin:4px 0 6px;font-weight:600" }, "Your steps"),
+      h("ol", { class: "log" }, ui.walk.slice(1).map((w) => h("li", null, x.ev.get(w.event).name, w.outcome === "refused" ? h("span", { class: "muted" }, " · refused, stays in " + x.st.get(w.state).name) : [" → ", h("strong", null, x.st.get(w.state).name)], w.outcome === "unspecified" ? h("span", { class: "chip hatch", style: "margin-inline-start:6px" }, "nobody decided") : null)))) : null];
+}
+function playPath(x) { const r = x.runs.find((r) => x.runKey(r) === ui.run); return (r && r.checked && r.checked.path) || []; }
+function runKindBlock(x, r) {
+  const k = RUNKIND[r.kind];
+  return h("div", { class: "kindline" }, h("div", null, h("span", { class: "chip " + k.tone }, k.label)), h("p", { class: "small" }, k.says), r.differs ? h("p", { class: "small" }, h("strong", null, r.kind === "possible fix" ? "The change: " : r.kind === "lead" ? "The assumption: " : "What was changed: "), r.differs) : null);
+}
+function breakingRule(x, r) {
+  const v = r.checked && r.checked.verdicts.find((v) => v.verdict === "breaks"); const id = v ? v.rule : (r.rules.find((q) => q.expect === "breaks") || {}).rule;
+  return id ? x.rules.get(id) || { id, says: id } : null;
+}
+function playPanel(x) {
+  const r = x.runs.find((r) => x.runKey(r) === ui.run); const p = playPath(x);
+  const playable = x.runs.filter((r) => r.checked && r.checked.path && r.checked.path.length);
+  const rule = breakingRule(x, r);
+  const st = p[ui.step];
+  const note = st && !st.state ? x.chartNotes.get(st.label) : null;
+  return [
+    h("label", { class: "small muted", for: "runpick" }, "Bug path"),
+    h("select", { id: "runpick", class: "btn", style: "width:100%;display:block;text-overflow:ellipsis", onchange: (e) => { ui.run = e.target.value; ui.step = 0; go(routeFor(x), true); } },
+      playable.map((q) => h("option", { value: x.runKey(q), selected: x.runKey(q) === ui.run }, RUNKIND[q.kind].label + ": " + ((breakingRule(x, q) || {}).says || q.config)))),
+    runKindBlock(x, r),
+    rule ? h("p", { class: "says" }, h("span", { class: "small muted", style: "display:block;font-family:var(--sans)" }, "The rule it breaks"), rule.says) : null,
+    h("div", { class: "btn-row" },
+      h("button", { type: "button", class: "btn", disabled: ui.step === 0, onclick: () => stepTo(ui.step - 1), "aria-label": "Previous step", "data-k": "prev" }, "← Back"),
+      h("button", { type: "button", class: "btn primary", disabled: ui.step >= p.length - 1, onclick: () => stepTo(ui.step + 1), "aria-label": "Next step", "data-k": "next" }, "Next →"),
+      h("span", { class: "small muted num" }, "Step " + (ui.step + 1) + " of " + p.length),
+      h("button", { type: "button", class: "btn", disabled: ui.step === 0, onclick: () => stepTo(0) }, "Restart")),
+    h("ol", { class: "steps", "aria-label": "Steps of the bug path" }, p.map((s, i) => h("li", { class: i === ui.step ? "cur" : i > ui.step ? "future" : "", "aria-current": i === ui.step ? "step" : null },
+      h("div", { style: "display:grid;gap:2px;font-size:13.5px" }, h("strong", null, s.step ? s.step : "Start"), h("span", { class: i === ui.step ? "" : "muted" }, s.label),
+        i === ui.step && !s.state ? h("span", { class: "small", style: "color:var(--amber)" }, "Lights no single state" + (note && note.note ? ": " + note.note : ".")) : null)))),
+    h("p", { class: "small muted" }, "Keys: ← and → step through. ", ref(x.m.id + "/run/" + ui.run)),
+    chartButton(x, r),
+    x.m.model ? h("p", { class: "note" }, "The checker looked only within these bounds: " + x.m.model.bounds) : null];
+}
+function stepTo(i) { const x = MI.get(uiMachine); const p = playPath(x); ui.step = Math.max(0, Math.min(p.length - 1, i)); rerender(); }
+document.addEventListener("keydown", (e) => {
+  if (route.view !== "machine" || ui.mode !== "play" || e.altKey || e.metaKey || e.ctrlKey) return;
+  const t = e.target; if (t && (t.tagName === "SELECT" || t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+  if (document.querySelector("dialog[open]")) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); stepTo(ui.step + 1); } else if (e.key === "ArrowLeft") { e.preventDefault(); stepTo(ui.step - 1); }
+});
+function chartButton(x, r) {
+  const key = x.m.id + "/" + x.runKey(r);
+  if (r.checked && r.checked.chart && CHARTS[key]) return h("button", { type: "button", class: "btn", onclick: () => openSvg("The checker's whole chart", RUNKIND[r.kind].label, CHARTS[key]) }, "Show the checker's whole chart");
+  if (r.checked && r.checked.chartNote) return h("p", { class: "small muted" }, "No whole chart: " + r.checked.chartNote);
+  return null;
+}
+function cleanSvg(text) {
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  const svg = doc.documentElement; if (!svg || svg.nodeName !== "svg") return h("p", { class: "muted" }, "The picture could not be read.");
+  svg.querySelectorAll("script,foreignObject iframe").forEach((n) => n.remove());
+  for (const el of svg.querySelectorAll("*")) for (const a of [...el.attributes]) if (/^on/i.test(a.name)) el.removeAttribute(a.name);
+  return document.importNode(svg, true);
+}
+function openSvg(title, sub, text) {
+  const opener = document.activeElement;
+  const d = h("dialog", { "aria-label": title },
+    h("div", { class: "dh" }, h("div", null, h("h2", { style: "font-size:18px" }, title), h("p", { class: "small muted" }, sub)), h("button", { type: "button", class: "btn", onclick: () => d.close() }, "Close")),
+    h("div", { class: "db" }, cleanSvg(text)));
+  d.addEventListener("close", () => { d.remove(); if (opener && opener.focus) opener.focus(); });
+  document.body.append(d); d.showModal();
+}
+function runsSection(x) {
+  return h("section", { id: "runs", "aria-labelledby": "r-h" },
+    h("div", { class: "sec-head" }, h("h2", { id: "r-h" }, "Checker runs"), h("span", { class: "small muted" }, "A model checks only within its bounds")),
+    x.m.model ? h("dl", { class: "kv small", style: "margin:0 0 12px" }, h("dt", null, "Bounds"), h("dd", null, x.m.model.bounds), h("dt", null, "Leaves out"), h("dd", null, x.m.model.leavesOut)) : null,
+    h("div", { class: "runs" }, x.runs.map((r) => {
+      const verdicts = new Map(((r.checked && r.checked.verdicts) || []).map((v) => [v.rule, v.verdict]));
+      const playable = r.checked && r.checked.path && r.checked.path.length;
+      return h("article", { class: "card run", id: "run-" + x.runKey(r) },
+        h("div", { style: "display:grid;gap:8px;min-width:0" }, runKindBlock(x, r),
+          h("ul", { class: "rules" }, r.rules.map((q) => { const v = verdicts.get(q.rule) || "not checked"; const rule = x.rules.get(q.rule); return h("li", null, h("span", { class: "verdict " + v }, v === "breaks" ? "Breaks: " : v === "holds" ? "Holds: " : "Not checked: "), rule ? rule.says : q.rule); })),
+          h("div", { class: "small muted" }, r.checked ? r.checked.states + " situations checked · " + r.checked.engine : "Not run yet", " · ", ref(x.m.id + "/run/" + x.runKey(r)))),
+        h("div", { class: "btn-row", style: "align-self:start" }, playable ? h("button", { type: "button", class: "btn primary", onclick: () => { ui.mode = "play"; ui.run = x.runKey(r); ui.step = 0; go(routeFor(x)); } }, "Play the path") : null, r.checked && r.checked.chart && CHARTS[x.m.id + "/" + x.runKey(r)] ? chartButton(x, r) : null));
+    })));
+}
+function leadsSection(x) {
+  const order = { finding: 0, question: 1, undefined: 2, cleared: 3 };
+  const leads = [...x.m.leads].sort((a, b) => (order[a.result] ?? 2) - (order[b.result] ?? 2));
+  return h("section", { id: "leads", "aria-labelledby": "l-h" },
+    h("div", { class: "sec-head" }, h("h2", { id: "l-h" }, "Leads"), h("span", { class: "small muted" }, "A lead is a suspicion. Only a finding was reproduced in the real code.")),
+    h("div", { class: "section-list" }, leads.map((l) => leadCard(x, l))));
+}
+function leadCard(x, l) {
+  const [rl, tone] = RESULT[l.result] || ["Not yet judged", ""];
+  const rule = l.rule && x.rules.get(l.rule);
+  const q = l.question && LEDGER.questions.find((q) => q.id === l.question);
+  const d = h("details", { class: "lead", id: "lead-" + l.id },
+    h("summary", null, h("span", { class: "chip " + (l.mark === "checked under an assumption" ? "amber" : tone) }, l.mark === "checked under an assumption" ? "Breaks only in the model" : rl), h("span", { class: "t" }, l.text),
+      h("span"), h("span", { class: "small muted" }, MARK[l.mark] + " · " + l.kind)),
+    h("div", { class: "body" },
+      l.assumes ? h("p", null, h("strong", null, "It breaks only if: "), l.assumes, h("span", { class: "muted" }, " The code does not settle this, so this is not a bug yet.")) : null,
+      has(l.steps) ? h("div", { class: "story" }, h("h4", { style: "margin:0 0 6px" }, "How it goes wrong"),
+        h("ol", { class: "steps" }, l.steps.map((s) => h("li", null, h("div", { style: "display:grid;gap:4px" }, h("span", null, s.does), s.at ? h("span", null, loc(s.at)) : null)))),
+        l.missing ? h("div", { class: "missing", style: "margin-top:8px;display:grid;gap:4px" }, h("span", null, h("strong", null, "The missing check: "), l.missing.does), h("span", null, loc(l.missing.at))) : null,
+        l.harm ? h("p", { class: "harm-line", style: "margin-top:8px" }, h("strong", null, "Harm: "), l.harm) : null) : (l.harm ? h("p", null, h("strong", null, "Harm: "), l.harm) : null),
+      h("dl", { class: "kv small", style: "margin:0" },
+        rule ? [h("dt", null, "Rule"), h("dd", null, rule.says)] : null,
+        has(l.states) ? [h("dt", null, "States"), h("dd", null, l.states.map((s, i) => [i ? ", " : "", x.st.get(s) ? h("a", { href: "#" + x.m.id + "/state/" + s }, x.st.get(s).name) : s]))] : null,
+        has(l.cells) ? [h("dt", null, "Cases"), h("dd", null, l.cells.map((c, i) => [i ? "; " : "", h("a", { href: "#" + x.m.id + "/state/" + c.state }, (x.ev.get(c.event) || { name: c.event }).name + " in " + (x.st.get(c.state) || { name: c.state }).name)]))] : null,
+        has(l.clearedBy) ? [h("dt", null, "Cleared by"), h("dd", null, locs(l.clearedBy))] : null,
+        l.replay ? [h("dt", null, "Reproduced by"), h("dd", null, loc(l.replay))] : null,
+        q ? [h("dt", null, "Question"), h("dd", null, h("a", { href: "#" + q.id }, q.asks), q.answer == null ? h("span", { class: "muted" }, " (unanswered)") : null)] : null),
+      ref(x.m.id + "/" + l.id)));
+  return d;
+}
+function madeOf(x) {
+  const m = x.m;
+  const kinds = m.kinds || [];
+  const pic = PICS[m.id];
+  if (!has(m.carriers) && !has(m.writers) && !kinds.length && !pic) return null;
+  return h("section", { id: "made-of", "aria-labelledby": "mo-h" },
+    h("div", { class: "sec-head" }, h("h2", { id: "mo-h" }, "Where it lives in the code")),
+    h("div", { class: "grid2" },
+      h("div", { class: "card", style: "padding:16px;display:grid;gap:12px;align-content:start" },
+        has(m.carriers) ? h("div", null, h("h3", { style: "margin-bottom:6px" }, "What holds the state"), h("ul", { style: "margin:0;padding-inline-start:18px;display:grid;gap:6px" }, m.carriers.map((c) => h("li", null, c.what, " ", locs(c.at))))) : null,
+        has(m.writers) ? h("div", null, h("h3", { style: "margin-bottom:6px" }, "What changes it"), h("ul", { style: "margin:0;padding-inline-start:18px;display:grid;gap:6px" }, m.writers.map((w) => h("li", null, w.what, h("span", { class: "muted" }, " · " + w.by + " "), locs(w.at))))) : null),
+      kinds.length ? h("div", { class: "card", style: "padding:16px" }, h("h3", { style: "margin-bottom:6px" }, "Kinds of state bug considered"),
+        h("ul", { style: "margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:14px" }, kinds.map((k) => h("li", null, h("strong", null, k.kind[0].toUpperCase() + k.kind.slice(1)), ": ",
+          k.leads.length ? k.leads.map((id, i) => [i ? ", " : "", h("a", { href: "#" + m.id + "/" + id }, "lead " + id)]) : h("span", { class: "muted" }, k.none))))) : null),
+    pic ? h("details", { style: "margin-top:12px" }, h("summary", { style: "cursor:pointer;min-height:32px" }, "The generated picture of this machine"), h("div", { class: "pic card" }, cleanSvg(pic))) : null);
+}
+
+/* ---------- routing ---------- */
+function parse() {
+  const raw = decodeURIComponent(location.hash.slice(1));
+  if (!raw) return { view: "overview" };
+  if (raw === "questions") return { view: "overview", q: "all" };
+  if (/^Q[0-9]+$/.test(raw)) return { view: "overview", q: raw };
+  const parts = raw.split("/");
+  if (!MI.has(parts[0])) return { view: "overview", missing: raw };
+  const r = { view: "machine", m: parts[0] };
+  if (parts[1] === "state") r.state = parts[2];
+  else if (parts[1] === "run") r.run = parts[2];
+  else if (parts[1] === "walk") r.walk = true;
+  else if (parts[1]) r.lead = parts[1];
+  return r;
+}
+let skipScroll = false;
+function go(hash, keepScroll) { skipScroll = !!keepScroll; if (location.hash.slice(1) === hash) render(); else location.hash = hash; }
+function rerender() { const y = window.scrollY; const k = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null; render(true); window.scrollTo(0, y);
+  if (k) { const el = document.querySelector('[data-k="' + k + '"]'); if (el && !el.disabled) el.focus({ preventScroll: true }); else { const p = document.getElementById("panel"); if (p) { p.tabIndex = -1; p.focus({ preventScroll: true }); } } } }
+function render(soft) {
+  route = parse();
+  let content;
+  if (route.view === "machine") {
+    const x = MI.get(route.m);
+    if (uiMachine !== route.m) { uiMachine = null; }
+    content = (() => { if (uiMachine !== route.m) { uiMachine = route.m; Object.assign(ui, { mode: "explore", sel: null, walk: [], run: null, step: 0 }); }
+      if (!soft) {
+        if (route.state && x.st.has(route.state)) { ui.mode = "explore"; ui.sel = route.state; }
+        if (route.run && x.runs.some((r) => x.runKey(r) === route.run)) { const r = x.runs.find((r) => x.runKey(r) === route.run); if (r.checked && r.checked.path && r.checked.path.length) { if (ui.mode !== "play" || ui.run !== route.run) { ui.mode = "play"; ui.run = route.run; ui.step = 0; } } }
+        if (route.walk) ui.mode = "walk";
+      }
+      return machineView(route.m); })();
+    document.title = x.m.name + " · " + LEDGER.project;
+  } else { content = overview(); document.title = "State machines · " + LEDGER.project; }
+  frame(content);
+  if (soft) return;
+  const ks = skipScroll; skipScroll = false;
+  let target = null;
+  if (route.view === "machine") {
+    const x = MI.get(route.m);
+    if (route.lead) { const d = document.getElementById("lead-" + route.lead); if (d) { d.open = true; target = d; } else { const r = document.getElementById("run-" + route.lead); if (r) target = r; } }
+    else if (route.run) { const x2 = x.runs.find((r) => x.runKey(r) === route.run); target = x2 && x2.checked && x2.checked.path && x2.checked.path.length ? document.getElementById("workbench") : document.getElementById("run-" + route.run); }
+  } else if (route.q && route.q !== "all") target = document.getElementById("q-" + route.q);
+  else if (route.q === "all") target = document.getElementById("questions");
+  if (ks) return;
+  if (target) { target.scrollIntoView({ block: "start" }); target.classList.add("target"); }
+  else window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", () => render());
+render();
+</script>
+</body>
+</html>
