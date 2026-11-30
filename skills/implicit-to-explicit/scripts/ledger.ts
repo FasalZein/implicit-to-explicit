@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { buildPage, machineMap, machineMermaid, parseStatechart, renderReport, splitStep, type PeleGraph } from "./build.ts";
 import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
 import { applyAnswers, changesSince, classify, outline } from "./agent.ts";
+import { merge, moduleName, scaffold } from "./scaffold.ts";
 import { generatedBase, validate, type Findings } from "./validate.ts";
 
 type J = Record<string, any>;
@@ -335,6 +336,53 @@ function changed(l: Loaded, io: Io, linesOnly: boolean): number {
   return hit ? 3 : 0;
 }
 
+// Writes the model of one machine from its table, and adds to the ledger what is absent.
+function scaffoldCmd(l: Loaded, io: Io, id: string | undefined): number {
+  const mi = l.ledger.machines?.findIndex((m: J) => m.id === id) ?? -1;
+  if (mi < 0) return io.err("scaffold: no machine " + JSON.stringify(id) + "\n"), 1;
+  const m = l.ledger.machines[mi];
+  const base = generatedBase(l.ledgerDir) + "/" + m.id;
+  const spec: string = m.model?.spec ?? base + "/" + moduleName(m.id) + ".tla";
+  const dir = spec.slice(0, spec.lastIndexOf("/"));
+  let sc;
+  try {
+    sc = scaffold(m, spec.slice(spec.lastIndexOf("/") + 1));
+  } catch (e) {
+    return io.err((e as Error).message + "\n"), 1;
+  }
+  const next = JSON.parse(JSON.stringify(l.ledger));
+  const nm = next.machines[mi];
+  nm.model ??= { spec, view: dir + "/view.mjs", bounds: "One instance of the machine, with the table's events only.", leavesOut: "What a table cannot hold: stored values, a second actor, a failure between two writes.", chartStates: [], rules: [], runs: [] };
+  nm.model.spec ??= spec;
+  nm.model.view ??= dir + "/view.mjs";
+  for (const c of sc.chartStates) if (!nm.model.chartStates.some((x: J) => x.label === c.label)) nm.model.chartStates.push(c);
+  for (const r of sc.rules) if (!nm.model.rules.some((x: J) => x.id === r.id)) nm.model.rules.push(r);
+  for (const r of sc.runs) if (!nm.model.runs.some((x: J) => x.config === r.config)) nm.model.runs.push(r);
+  // check the ledger as it will be, with the files about to be written counted as present
+  const planned = new Set(sc.files.map((f) => dir + "/" + f.name));
+  const exists = (p: string) => planned.has(p) || fs.statSync(path.join(l.root, p), { throwIfNoEntry: false })?.isFile() === true;
+  const errors = validate(next, { ledgerDir: l.ledgerDir, exists }).errors;
+  if (errors.length) {
+    printFindings({ errors, open: [] }, io, false);
+    return io.err("scaffold: the ledger would have " + errors.length + " errors; nothing written\n"), 1;
+  }
+  const texts: [string, string][] = [];
+  try {
+    for (const f of sc.files) {
+      const file = path.join(l.root, ...(dir + "/" + f.name).split("/"));
+      const old = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+      texts.push([file, merge(dir + "/" + f.name, old, f.comment, f.body, f.head, f.tail)]);
+    }
+  } catch (e) {
+    return io.err((e as Error).message + "\n"), 1;
+  }
+  for (const [file, text] of texts) writeIfChanged(file, text);
+  l.ledger = next;
+  save(l);
+  io.out("scaffold: wrote " + sc.files.map((f) => dir + "/" + f.name).join(", ") + "\n");
+  return 0;
+}
+
 function outlineCmd(l: Loaded, io: Io, ref: string | undefined): number {
   if (!guard(l, io, "outline")) return 1;
   try {
@@ -372,7 +420,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   const flags = new Set(rest.filter((x) => x.startsWith("--")));
   const mi = rest.indexOf("--machine");
   const only = mi >= 0 ? rest[mi + 1] : null;
-  const known = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answers"];
+  const known = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answers", "scaffold", "try"];
   if (!known.includes(cmd) || !file) {
     io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answers FILE ANSWERS\n");
     return 1;
@@ -398,6 +446,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   if (cmd === "report") return report(l, io);
   if (cmd === "page") return page(l, io);
   if (cmd === "changed") return changed(l, io, flags.has("--lines"));
+  if (cmd === "scaffold") return scaffoldCmd(l, io, rest[0]);
   if (cmd === "outline") return outlineCmd(l, io, rest[0]);
   if (cmd === "answers") return answersCmd(l, io, rest[0]);
   // all: each step reloads the ledger, so that it sees what the step before wrote
