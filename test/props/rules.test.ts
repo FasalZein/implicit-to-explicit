@@ -77,6 +77,8 @@ test("17 rule 5: a finding run needs a replayed lead with its rule in the same m
   hegel.test((tc) => {
     const { g, m } = modelledLedger(tc);
     const rule = m.model.rules.find((r: J) => r.kind === "rule").id;
+    // no lead of the drawn ledger replays this rule yet
+    m.leads = m.leads.filter((l: J) => l.rule !== rule);
     const rr = [{ rule, expect: "breaks" }];
     const proof = m.model.runs.find((x: J) => x.kind === "broken on purpose" && x.rules[0].rule === rule);
     m.model.runs.push({ config: "MC_finding.cfg", kind: "finding", rules: rr, checked: { ...proof.checked } });

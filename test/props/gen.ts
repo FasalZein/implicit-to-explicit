@@ -60,6 +60,23 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       m.leads.push({ id: "L10", kind: "a stuck state", text: words(tc, "lead text"), result: "question", mark: "read", question: "Q1" });
       questionLeads.push(id + "/L10");
     }
+    // findings, replay attempts of each outcome, and an assumption (review: the valid ledger reaches them)
+    if (withCells && tc.draw(gs.booleans(), "finding")) {
+      const f: J = { id: "L-found", kind: "events in another order", text: words(tc, "lead text"), result: "finding", mark: "replayed", replay: "tests/found.test.ts",
+        steps: [{ does: words(tc, "step"), at }], missing: { does: words(tc, "missing"), at }, harm: words(tc, "harm"),
+        attempt: { outcome: "reproduced", test: "tests/found.test.ts", harmShown: tc.draw(gs.booleans(), "harm shown") } };
+      if (treatment === "modelled") f.rule = "NoLost";
+      m.leads.push(f);
+    }
+    if (withCells && tc.draw(gs.booleans(), "refused")) {
+      m.leads.push({ id: "L-refused", kind: "a step that nothing checks", text: words(tc, "lead text"), result: "cleared", mark: "checked", clearedBy: [at],
+        attempt: { outcome: "refused by the code", test: "tests/refused.test.ts", at, harmShown: false } });
+    }
+    if (withCells && tc.draw(gs.booleans(), "assumed")) {
+      m.leads.push({ id: "L-assumed", kind: "check, then act", text: words(tc, "lead text"), result: "question", mark: "checked under an assumption", assumes: words(tc, "assumes"), question: "Q1",
+        attempt: { outcome: "could not build", why: words(tc, "why"), harmShown: false } });
+      questionLeads.push(id + "/L-assumed");
+    }
     m.cells = [];
     for (const s of m.states)
       for (const e of m.events) {
@@ -101,6 +118,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       }
       // a label that spans several states and lights none
       if (tc.draw(gs.booleans(), "null label")) chartStates.push({ label: "spans states", state: null, note: words(tc, "note") });
+      if (chartStates.length && tc.draw(gs.booleans(), "label lead")) chartStates[0].lead = "L1";
       const withChart = tc.draw(gs.booleans(), "chart");
       const checked = (rs: J[]) => ({
         engine: "TLC2 Version 2.19 (everystate 0.4.3)",
@@ -124,7 +142,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
     }
   }
   const questions: J[] = questionLeads.length
-    ? [{ id: "Q1", leads: questionLeads, asks: words(tc, "asks"), recommended: words(tc, "rec"), because: words(tc, "because"), at: [coverage[0].area + "/f.ts:3"], answer: null }]
+    ? [{ id: "Q1", leads: questionLeads, asks: words(tc, "asks"), ...(tc.draw(gs.booleans(), "options") ? { options: [{ id: "yes", text: words(tc, "option") }, { id: "no-way", text: words(tc, "option") }] } : {}), recommended: words(tc, "rec"), because: words(tc, "because"), at: [coverage[0].area + "/f.ts:3"], answer: null }]
     : [];
   return {
     ledger: { schema: "implicit-to-explicit/ledger@1", project: "shop", scope: words(tc, "scope"), commit: "abc1234", updated: "2026-11-30", coverage, machines, questions },

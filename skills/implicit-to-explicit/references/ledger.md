@@ -77,9 +77,9 @@ Values of outcome: `moves`, `refused`, `unspecified`, `cannot happen`, `not anal
 Fields of kind: `kind`, `leads`, `none*`.
 One entry for each kind and parity of `references/state-bugs.md`, named by its bold name in lower case ("a combination with no meaning", …, "cases"). `leads` lists lead ids; when it is `[]`, `none` says why this kind cannot occur here.
 
-Fields of lead: `id`, `kind`, `text`, `states?`, `cells?`, `result?`, `mark`, `assumes*`, `steps*`, `missing*`, `harm*`, `clearedBy*`, `replay*`, `rule?`, `question*`, `attempt*`.
+Fields of lead: `id`, `kind`, `text`, `states?`, `cells?`, `result*`, `mark`, `assumes*`, `steps*`, `missing*`, `harm*`, `clearedBy*`, `replay*`, `rule?`, `question*`, `attempt*`.
 - `states` and `cells` (each `{ state, event }`) name what the lead is about. Every "no meaning" state is in the `states` of a lead of its machine.
-- `result` may wait; its absence is open work.
+- `result` may wait, unless the lead has an `attempt`; its absence is open work.
 - "finding": needs `steps` (each `{ does, at }`, from an entry point), `missing` (`{ does, at }`), `harm`, and the mark "replayed" or "replayed (fault)".
 - "cleared": needs `clearedBy` (an at list) unless the mark is "checked".
 - "question": needs `question`; a finding may name one too. The question lists the lead in its `leads`, and the reverse.

@@ -245,6 +245,10 @@ export function renderReport(l: J, ledgerDir: string): string {
         if (ld.replay !== undefined) o.push("  - Replay: " + list([ld.replay]));
         if (ld.rule !== undefined) o.push("  - Rule: " + e(ld.rule));
         if (ld.question !== undefined) o.push("  - Question: " + e(ld.question));
+        if (ld.attempt) {
+          const a = ld.attempt;
+          o.push("  - Replay attempt: " + e(a.outcome) + (a.test !== undefined ? " " + list([a.test]) : "") + (a.at !== undefined ? ", refused at " + list([a.at]) : "") + (a.why !== undefined ? ". " + e(a.why) : "") + (a.harmShown ? ". The test asserts on the loss." : ". The test does not assert on the loss."));
+        }
       }
       o.push("");
     }
@@ -286,6 +290,7 @@ export function renderReport(l: J, ledgerDir: string): string {
   for (const q of l.questions) {
     o.push("### " + e(q.id) + ": " + e(q.asks), "");
     o.push("- Leads: " + q.leads.map(e).join(", "));
+    for (const op of q.options ?? []) o.push("- Option " + e(op.id) + ": " + e(op.text));
     o.push("- Recommended: " + e(q.recommended), "- Because: " + e(q.because));
     if (q.at) o.push("- At: " + list(q.at));
     o.push("- Answer: " + (q.answer === null ? "not answered" : e(q.answer)), "");

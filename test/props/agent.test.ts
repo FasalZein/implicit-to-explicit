@@ -74,7 +74,8 @@ test("attempt: rule 12 asks for one on a checked lead of a high-harm machine, an
     if (mark !== "checked") m.leads[0].clearedBy = [m.carriers[0].at[0]];
     const open12 = () => validate(g.ledger, ctxOf(g)).open.filter((o) => o.rule === 12 && o.path.startsWith("machines[0].leads"));
     const want = harm === "high" && mark !== "read" ? ["machines[0].leads[0].attempt"] : [];
-    if (show(open12().map((o) => o.path)) !== show(want)) throw new Error(harm + " " + mark + ": " + show(open12()));
+    // only L1 (leads[0]) is under test here; the drawn ledger's other leads have their own items
+    if (show(open12().filter((o) => o.path.startsWith("machines[0].leads[0].")).map((o) => o.path)) !== show(want)) throw new Error(harm + " " + mark + ": " + show(open12()));
     // a finding with harmShown false
     const { i } = withAttempt(g, "reproduced");
     m.leads[i].attempt.harmShown = false;
