@@ -19,5 +19,6 @@ Spec == Init /\ [][Next]_vars
 
 TypeOK == status \in {"waiting", "paid", "shipped", "cancelled"} /\ refunds \in 0..2
 RefundedOnce == refunds <= 1
+NeverShips == status /= "shipped"
 NotShippedAndCancelled == status \in {"waiting", "paid", "shipped", "cancelled"}
 ====

@@ -2,36 +2,89 @@
 type J = Record<string, any>;
 
 // ---------- pictures ----------
-export function machineConfig(m: J): J {
-  const states: J = {};
-  const nameOf = new Map<string, string>();
-  for (const s of m.states) nameOf.set(s.id, s.name);
-  const eventName = new Map<string, string>();
-  for (const e of m.events) eventName.set(e.id, e.name);
-  const leadText = new Map<string, string>();
-  for (const l of m.leads ?? []) leadText.set(l.id, l.text);
-  const start = m.states.find((s: J) => s.kind === "start");
-  const out = new Set<string>();
-  for (const s of m.states) {
-    const node: J = { id: s.id, description: s.means };
-    if (s.kind === "no meaning") node.tags = ["no meaning"];
-    states[s.name] = node;
-  }
-  for (const c of m.cells) {
+// Mermaid reads ":", ";", "#", "-->", newlines and more as syntax. Every character other than a
+// letter, a digit or a space is written as a Mermaid entity code (#<code point>;), which Pele decodes.
+export function mermaidText(s: string): string {
+  return [...s].map((c) => (/[\p{L}\p{N} ]/u.test(c) && c !== "#" ? c : "#" + (c.codePointAt(0) as number) + ";")).join("");
+}
+
+export type Arrow = { from: string; to: string; events: string[]; undecided: boolean };
+export type MachineDiagram = { text: string; nodes: Map<string, string>; arrows: Map<string, Arrow> };
+const pairKey = (a: string, b: string) => a + "\u0000" + b;
+
+// The machine as a Mermaid stateDiagram-v2: one node per state except 'broken only', one arrow per
+// pair of states that a 'moves' or 'unspecified' result joins, none for a result that stays put.
+export function machineMermaid(m: J): MachineDiagram {
+  const node = new Map<string, string>(); // state id -> Mermaid id
+  const nodes = new Map<string, string>(); // Mermaid id -> state id
+  m.states.forEach((s: J, i: number) => {
+    if (s.kind === "broken only") return;
+    node.set(s.id, "s" + i);
+    nodes.set("s" + i, s.id);
+  });
+  const eventName = new Map<string, string>(m.events.map((e: J) => [e.id, e.name]));
+  const arrows = new Map<string, Arrow>();
+  const undecidedEvents = new Map<string, Set<string>>();
+  for (const c of m.cells)
     for (const r of c.results) {
-      if (r.outcome !== "moves" && r.outcome !== "unspecified") continue;
-      const node = states[nameOf.get(c.state) as string];
-      node.on ??= {};
-      const key = eventName.get(c.event) as string;
-      const t: J = { target: "#" + r.to };
-      if (r.when !== undefined) t.guard = r.when;
-      if (r.outcome === "unspecified") t.actions = ["unspecified: " + leadText.get(r.lead)];
-      (node.on[key] ??= []).push(t);
-      out.add(c.state);
+      if ((r.outcome !== "moves" && r.outcome !== "unspecified") || r.to === c.state) continue;
+      const k = pairKey(c.state, r.to);
+      if (!arrows.has(k)) {
+        arrows.set(k, { from: c.state, to: r.to, events: [], undecided: false });
+        undecidedEvents.set(k, new Set());
+      }
+      const a = arrows.get(k) as Arrow;
+      if (!a.events.includes(c.event)) a.events.push(c.event);
+      if (r.outcome === "unspecified") {
+        a.undecided = true;
+        (undecidedEvents.get(k) as Set<string>).add(c.event);
+      }
     }
+  const o = ["stateDiagram-v2", "  direction LR", "  classDef nomeaning fill:#fff3e6,stroke:#e8730c", "  classDef end stroke-width:3px"];
+  for (const s of m.states) if (node.has(s.id)) o.push("  " + node.get(s.id) + ": " + mermaidText(s.name));
+  const start = m.states.find((s: J) => s.kind === "start");
+  if (start) o.push("  [*] --> " + node.get(start.id));
+  for (const [k, a] of arrows) {
+    const label = a.events.map((ev) => mermaidText(eventName.get(ev) as string) + ((undecidedEvents.get(k) as Set<string>).has(ev) ? " (nobody decided)" : "")).join("<br/>");
+    o.push("  " + node.get(a.from) + " --> " + node.get(a.to) + ": " + label);
   }
-  for (const s of m.states) if (s.kind === "end" && !out.has(s.id)) states[s.name].type = "final";
-  return { id: m.id, initial: start.name, states };
+  for (const s of m.states) {
+    if (s.kind === "no meaning") o.push("  class " + node.get(s.id) + " nomeaning");
+    if (s.kind === "end") o.push("  class " + node.get(s.id) + " end");
+  }
+  return { text: o.join("\n") + "\n", nodes, arrows };
+}
+
+export type PeleGraph = { nodes: string[]; edges: { id: string; start: string; end: string }[] };
+export type MachineMap = { svg: string; nodes: Record<string, string>; edges: { id: string; from: string; to: string; events: string[]; undecided: boolean }[] };
+
+// The page's map of one machine, taken from the graph Pele reports and checked against the SVG it drew.
+// Throws when Pele lost or added a node or an arrow: there is no partial picture.
+export function machineMap(machineId: string, d: MachineDiagram, graph: PeleGraph, svg: string): MachineMap {
+  const fail = (what: string) => {
+    throw new Error("picture of machine " + JSON.stringify(machineId) + ": " + what);
+  };
+  const inSvg = (id: string) => svg.includes('data-id="' + id + '"');
+  const nodes: Record<string, string> = {};
+  for (const [mid, sid] of d.nodes) {
+    if (!graph.nodes.includes(mid) || !inSvg(mid)) fail("the renderer dropped the state " + JSON.stringify(sid));
+    nodes[mid] = sid;
+  }
+  const edges: MachineMap["edges"] = [];
+  const seen = new Set<string>();
+  for (const e of graph.edges) {
+    if (e.start === "root_start") continue;
+    const from = d.nodes.get(e.start);
+    const to = d.nodes.get(e.end);
+    const a = from !== undefined && to !== undefined ? d.arrows.get(pairKey(from, to)) : undefined;
+    if (!a || seen.has(pairKey(a.from, a.to))) fail("the renderer drew an arrow the machine does not have: " + e.start + " to " + e.end);
+    const arrow = a as Arrow;
+    seen.add(pairKey(arrow.from, arrow.to));
+    if (!inSvg(e.id)) fail("the renderer dropped the arrow " + JSON.stringify(e.id));
+    edges.push({ id: e.id, from: arrow.from, to: arrow.to, events: [...arrow.events], undecided: arrow.undecided });
+  }
+  if (seen.size !== d.arrows.size) fail("the renderer dropped " + (d.arrows.size - seen.size) + " of " + d.arrows.size + " arrows");
+  return { svg, nodes, edges };
 }
 
 // ---------- /statechart output ----------
@@ -44,7 +97,7 @@ export type Parsed = {
 };
 
 export function parseStatechart(report: string, tlcOut: string): Parsed {
-  const engine = (tlcOut.split("\n")[0] ?? "").trim();
+  const engine = tlcOut.split("\n")[0].replace(/\r$/, "");
   if (engine === "") throw new Error("parse tlc.out: the first line is empty");
   const reached = /TLC reached ([0-9,]+) states?/.exec(report);
   if (!reached) throw new Error("parse report.md: no line \"TLC reached N states\"");
@@ -119,7 +172,7 @@ export function renderReport(l: J, ledgerDir: string): string {
   o.push("## Coverage", "");
   const cov = [...l.coverage.filter((c: J) => c.read !== "in full"), ...l.coverage.filter((c: J) => c.read === "in full")];
   for (const c of cov) {
-    o.push("- **" + e(c.read) + "**: " + e(c.area) + " (" + c.files + " files, by " + e(c.by) + ")" + (c.note !== undefined ? ". " + e(c.note) : "") + (c.machines.length ? " Machines: " + c.machines.map(e).join(", ") : " No machine found."));
+    o.push("- **" + e(c.read) + "**: " + e(c.area) + (c.inScope ? "" : ", outside the scope") + " (" + c.files + " files, by " + e(c.by) + ")" + (c.note !== undefined ? ". " + e(c.note) : "") + (c.machines.length ? " Machines: " + c.machines.map(e).join(", ") : " No machine found."));
   }
   o.push("");
   l.machines.forEach((m: J, i: number) => {
@@ -127,8 +180,8 @@ export function renderReport(l: J, ledgerDir: string): string {
     o.push("- Treatment: " + e(m.treatment) + (m.why !== undefined ? ". " + e(m.why) : ""));
     o.push("- What a user loses: " + e(m.loss));
     if (m.scores) o.push("- Scores: harm " + e(m.scores.harm) + ", interleavings " + m.scores.interleavings + ", no-meaning states " + m.scores.noMeaning + ", modules " + m.scores.modules);
-    if (m.picture !== undefined) o.push("- Picture: [" + e(m.id) + "](" + link(m.picture) + ")");
     o.push("");
+    if (m.cells?.length) o.push("```mermaid", machineMermaid(m).text.trimEnd(), "```", "");
     if (m.carriers?.length || m.writers?.length) {
       o.push("### Carriers and writers", "");
       for (const c of m.carriers ?? []) o.push("- Carrier: " + e(c.what) + " at " + list(c.at));
@@ -194,7 +247,7 @@ export function renderReport(l: J, ledgerDir: string): string {
       const md = m.model;
       o.push("### Model", "", "- Spec: [" + e(md.spec.split("/").pop()) + "](" + link(md.spec) + "), view: [" + e(md.view.split("/").pop()) + "](" + link(md.view) + ")");
       o.push("- Bounds: " + e(md.bounds), "- Leaves out: " + e(md.leavesOut));
-      o.push("- Chart states: " + md.chartStates.map((c: J) => e(c.label) + " → " + e(c.state)).join("; "), "");
+      o.push("- Chart states: " + md.chartStates.map((c: J) => e(c.label) + " → " + (c.state === null ? "no single state (" + e(c.note) + ")" : e(c.state)) + (c.lead !== undefined ? ", lead " + e(c.lead) : "")).join("; "), "");
       for (const r of md.rules) o.push("- Rule **" + e(r.id) + "** (" + e(r.kind) + "): " + e(r.says));
       o.push("");
       for (const run of md.runs) {
@@ -208,7 +261,7 @@ export function renderReport(l: J, ledgerDir: string): string {
           const c = run.checked;
           o.push("- Engine " + e(c.engine) + ", " + c.states + " distinct states");
           o.push(c.chart !== null ? "- Chart: [" + e(run.config) + "](" + link(c.chart) + ")" : "- No chart: " + e(c.chartNote));
-          if (c.path.length) {
+          if (c.path?.length) {
             o.push("", "Bug path:", "");
             c.path.forEach((s: J, k: number) => o.push(k + 1 + ". " + (s.step !== null ? e(s.step) + ": " : "") + e(s.label) + " (" + e(s.state) + ")"));
           }

@@ -59,7 +59,8 @@ test("17 rule 5: a finding run needs a replayed lead with its rule in the same m
     const { g, m } = modelledLedger(tc);
     const rule = m.model.rules.find((r: J) => r.kind === "rule").id;
     const rr = [{ rule, expect: "breaks" }];
-    m.model.runs.push({ config: "MC_finding.cfg", kind: "finding", rules: rr, checked: { ...m.model.runs[1].checked } });
+    const proof = m.model.runs.find((x: J) => x.kind === "broken on purpose" && x.rules[0].rule === rule);
+    m.model.runs.push({ config: "MC_finding.cfg", kind: "finding", rules: rr, checked: { ...proof.checked } });
     expectOnly(keys(validate(g.ledger, ctxOf(g)).errors), "5 machines[0].model.runs[" + (m.model.runs.length - 1) + "]");
     m.leads.push({ id: "L3", kind: "k", text: "t", result: "cleared", mark: "replayed", replay: "tests/x.test.ts", clearedBy: [m.carriers[0].at[0]], rule });
     if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error(show(validate(g.ledger, ctxOf(g)).errors));
@@ -83,8 +84,10 @@ test("18 run.rules: two breaks, a rule twice, an unknown rule", () =>
 test("19 rule 7: a verdict mismatch names machine, config and rule; an unknown label names the label", () =>
   hegel.test((tc) => {
     const { g, m } = modelledLedger(tc);
-    const c = m.model.runs[0].checked;
-    if (tc.draw(gs.booleans(), "verdict")) {
+    const verdictCase = tc.draw(gs.booleans(), "verdict");
+    // a verdict case uses the code run; a label case uses a run that breaks, so that it has a path
+    const c = verdictCase ? m.model.runs[0].checked : m.model.runs[1].checked;
+    if (verdictCase) {
       c.verdicts[0].verdict = "breaks";
       const e = validate(g.ledger, ctxOf(g)).errors;
       if (e.length !== 1 || !e[0].message.includes('"' + m.id + '"') || !e[0].message.includes('"MC_code.cfg"') || !e[0].message.includes('"' + c.verdicts[0].rule + '"')) throw new Error(show(e));
@@ -100,11 +103,14 @@ test("21 rule 11: type and deadlock never; a rule holding on code needs a broken
     const { g, m } = modelledLedger(tc);
     const open11 = () => validate(g.ledger, ctxOf(g)).open.filter((o) => o.rule === 11 && o.path.startsWith("machines[0]"));
     if (open11().length) throw new Error("clean ledger has rule 11 items");
+    // only the code run: each rule and the deadlock rule lack a broken-on-purpose run, the reaches-only
+    // rule now has no run at all, and the machine has no reaches run; a type rule is never open work
     m.model.runs = m.model.runs.slice(0, 1);
-    const n = m.model.rules.filter((r: J) => r.kind === "rule").length;
-    if (open11().length !== n) throw new Error("want " + n + " got " + open11().length);
+    const n = m.model.rules.filter((r: J) => r.kind === "rule" || r.kind === "deadlock").length + 1;
+    if (open11().length !== n) throw new Error("want " + n + " got " + show(open11()));
     m.model.runs = [];
-    if (open11().length !== n) throw new Error("no code run: want " + n);
+    const n2 = m.model.rules.filter((r: J) => r.kind === "rule").length + 1;
+    if (open11().length !== n2) throw new Error("no code run: want " + n2 + " got " + show(open11()));
   }));
 
 test("23 rule 14: the longest area decides, for modelled machines only", () =>

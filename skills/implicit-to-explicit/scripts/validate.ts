@@ -15,23 +15,23 @@ type J = Record<string, unknown>;
 export const SCHEMA = "implicit-to-explicit/ledger@1";
 export const BY = ["user action", "request", "worker", "webhook", "timer", "startup", "deploy", "configuration", "crash", "other code"];
 export const ENUMS = {
-  read: ["in full", "in part", "searched", "not read"],
+  read: ["in full", "in part", "searched", "not read", "cited lines"],
   coverageBy: ["agent", "helper"],
   treatment: ["modelled", "left as is", "verify skill", "pending"],
   harm: ["high", "medium", "low"],
-  stateKind: ["start", "normal", "end", "no meaning"],
+  stateKind: ["start", "normal", "end", "no meaning", "broken only"],
   outcome: ["moves", "refused", "unspecified", "cannot happen", "not analysed"],
   leadResult: ["finding", "cleared", "question"],
   mark: ["read", "read (helper)", "checked", "checked under an assumption", "replayed", "replayed (fault)"],
   ruleKind: ["rule", "type", "deadlock"],
-  runKind: ["code", "finding", "lead", "broken on purpose", "possible fix"],
+  runKind: ["code", "finding", "reaches", "lead", "broken on purpose", "possible fix"],
   expect: ["holds", "breaks"],
   verdict: ["holds", "breaks", "not checked"],
   verifyResult: ["pass", "fail"],
 };
 export const KEYS: Record<string, string[]> = {
   top: ["schema", "project", "scope", "commit", "updated", "coverage", "machines", "questions"],
-  coverage: ["area", "files", "read", "by", "note", "machines"],
+  coverage: ["area", "inScope", "files", "read", "by", "note", "machines"],
   machine: ["id", "name", "loss", "treatment", "why", "scores", "carriers", "writers", "states", "events", "cells", "kinds", "leads", "model", "verify", "picture"],
   scores: ["harm", "interleavings", "noMeaning", "modules"],
   carrier: ["what", "at"],
@@ -46,7 +46,7 @@ export const KEYS: Record<string, string[]> = {
   step: ["does", "at"],
   missing: ["does", "at"],
   model: ["spec", "view", "bounds", "leavesOut", "chartStates", "rules", "runs"],
-  chartState: ["label", "state"],
+  chartState: ["label", "state", "note", "lead"],
   rule: ["id", "kind", "says"],
   run: ["config", "kind", "differs", "rules", "checked"],
   runRule: ["rule", "expect"],
@@ -238,7 +238,7 @@ export function validate(input: unknown, ctx: Context): Findings {
   };
   fix(errors, 0);
 
-  const coverage: { area: string; read: string | null }[] = [];
+  const coverage: { area: string; read: string | null; inScope: boolean }[] = [];
   const covList = arr(top, "coverage", "$") ?? [];
   const machineIdsDeclared = new Set<string>();
   const rawMachines = (Array.isArray(top.machines) ? top.machines : []) as unknown[];
@@ -248,8 +248,10 @@ export function validate(input: unknown, ctx: Context): Findings {
     const o = obj(c, p, KEYS.coverage);
     if (!o) return;
     const area = path(o, "area", p, false);
+    bool(o, "inScope", p);
     int(o, "files", p);
     const read = en(o, "read", p, ENUMS.read);
+    if (read === "cited lines" && o.inScope !== false) err(1, p + ".read", "\"cited lines\" is only for an area outside the scope (inScope false)");
     en(o, "by", p, ENUMS.coverageBy);
     if (read !== null && read !== "in full") {
       if (!has(o, "note")) err(1, p + ".note", "missing: required when read is " + show(read));
@@ -259,7 +261,7 @@ export function validate(input: unknown, ctx: Context): Findings {
     ms.forEach((m, j) => {
       if (typeof m !== "string" || !machineIdsDeclared.has(m)) err(2, p + ".machines[" + j + "]", "no machine " + show(m));
     });
-    if (area !== null) coverage.push({ area, read });
+    if (area !== null) coverage.push({ area, read, inScope: o.inScope !== false });
   });
   unique(covList.flatMap((c, i) => (isObj(c) && typeof c.area === "string" ? [{ v: c.area, p: "coverage[" + i + "].area" }] : [])), "area");
 
@@ -328,6 +330,7 @@ export function validate(input: unknown, ctx: Context): Findings {
     unique(stateList.flatMap((s, i) => (isObj(s) && typeof s.id === "string" ? [{ v: s.id, p: p + ".states[" + i + "].id" }] : [])), "state id");
     unique(stateList.flatMap((s, i) => (isObj(s) && typeof s.name === "string" ? [{ v: s.name, p: p + ".states[" + i + "].name" }] : [])), "state name");
     const events = new Set<string>();
+    let creator: string | null = null;
     const eventList = list("events");
     eventList.forEach((e, i) => {
       const q = p + ".events[" + i + "]";
@@ -337,6 +340,10 @@ export function validate(input: unknown, ctx: Context): Findings {
       str(o, "name", q, true);
       en(o, "by", q, BY);
       bool(o, "creates", q);
+      if (o.creates === true) {
+        if (creator !== null) err(1, q + ".creates", "at most one event creates the entity; " + show(creator) + " already does");
+        else creator = String(o.id);
+      }
       if (id !== null) events.add(id);
     });
     unique(eventList.flatMap((s, i) => (isObj(s) && typeof s.id === "string" ? [{ v: s.id, p: p + ".events[" + i + "].id" }] : [])), "event id");
@@ -380,7 +387,11 @@ export function validate(input: unknown, ctx: Context): Findings {
         if (outcome === null) return;
         if (outcome === "moves" || outcome === "unspecified") {
           if (need(ro, "to", rq, "required for " + show(outcome))) stateRef(ro.to, rq + ".to");
+          // the code never reaches a 'broken only' state, so no drawn arrow leads to it or from it
+          if (states.get(ro.to as string)?.kind === "broken only") err(2, rq + ".to", "a result cannot reach the broken-only state " + show(ro.to));
+          if (states.get(o.state as string)?.kind === "broken only") err(2, rq + ".outcome", "a result cannot leave the broken-only state " + show(o.state));
         } else absent(ro, "to", rq, "a " + show(outcome) + " result goes nowhere");
+        if (ro.when === "otherwise" && j !== results.length - 1) err(1, rq + ".when", "\"otherwise\" is allowed only on the last result of a cell");
         if (results.length > 1 && !has(ro, "when")) err(1, rq + ".when", "missing: required when a cell has several results");
         str(ro, "when", rq, true, false);
         if (outcome !== "cannot happen" && outcome !== "not analysed" && !has(ro, "does")) err(1, rq + ".does", "missing: required for " + show(outcome));
@@ -471,6 +482,12 @@ export function validate(input: unknown, ctx: Context): Findings {
       }
     });
 
+    // rule 3: each 'broken only' state is the state of a chart label
+    stateList.forEach((s, i) => {
+      if (!isObj(s) || s.kind !== "broken only") return;
+      const cs = isObj(m.model) && Array.isArray(m.model.chartStates) ? m.model.chartStates : [];
+      if (!cs.some((c) => isObj(c) && c.state === s.id)) err(3, p + ".states[" + i + "]", "the broken-only state " + show(s.id) + " is the state of no chart label");
+    });
     // rule 3: each 'no meaning' state is named by a lead
     stateList.forEach((s, i) => {
       if (!isObj(s) || s.kind !== "no meaning") return;
@@ -495,7 +512,7 @@ export function validate(input: unknown, ctx: Context): Findings {
       if (has(o, "leads") && ls.length === 0 && !has(o, "none")) err(1, q + ".none", "missing: required when leads is []");
       str(o, "none", q, true, false);
     });
-    if (!lax) for (const k of KINDS) if (!kindsSeen.has(k)) todo(12, p + ".kinds", "no entry for the kind " + show(k));
+    if (treatment === "modelled") for (const k of KINDS) if (!kindsSeen.has(k)) todo(12, p + ".kinds", "no entry for the kind " + show(k));
 
     // model body
     if (model) {
@@ -504,7 +521,7 @@ export function validate(input: unknown, ctx: Context): Findings {
       path(model, "view", q, true);
       str(model, "bounds", q, true);
       str(model, "leavesOut", q, true);
-      const labels = new Map<string, string>();
+      const labels = new Map<string, string | null>();
       const csList = arr(model, "chartStates", q) ?? [];
       csList.forEach((c, i) => {
         const cq = q + ".chartStates[" + i + "]";
@@ -513,10 +530,19 @@ export function validate(input: unknown, ctx: Context): Findings {
         const label = str(o, "label", cq, true);
         // /statechart prints each path step on one line of report.md, so a label is one line
         if (label !== null && /[\r\n\u2028\u2029]/.test(label)) err(1, cq + ".label", "a chart label is one line: " + show(label));
-        if (need(o, "state", cq)) stateRef(o.state, cq + ".state");
+        if (need(o, "state", cq)) {
+          if (o.state === null) {
+            if (!has(o, "note")) err(1, cq + ".note", "missing: required when the label maps to no state");
+          } else {
+            stateRef(o.state, cq + ".state");
+            absent(o, "note", cq, "only a label that maps to no state has a note");
+          }
+        }
+        str(o, "note", cq, true, false);
+        if (has(o, "lead")) leadRef(o.lead, cq + ".lead");
         if (label !== null) {
           if (labels.has(label)) err(2, cq + ".label", "duplicate chart label " + show(label));
-          else labels.set(label, String(o.state));
+          else labels.set(label, o.state === null ? null : String(o.state));
         }
       });
       const rules = arr(model, "rules", q) ?? [];
@@ -533,6 +559,8 @@ export function validate(input: unknown, ctx: Context): Findings {
       unique(runs.flatMap((r, i) => (isObj(r) && typeof r.config === "string" ? [{ v: r.config, p: q + ".runs[" + i + "].config" }] : [])), "config");
       const codeRuns = new Map<string, string>(); // rule -> expect on a code run
       const brokenOnPurpose = new Set<string>();
+      const reachesRules = new Set<string>();
+      let hasReaches = false;
       runs.forEach((r, i) => {
         const rq = q + ".runs[" + i + "]";
         const o = obj(r, rq, KEYS.run);
@@ -562,7 +590,12 @@ export function validate(input: unknown, ctx: Context): Findings {
           }
           if (kind === "code" && ex !== null) codeRuns.set(id, ex);
           if (kind === "broken on purpose" && ex === "breaks") brokenOnPurpose.add(id);
+          if (kind === "reaches") reachesRules.add(id);
         });
+        if (kind === "reaches") {
+          hasReaches = true;
+          if (breaking === null) err(5, rq + ".rules", "a reaches run expects one rule to break: its path shows the outcome");
+        }
         if (kind === "finding") {
           if (breaking === null) err(5, rq + ".rules", "a finding run expects one rule to break");
           else {
@@ -581,6 +614,7 @@ export function validate(input: unknown, ctx: Context): Findings {
         int(co, "states", cq);
         const verdicts = arr(co, "verdicts", cq) ?? [];
         const seen = new Set<string>();
+        let mismatch = false;
         verdicts.forEach((v, j) => {
           const vq = cq + ".verdicts[" + j + "]";
           const vo = obj(v, vq, KEYS.verdict);
@@ -592,10 +626,13 @@ export function validate(input: unknown, ctx: Context): Findings {
           const where = "machine " + show(mid) + ", config " + show(config) + ", rule " + show(id);
           if (!expect.has(id)) err(7, vq + ".rule", "a verdict for a rule the run does not list: " + where);
           else if (verdict === "not checked") err(7, vq + ".verdict", "the checker did not check it: " + where);
-          else if (verdict !== expect.get(id)) err(7, vq + ".verdict", "verdict " + show(verdict) + " differs from expect " + show(expect.get(id)) + ": " + where);
+          else if (verdict !== expect.get(id)) {
+            mismatch = true;
+            err(7, vq + ".verdict", "verdict " + show(verdict) + " differs from expect " + show(expect.get(id)) + ": " + where);
+          }
         });
         for (const id of expect.keys()) if (!seen.has(id)) err(7, cq + ".verdicts", "no verdict for rule " + show(id) + " in machine " + show(mid) + ", config " + show(config));
-        const pathList = arr(co, "path", cq) ?? [];
+        const pathList = arr(co, "path", cq, false) ?? [];
         pathList.forEach((s, j) => {
           const sq = cq + ".path[" + j + "]";
           const so = obj(s, sq, KEYS.pathStep);
@@ -604,8 +641,15 @@ export function validate(input: unknown, ctx: Context): Findings {
           else if (so.step !== null) str(so, "step", sq, true);
           const label = str(so, "label", sq, true);
           if (label !== null && !labels.has(label)) err(7, sq + ".label", "the label " + show(label) + " is not in chartStates of " + show(mid) + " (config " + show(config) + ")");
-          if (need(so, "state", sq)) stateRef(so.state, sq + ".state");
+          if (need(so, "state", sq) && label !== null && labels.has(label) && so.state !== labels.get(label))
+            err(7, sq + ".state", "the label " + show(label) + " maps to " + show(labels.get(label)) + " in chartStates, not " + show(so.state));
         });
+        const breaksSome = verdicts.some((v) => isObj(v) && v.verdict === "breaks");
+        // a verdict that differs from its expect is the error to fix; the path follows from it
+        if (mismatch) {
+          // nothing more to report about the path
+        } else if (breaksSome && !has(co, "path")) err(1, cq + ".path", "missing: required when a rule breaks");
+        else if (!breaksSome && has(co, "path")) err(1, cq + ".path", "must be absent: no rule breaks");
         if (!has(co, "chart")) err(1, cq + ".chart", "missing: required (a path or null)");
         else if (co.chart === null) {
           if (!has(co, "chartNote")) err(1, cq + ".chartNote", "missing: required when chart is null");
@@ -614,12 +658,17 @@ export function validate(input: unknown, ctx: Context): Findings {
       });
       // rule 11
       rules.forEach((r, i) => {
-        if (!isObj(r) || r.kind !== "rule" || typeof r.id !== "string") return;
+        if (!isObj(r) || typeof r.id !== "string") return;
         const rq = q + ".rules[" + i + "]";
         const code = codeRuns.get(r.id);
-        if (code === undefined) todo(11, rq, "the rule " + show(r.id) + " has no run on the code");
-        else if (code === "holds" && !brokenOnPurpose.has(r.id)) todo(11, rq, "the rule " + show(r.id) + " holds on the code and has no \"broken on purpose\" run that expects it to break");
+        const brokenNeeded = code === "holds" && !brokenOnPurpose.has(r.id);
+        if (r.kind === "rule") {
+          // a rule that only 'reaches' runs list says a wanted outcome never happens; it is not a rule about the code
+          if (code === undefined && !reachesRules.has(r.id)) todo(11, rq, "the rule " + show(r.id) + " has no run on the code");
+          else if (brokenNeeded) todo(11, rq, "the rule " + show(r.id) + " holds on the code and has no \"broken on purpose\" run that expects it to break");
+        } else if (r.kind === "deadlock" && brokenNeeded) todo(11, rq, "the deadlock rule " + show(r.id) + " holds on the code and has no \"broken on purpose\" run that expects it to break");
       });
+      if (treatment === "modelled" && !hasReaches) todo(11, q + ".runs", "no \"reaches\" run shows that the model reaches a wanted outcome");
       void spec;
     }
 
@@ -644,18 +693,21 @@ export function validate(input: unknown, ctx: Context): Findings {
     }
     path(m, "picture", p, false, false);
 
-    // rule 8 and rule 14
+    // rule 8, and rule 14 once for each in-scope area not read in full that the machine cites
+    const reported = new Set<string>();
     for (const c of cites) {
       const a = areaOf(c.file, coverage);
       if (!a) err(8, c.path, "the file " + show(c.file) + " lies in no coverage area");
-      else if (treatment === "modelled" && a.read !== null && a.read !== "in full")
+      else if (treatment === "modelled" && a.inScope && a.read !== null && a.read !== "in full" && !reported.has(a.area)) {
+        reported.add(a.area);
         todo(14, c.path, "cites " + show(c.at) + " in the area " + show(a.area) + ", which was read " + show(a.read));
+      }
     }
 
     // rule 9
     if (cellList.length > 0 || treatment === "modelled") {
-      for (const s of states.keys())
-        for (const e of events) if (!pairs.has(s + "\u0000" + e)) todo(9, p + ".cells", "no cell for state " + show(s) + " and event " + show(e));
+      for (const [s, so] of states)
+        if (so.kind !== "broken only") for (const e of events) if (!pairs.has(s + "\u0000" + e)) todo(9, p + ".cells", "no cell for state " + show(s) + " and event " + show(e));
       cellList.forEach((c, i) => {
         if (!isObj(c) || !Array.isArray(c.results)) return;
         c.results.forEach((r, j) => {

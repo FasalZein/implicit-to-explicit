@@ -3,8 +3,9 @@ import { test } from "node:test";
 import * as fs from "node:fs";
 import * as hegel from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
-import { createMachine } from "xstate";
-import { machineConfig, renderReport, buildPage, parseStatechart, splitStep, esc } from "../../skills/implicit-to-explicit/scripts/build.ts";
+import * as pele from "pele";
+import { marked } from "marked";
+import { machineMermaid, machineMap, renderReport, buildPage, parseStatechart, splitStep } from "../../skills/implicit-to-explicit/scripts/build.ts";
 import { drawLedger } from "./gen.ts";
 
 type J = Record<string, any>;
@@ -12,100 +13,187 @@ const show = (x: unknown) => JSON.stringify(x);
 const TEMPLATE = fs.readFileSync(new URL("../../skills/implicit-to-explicit/assets/viewer.html", import.meta.url), "utf8");
 const drawn = (m: J) => m.cells.flatMap((c: J) => c.results.filter((r: J) => r.outcome === "moves" || r.outcome === "unspecified").map((r: J) => ({ c, r })));
 
-test("28 and 29 the config has one transition per drawn result, keyed by its own event", () =>
-  hegel.test((tc) => {
-    const g = drawLedger(tc, { minMachines: 1 });
-    for (const m of g.ledger.machines) {
-      if (!m.cells?.length) continue;
-      const cfg = machineConfig(m);
-      const name = (id: string, list: J[]) => (list.find((x) => x.id === id) as J).name;
-      const want = drawn(m).map(({ c, r }: J) => show([name(c.state, m.states), name(c.event, m.events), "#" + r.to, r.when ?? null])).sort();
-      const got: string[] = [];
-      for (const [sname, node] of Object.entries(cfg.states) as [string, J][])
-        for (const [ev, ts] of Object.entries(node.on ?? {}) as [string, J[]][]) for (const t of ts) got.push(show([sname, ev, t.target, t.guard ?? null]));
-      got.sort();
-      if (show(want) !== show(got)) throw new Error("want " + show(want) + "\ngot " + show(got));
-    }
-  }));
+// The real Pele of the development dependencies: the same version statechart/references/render.md names.
+const graphOf = (text: string) => {
+  const g = (pele.parse(text) as J).graph;
+  return { nodes: g.nodes.map((n: J) => n.id), edges: g.edges.map((e: J) => ({ id: e.id, start: e.start, end: e.end })) };
+};
+const svgOf = (text: string) => pele.render(text, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 }).svg as string;
+// expected arrows, computed from the ledger: pairs of different states joined by a drawn result
+function expectedArrows(m: J): Map<string, { events: Set<string>; undecided: boolean }> {
+  const out = new Map<string, { events: Set<string>; undecided: boolean }>();
+  for (const { c, r } of drawn(m)) {
+    if (r.to === c.state) continue;
+    const k = c.state + " " + r.to;
+    if (!out.has(k)) out.set(k, { events: new Set(), undecided: false });
+    const a = out.get(k) as { events: Set<string>; undecided: boolean };
+    a.events.add(c.event);
+    if (r.outcome === "unspecified") a.undecided = true;
+  }
+  return out;
+}
+const xmlText = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, "");
 
-test("30 every target resolves, in XState 5, to the intended state", () =>
+test("28, 29 and 30 picture: the map Pele reports has one arrow per pair of states, with exactly its events", () =>
   hegel.test((tc) => {
     const g = drawLedger(tc, { minMachines: 1 });
     for (const m of g.ledger.machines) {
       if (!m.cells?.length) continue;
-      const machine = createMachine(machineConfig(m) as any);
-      for (const s of m.states) {
-        const node = machine.getStateNodeById(s.id);
-        if (node.key !== s.name) throw new Error("node " + s.id + " has key " + node.key);
-        for (const [ev, ts] of node.transitions) for (const t of ts) for (const target of t.target ?? []) {
-          const ids = new Set(m.states.map((x: J) => x.id));
-          if (!ids.has(target.id)) throw new Error(ev + " resolves to " + target.id);
-        }
+      const d = machineMermaid(m);
+      const svg = svgOf(d.text);
+      const map = machineMap(m.id, d, graphOf(d.text), svg);
+      const want = expectedArrows(m);
+      const got = new Map(map.edges.map((e) => [e.from + " " + e.to, e]));
+      if (got.size !== want.size || map.edges.length !== want.size) throw new Error("arrows " + show([...got.keys()]) + " want " + show([...want.keys()]));
+      for (const [k, a] of want) {
+        const e = got.get(k);
+        if (!e || show([...a.events].sort()) !== show([...e.events].sort()) || e.undecided !== a.undecided) throw new Error("arrow " + k + ": " + show(e));
+        if (!svg.includes('data-id="' + e.id + '"')) throw new Error("edge id not in svg");
+      }
+      // the edge ids are the ones Pele draws for these two nodes: no assumed order
+      const byId = new Map(graphOf(d.text).edges.map((e: J) => [e.id, e]));
+      for (const e of map.edges) {
+        const pe = byId.get(e.id) as J;
+        if (map.nodes[pe.start] !== e.from || map.nodes[pe.end] !== e.to) throw new Error("edge " + e.id + " maps to the wrong states");
       }
     }
-  }));
+  }, { testCases: 60 }));
 
-test("31 and 32 state nodes: description, tag, final, initial, unspecified action of the same machine", () =>
+test("31 picture: one node per state except broken-only ones, showing the state's name; classes for no meaning and end", () =>
   hegel.test((tc) => {
     const g = drawLedger(tc, { minMachines: 1 });
     for (const m of g.ledger.machines) {
       if (!m.cells?.length) continue;
-      const cfg = machineConfig(m);
-      if (Object.keys(cfg.states).length !== m.states.length) throw new Error("node count");
-      if (cfg.initial !== m.states.find((s: J) => s.kind === "start").name) throw new Error("initial");
-      for (const s of m.states) {
-        const node = cfg.states[s.name];
-        if (node.id !== s.id || node.description !== s.means) throw new Error("node " + s.id);
-        if ((node.tags?.includes("no meaning") ?? false) !== (s.kind === "no meaning")) throw new Error("tag " + s.id);
-        const out = drawn(m).some(({ c }: J) => c.state === s.id);
-        if ((node.type === "final") !== (s.kind === "end" && !out)) throw new Error("final " + s.id);
+      const d = machineMermaid(m);
+      const svg = svgOf(d.text);
+      const map = machineMap(m.id, d, graphOf(d.text), svg);
+      const shown = m.states.filter((s: J) => s.kind !== "broken only");
+      if (show(Object.values(map.nodes).sort()) !== show(shown.map((s: J) => s.id).sort())) throw new Error("nodes " + show(map.nodes));
+      for (const [nid, sid] of Object.entries(map.nodes)) {
+        const s = m.states.find((x: J) => x.id === sid);
+        const node = new RegExp('<g class="pele-node pele-state([^"]*)" data-id="' + nid + '"[^>]*>([\\s\\S]*?)</g>').exec(svg);
+        if (!node) throw new Error("no node " + nid);
+        if (xmlText(node[2]) !== s.name.replace(/\s+/g, "")) throw new Error("node " + nid + " shows " + show(xmlText(node[2])) + " not " + show(s.name));
+        if (/\bnomeaning\b/.test(node[1]) !== (s.kind === "no meaning") || /\bend\b/.test(node[1]) !== (s.kind === "end")) throw new Error("class of " + sid + ": " + node[1]);
       }
-      const lead = m.leads.find((l: J) => l.id === "L1");
-      for (const node of Object.values(cfg.states) as J[])
-        for (const ts of Object.values(node.on ?? {}) as J[][])
-          for (const t of ts) if (t.actions && show(t.actions) !== show(["unspecified: " + lead.text])) throw new Error("action " + show(t.actions));
+      const start = m.states.find((s: J) => s.kind === "start");
+      if (!graphOf(d.text).edges.some((e: J) => e.start === "root_start" && map.nodes[e.end] === start.id)) throw new Error("start arrow");
     }
+  }, { testCases: 60 }));
+
+test("32 picture: each arrow's label lists its events' names, an undecided one marked", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1 });
+    for (const m of g.ledger.machines) {
+      if (!m.cells?.length) continue;
+      const d = machineMermaid(m);
+      const svg = svgOf(d.text);
+      const map = machineMap(m.id, d, graphOf(d.text), svg);
+      for (const e of map.edges) {
+        const lab = new RegExp('<g class="pele-edge-label" data-id="' + e.id + '"[^>]*>([\\s\\S]*?)</g>').exec(svg);
+        if (!lab) throw new Error("no label for " + e.id);
+        const text = xmlText(lab[1]);
+        const name = (id: string) => m.events.find((x: J) => x.id === id).name.replace(/\s+/g, "");
+        const undecided = (ev: string) => drawn(m).some(({ c, r }: J) => c.state === e.from && r.to === e.to && c.event === ev && r.outcome === "unspecified");
+        const want = e.events.map((ev) => name(ev) + (undecided(ev) ? "(nobodydecided)" : "")).join("");
+        if (text !== want) throw new Error("label " + show(text) + " want " + show(want));
+      }
+    }
+  }, { testCases: 60 }));
+
+test("no partial picture: a dropped arrow or node fails and names the machine", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1 });
+    const m = g.ledger.machines.find((x: J) => x.cells?.length && expectedArrows(x).size > 0);
+    tc.assume(m !== undefined);
+    const d = machineMermaid(m);
+    const graph = graphOf(d.text);
+    const drop = tc.draw(gs.booleans(), "drop node") ? "node" : "edge";
+    if (drop === "edge") graph.edges = graph.edges.filter((e: J) => e.start === "root_start" || e !== graph.edges.find((x: J) => x.start !== "root_start"));
+    else graph.nodes = graph.nodes.slice(1);
+    let msg = "";
+    try {
+      machineMap(m.id, d, graph, svgOf(d.text));
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    if (!msg.includes('"' + m.id + '"')) throw new Error("no failure naming the machine, got " + show(msg));
   }));
 
-test("41 report: every reader text of the ledger appears, escaped", () =>
+// Reader-text keys whose values the report prints (G19: every field except stored, schema and the tool paths).
+const READER = new Set(["scope", "project", "commit", "updated", "area", "note", "name", "loss", "why", "what", "means", "when", "does", "none", "kind", "text", "assumes", "harm", "bounds", "leavesOut", "label", "says", "differs", "chartNote", "inSync", "summary", "notCovered", "asks", "recommended", "because", "answer", "replay", "command", "engine"]);
+
+test("41 report: every printed field appears, only in its own machine's section, and nothing else is invented", () =>
   hegel.test((tc) => {
     const g = drawLedger(tc);
-    const md = renderReport(g.ledger, "docs");
-    const texts: string[] = [g.ledger.scope];
-    for (const m of g.ledger.machines) {
-      texts.push(m.name, m.loss);
-      for (const s of m.states ?? []) texts.push(s.name, s.means);
-      for (const e of m.events ?? []) texts.push(e.name);
-      for (const l of m.leads ?? []) texts.push(l.text);
-      for (const c of m.cells ?? []) for (const r of c.results) if (r.does) texts.push(r.does);
-      for (const r of m.model?.rules ?? []) texts.push(r.says, r.id);
-      for (const run of m.model?.runs ?? []) texts.push(esc(run.config));
+    let n = 0;
+    const owner = new Map<string, number>(); // token -> machine index, -1 outside machines
+    let current = -1;
+    const tokenize = (v: unknown, key: string): unknown => {
+      // enums, paths and agent fields stay as they are
+      if (typeof v === "string" && READER.has(key) && !["kind", "engine", "command", "replay", "area", "project", "commit", "updated"].includes(key)) {
+        const tok = "tok" + n++ + "x";
+        owner.set(tok, current);
+        return tok;
+      }
+      if (Array.isArray(v)) return v.map((x) => tokenize(x, key));
+      if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tokenize(x, k)]));
+      return v;
+    };
+    const l: J = { ...g.ledger };
+    l.scope = tokenize(l.scope, "scope");
+    l.machines = g.ledger.machines.map((m: J, i: number) => ((current = i), tokenize(m, "")));
+    current = -1;
+    l.questions = tokenize(g.ledger.questions, "");
+    l.coverage = tokenize(g.ledger.coverage, "");
+    const md = renderReport(l, "docs");
+    const found = new Set(md.match(/tok[0-9]+x/g) ?? []);
+    if (show([...found].sort()) !== show([...owner.keys()].sort())) throw new Error("missing " + show([...owner.keys()].filter((k) => !found.has(k)).slice(0, 5)) + " invented " + show([...found].filter((k) => !owner.has(k))));
+    const heads = [...md.matchAll(/^## [0-9]+\. .*$/gm)].map((x) => x.index as number);
+    const qs = md.indexOf("## Questions");
+    for (const [tok, mi] of owner) {
+      if (mi < 0) continue;
+      const lo = heads[mi];
+      const hi = mi + 1 < heads.length ? heads[mi + 1] : qs;
+      for (const x of md.matchAll(new RegExp(tok, "g"))) if ((x.index as number) < lo || (x.index as number) > hi) throw new Error(tok + " of machine " + mi + " outside its section");
     }
-    for (const q of g.ledger.questions) texts.push(q.asks, q.recommended, q.because);
-    for (const t of texts) if (!md.includes(t.startsWith("MC") ? t : esc(t))) throw new Error("missing " + show(t));
   }));
 
-test("42 and 43 report: hostile text cannot break a table row or add raw HTML", () =>
+// what a reader sees of a Markdown cell or text: escapes undone, <br> as a line break
+const seen = (raw: string) => raw.replace(/<br>/g, "\n").replace(/\\([\\`*_[\]|#$~])/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#xFFFD;/g, "\uFFFD").replace(/&amp;/g, "&");
+const flat = (s: string) => s.replace(/\r\n|\r|\u2028|\u2029/g, "\n").split("\u0000").join("\uFFFD");
+
+test("42 and 43 report: a GFM parser finds each table whole and no HTML from ledger text", () =>
   hegel.test((tc) => {
     const g = drawLedger(tc, { minMachines: 1 });
     const md = renderReport(g.ledger, "docs");
-    for (const m of g.ledger.machines) {
-      if (!m.cells?.length) continue;
-      const header = md.split("\n").find((l) => l.startsWith("| State | "));
-      if (!header) throw new Error("no table");
-    }
-    // a row is one line: the number of table lines equals header + rule + states for each machine
-    const rows = md.split("\n").filter((l) => l.startsWith("|")).length;
-    const want = g.ledger.machines.filter((m: J) => m.cells?.length).reduce((n: number, m: J) => n + 2 + m.states.length, 0);
-    if (rows !== want) throw new Error("table lines " + rows + " want " + want);
-    // unescaped pipes inside a row: count cells
-    for (const line of md.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| State"))) {
-      const cells = line.replace(/\\\\/g, "").replace(/\\\|/g, "").split("|").length - 2;
-      const m = g.ledger.machines.find((m: J) => m.cells?.length && cells === m.events.length + 1);
-      if (!m) throw new Error("row with " + cells + " cells: " + line);
-    }
-    const tags = md.match(/<[a-zA-Z!/][^>]*>?/g) ?? [];
-    for (const t of tags) if (t !== "<br>" && !/^<[^ >]*\.(svg|tla|mjs|md)>$/.test(t)) throw new Error("raw HTML " + show(t));
+    const tokens = marked.lexer(md);
+    const tables = tokens.filter((x) => x.type === "table") as J[];
+    const withTable = g.ledger.machines.filter((m: J) => m.cells?.length && m.events?.length);
+    if (tables.length !== withTable.length) throw new Error("tables " + tables.length + " want " + withTable.length);
+    withTable.forEach((m: J, i: number) => {
+      const tb = tables[i];
+      if (tb.header.length !== m.events.length + 1 || tb.rows.length !== m.states.length) throw new Error("table shape " + tb.header.length + "x" + tb.rows.length);
+      m.events.forEach((ev: J, k: number) => {
+        if (seen(tb.header[k + 1].text) !== flat(ev.name)) throw new Error("header " + show(tb.header[k + 1].text) + " for " + show(ev.name));
+      });
+      m.states.forEach((s: J, k: number) => {
+        if (seen(tb.rows[k][0].text) !== flat(s.name)) throw new Error("row " + show(tb.rows[k][0].text));
+        m.events.forEach((ev: J, j: number) => {
+          const c = m.cells.find((x: J) => x.state === s.id && x.event === ev.id);
+          const cell = seen(tb.rows[k][j + 1].text);
+          for (const r of c?.results ?? []) if (r.does !== undefined && !cell.includes(flat(r.does))) throw new Error("cell lacks " + show(r.does));
+        });
+      });
+    });
+    const walk = (ts: J[]) => {
+      for (const x of ts) {
+        if (x.type === "html" && x.raw !== "<br>") throw new Error("raw HTML " + show(x.raw));
+        for (const k of ["tokens", "items"]) if (Array.isArray(x[k])) walk(x[k]);
+        if (x.type === "table") for (const c of [...x.header, ...x.rows.flat()]) walk(c.tokens);
+      }
+    };
+    walk(tokens as J[]);
   }));
 
 const HOSTILE = gs.sampledFrom(["</script>", "</SCRIPT ", "</script/", "<!--", "<script>", "-->", "\u2028", "\u2029", "\u0000", "$&", "$'", "$" + "`", "$1", "$$", "plain"]);

@@ -1,21 +1,19 @@
 // ledger: check a ledger of implicit-to-explicit and generate its pictures, runs, report and page.
 // Usage: ledger <check|pictures|runs|report|page|all> FILE [--json] [--done] [--machine ID]
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildPage, machineConfig, parseStatechart, renderReport, splitStep } from "./build.ts";
+import { buildPage, machineMap, machineMermaid, parseStatechart, renderReport, splitStep, type PeleGraph } from "./build.ts";
 import { generatedBase, validate, type Findings } from "./validate.ts";
 
 type J = Record<string, any>;
 export type Tools = {
   // runs /statechart on a spec; writes report.md, tlc.out and maybe chart.mmd into out
   statechart: (spec: string, config: string, view: string, out: string) => Promise<{ status: number; output: string }>;
-  // renders an XState config file to an SVG file
-  renderMachine: (configFile: string, svgFile: string) => Promise<void>;
-  // renders Mermaid text to SVG text
-  renderChart: (mermaid: string) => Promise<string>;
+  // renders Mermaid text with Pele: the SVG text and the graph Pele drew (node ids, edge ids)
+  renderMermaid: (mermaid: string) => Promise<{ svg: string; graph: PeleGraph }>;
 };
 export type Io = { out: (s: string) => void; err: (s: string) => void };
 
@@ -31,38 +29,46 @@ function sh(cmd: string, args: string[], opts: { cwd?: string } = {}): Promise<{
   });
 }
 
-const PELE = "pele@1.9.0";
+const DEADLOCK = "NoDeadlock";
+const SIBLING = path.join(HERE, "..", "..", "statechart");
+const RENDER_MD = path.join(SIBLING, "references", "render.md");
+
+// One Pele version for the tool: the one statechart/references/render.md names. It is installed once
+// into a cache folder outside any repository; that first install needs the network.
 async function peleModule(): Promise<J> {
-  const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "implicit-to-explicit", "pele-1.9.0");
+  const text = fs.readFileSync(RENDER_MD, "utf8");
+  const v = /`pele@([0-9]+\.[0-9]+\.[0-9]+)`/.exec(text);
+  if (!v) throw new Error("find the Pele version: no `pele@X.Y.Z` in " + RENDER_MD);
+  const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "implicit-to-explicit", "pele-" + v[1]);
   const entry = path.join(dir, "node_modules", "pele", "dist", "pele.js");
   if (!fs.existsSync(entry)) {
     fs.mkdirSync(dir, { recursive: true });
     if (!fs.existsSync(path.join(dir, "package.json"))) fs.writeFileSync(path.join(dir, "package.json"), '{"private":true}\n');
-    const r = await sh("npm", ["install", "--no-audit", "--no-fund", "--no-save", PELE], { cwd: dir });
-    if (r.status !== 0) throw new Error("install " + PELE + " into " + dir + " failed:\n" + r.output);
+    const r = await sh("npm", ["install", "--no-audit", "--no-fund", "--no-save", "pele@" + v[1]], { cwd: dir });
+    if (r.status !== 0) throw new Error("install pele@" + v[1] + " into " + dir + " failed:\n" + r.output);
   }
   return import(entry);
 }
 
+// statechart/references/render.md: its colors go in a <style> element at the start of each SVG
+export function withColors(svg: string): string {
+  const css = /```css\n([\s\S]*?)```/.exec(fs.readFileSync(RENDER_MD, "utf8"));
+  if (!css) throw new Error("read the chart colors: no css block in " + RENDER_MD);
+  const open = svg.indexOf(">") + 1;
+  return svg.slice(0, open) + "<style>" + css[1] + "</style>" + svg.slice(open);
+}
+
 export const realTools: Tools = {
   statechart: (spec, config, view, out) => {
-    const script = path.join(HERE, "..", "..", "statechart", "scripts", "statechart");
+    const script = path.join(SIBLING, "scripts", "statechart");
     if (!fs.existsSync(script)) throw new Error("run /statechart: no sibling skill at " + script);
     return sh(script, [spec, "--config", config, "--view", view, "--out", out], { cwd: path.dirname(spec) });
   },
-  renderMachine: async (configFile, svgFile) => {
-    const r = await sh("npx", ["--yes", "statelyai@0.23.2", "render", configFile, "-o", svgFile]);
-    if (r.status !== 0) throw new Error("render " + configFile + " with statelyai@0.23.2 failed (exit " + r.status + "):\n" + r.output);
-  },
-  renderChart: async (mermaid) => {
+  renderMermaid: async (mermaid) => {
     const pele = await peleModule();
+    const graph = pele.parse(mermaid).graph;
     const svg: string = pele.render(mermaid, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 }).svg;
-    // statechart/references/render.md: its colors go in a <style> element at the start of each SVG
-    const renderMd = path.join(HERE, "..", "..", "statechart", "references", "render.md");
-    const css = /```css\n([\s\S]*?)```/.exec(fs.readFileSync(renderMd, "utf8"));
-    if (!css) throw new Error("read the chart colors: no css block in " + renderMd);
-    const open = svg.indexOf(">") + 1;
-    return svg.slice(0, open) + "<style>" + css[1] + "</style>" + svg.slice(open);
+    return { svg: withColors(svg), graph: { nodes: graph.nodes.map((n: J) => n.id), edges: graph.edges.map((e: J) => ({ id: e.id, start: e.start, end: e.end })) } };
   },
 };
 
@@ -130,16 +136,20 @@ async function pictures(l: Loaded, tools: Tools, io: Io): Promise<number> {
   for (const m of l.ledger.machines) {
     if (!m.cells || m.cells.length === 0) continue;
     const dir = abs(l, base + "/" + m.id);
-    for (const f of [m.id + ".machine.json", m.id + ".svg"]) fs.rmSync(path.join(dir, f), { force: true });
-    fs.mkdirSync(dir, { recursive: true });
-    const cfg = path.join(dir, m.id + ".machine.json");
-    fs.writeFileSync(cfg, JSON.stringify(machineConfig(m), null, 2) + "\n");
+    for (const f of [".mmd", ".svg", ".map.json"]) fs.rmSync(path.join(dir, m.id + f), { force: true });
+    const d = machineMermaid(m);
+    let map;
     try {
-      await tools.renderMachine(cfg, path.join(dir, m.id + ".svg"));
+      const r = await tools.renderMermaid(d.text);
+      map = machineMap(m.id, d, r.graph, r.svg);
     } catch (e) {
-      io.err("pictures: machine " + JSON.stringify(m.id) + ": " + (e as Error).message + "\n");
+      io.err("pictures: machine " + JSON.stringify(m.id) + ": " + (e as Error).message + "\n" + d.text);
       return 1;
     }
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, m.id + ".mmd"), d.text);
+    fs.writeFileSync(path.join(dir, m.id + ".svg"), map.svg);
+    fs.writeFileSync(path.join(dir, m.id + ".map.json"), JSON.stringify({ nodes: map.nodes, edges: map.edges }, null, 2) + "\n");
     m.picture = base + "/" + m.id + "/" + m.id + ".svg";
   }
   save(l);
@@ -174,6 +184,12 @@ async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promi
           continue;
         }
         const parsed = parseStatechart(fs.readFileSync(reportFile, "utf8"), fs.readFileSync(tlcFile, "utf8"));
+        // /statechart always checks for a deadlock; its verdict counts only when the run lists a deadlock rule
+        const kinds = new Map<string, string>(md.rules.map((x: J) => [x.id, x.kind]));
+        if (!run.rules.some((x: J) => kinds.get(x.rule) === "deadlock")) {
+          parsed.verdicts.delete(DEADLOCK);
+          parsed.paths.delete(DEADLOCK);
+        }
         if (parsed.stopped) {
           io.err(where + ": the checker stopped before it finished\n");
           status = 1;
@@ -207,21 +223,24 @@ async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promi
           }
           pathSteps.push({ step: split.step, label: split.label, state: labels.get(split.label) });
         });
-        const checked: J = { engine: parsed.engine, states: parsed.states, verdicts, path: pathSteps };
+        const checked: J = { engine: parsed.engine, states: parsed.states, verdicts };
+        if (verdicts.some((v: J) => v.verdict === "breaks")) checked.path = pathSteps;
         const mmd = path.join(scratch, "chart.mmd");
         const stem = run.config.replace(/\.cfg$/, "");
         if (fs.existsSync(mmd)) {
           const text = fs.readFileSync(mmd, "utf8");
-          let svg: string;
-          try {
-            svg = await tools.renderChart(text);
-          } catch (e) {
-            io.err(where + ": rendering the chart failed: " + (e as Error).message + "\n" + text + "\n");
-            return 1;
-          }
           writeIfChanged(path.join(charts, stem + ".mmd"), text);
-          writeIfChanged(path.join(charts, stem + ".svg"), svg);
-          checked.chart = base + "/" + m.id + "/charts/" + stem + ".svg";
+          try {
+            const svg = (await tools.renderMermaid(text)).svg;
+            writeIfChanged(path.join(charts, stem + ".svg"), svg);
+            checked.chart = base + "/" + m.id + "/charts/" + stem + ".svg";
+          } catch (e) {
+            // keep what the checker found; the ledger is written and the command exits 1
+            io.err(where + ": Pele could not draw the chart: " + (e as Error).message + "\n" + text + "\n");
+            status = 1;
+            checked.chart = null;
+            checked.chartNote = "Pele could not draw the chart that the checker wrote; its Mermaid text is kept beside the other charts.";
+          }
         } else {
           checked.chart = null;
           checked.chartNote =
@@ -247,7 +266,7 @@ function report(l: Loaded, io: Io): number {
 
 function page(l: Loaded, io: Io): number {
   if (!guard(l, io, "page")) return 1;
-  const pictures: J = {};
+  const maps: J = {};
   const charts: J = {};
   const read = (p: string): string | null => {
     const f = abs(l, p);
@@ -259,9 +278,11 @@ function page(l: Loaded, io: Io): number {
   };
   for (const m of l.ledger.machines) {
     if (m.picture !== undefined) {
-      const s = read(m.picture);
-      if (s === null) return 1;
-      pictures[m.id] = s;
+      const svg = read(m.picture);
+      const map = read(m.picture.replace(/\.svg$/, ".map.json"));
+      if (svg === null || map === null) return 1;
+      const { nodes, edges } = JSON.parse(map);
+      maps[m.id] = { svg, nodes, edges };
     }
     for (const run of m.model?.runs ?? [])
       if (run.checked && run.checked.chart !== null) {
@@ -270,9 +291,36 @@ function page(l: Loaded, io: Io): number {
         charts[m.id + "/" + run.config.replace(/\.cfg$/, "")] = s;
       }
   }
-  const html = buildPage(fs.readFileSync(TEMPLATE, "utf8"), { ledger: l.ledger, pictures, charts });
+  const html = buildPage(fs.readFileSync(TEMPLATE, "utf8"), { ledger: l.ledger, maps, charts });
   writeIfChanged(abs(l, generatedBase(l.ledgerDir) + "/index.html"), html);
   return 0;
+}
+
+// The machines that cite a line in a file that changed between the ledger's commit and the working tree.
+function changed(l: Loaded, io: Io): number {
+  if (!guard(l, io, "changed")) return 1;
+  const git = (args: string[]) => {
+    const r = spawnSync("git", args, { cwd: l.root, encoding: "utf8" });
+    if (r.status !== 0) throw new Error("git " + args.join(" ") + " failed: " + r.stderr);
+    return r.stdout.split("\n").filter((x) => x !== "");
+  };
+  const files = new Set([...git(["diff", "--name-only", l.ledger.commit, "--"]), ...git(["ls-files", "--others", "--exclude-standard"])]);
+  let found = 0;
+  for (const m of l.ledger.machines) {
+    const cited = new Set<string>();
+    const add = (at: string) => cited.add(at.replace(/:[0-9]+(-[0-9]+)?$/, ""));
+    JSON.stringify(m, (k, v) => {
+      if ((k === "at" || k === "clearedBy") && Array.isArray(v)) v.forEach(add);
+      else if (k === "at" && typeof v === "string") add(v);
+      return v;
+    });
+    const hit = [...cited].filter((f) => files.has(f)).sort();
+    if (hit.length) {
+      found++;
+      io.out(m.id + ": " + hit.join(", ") + "\n");
+    }
+  }
+  return found ? 3 : 0;
 }
 
 export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
@@ -280,7 +328,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   const flags = new Set(rest.filter((x) => x.startsWith("--")));
   const mi = rest.indexOf("--machine");
   const only = mi >= 0 ? rest[mi + 1] : null;
-  const known = ["check", "pictures", "runs", "report", "page", "all"];
+  const known = ["check", "pictures", "runs", "report", "page", "all", "changed"];
   if (!known.includes(cmd) || !file) {
     io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID]\n");
     return 1;
@@ -305,6 +353,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   if (cmd === "runs") return runs(l, tools, io, only ?? null);
   if (cmd === "report") return report(l, io);
   if (cmd === "page") return page(l, io);
+  if (cmd === "changed") return changed(l, io);
   // all: each step reloads the ledger, so that it sees what the step before wrote
   if (l.findings.errors.length) {
     printFindings(l.findings, io, false);

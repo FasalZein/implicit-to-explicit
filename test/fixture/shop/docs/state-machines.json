@@ -7,6 +7,7 @@
   "coverage": [
     {
       "area": "src/orders",
+      "inScope": true,
       "files": 3,
       "read": "in full",
       "by": "agent",
@@ -16,6 +17,7 @@
     },
     {
       "area": "src/jobs",
+      "inScope": true,
       "files": 2,
       "read": "in part",
       "by": "helper",
@@ -26,12 +28,24 @@
     },
     {
       "area": "src/gift-cards",
+      "inScope": true,
       "files": 1,
       "read": "searched",
       "by": "agent",
       "note": "Searched for status writes only.",
       "machines": [
         "gift-card"
+      ]
+    },
+    {
+      "area": "lib/payments.ts",
+      "inScope": false,
+      "files": 1,
+      "read": "cited lines",
+      "by": "agent",
+      "note": "Only the refund call that the cancel uses.",
+      "machines": [
+        "order"
       ]
     }
   ],
@@ -68,6 +82,13 @@
           "by": "user action",
           "at": [
             "src/orders/cancel.ts:3-25"
+          ]
+        },
+        {
+          "what": "the refund call that the cancel makes",
+          "by": "other code",
+          "at": [
+            "lib/payments.ts:12-20"
           ]
         }
       ],
@@ -192,7 +213,7 @@
             {
               "outcome": "unspecified",
               "to": "cancelled",
-              "when": "the refund call fails",
+              "when": "otherwise",
               "does": "Cancels the order and logs the failed refund.",
               "at": [
                 "src/orders/cancel.ts:19-25"
@@ -477,6 +498,11 @@
             "id": "NoDeadlock",
             "kind": "deadlock",
             "says": "Every state has a step out."
+          },
+          {
+            "id": "NeverShips",
+            "kind": "rule",
+            "says": "No order ever ships; the checker breaks it to show that an order can ship."
           }
         ],
         "runs": [
@@ -513,6 +539,17 @@
               {
                 "rule": "NoDeadlock",
                 "expect": "holds"
+              }
+            ]
+          },
+          {
+            "config": "MC_reaches_ships.cfg",
+            "kind": "reaches",
+            "differs": "Shows that an order can be paid and shipped.",
+            "rules": [
+              {
+                "rule": "NeverShips",
+                "expect": "breaks"
               }
             ]
           }

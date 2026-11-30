@@ -12,7 +12,7 @@ body { font: 15px/1.5 system-ui, sans-serif; margin: 2rem; max-width: 70rem; }
 </head>
 <body>
 <!-- Placeholder viewer. A designer replaces the markup, styles and script. The hand-over point stays:
-     the element below, its JSON shape { ledger, pictures, charts }, and one file that loads nothing from the network. -->
+     the element below, its JSON shape { ledger, maps, charts }, and one file that loads nothing from the network. -->
 <h1 id="title">State machines</h1>
 <main id="machines"></main>
 <script id="ledger-data" type="application/json"></script>
@@ -27,7 +27,7 @@ if (data.ledger) {
   for (const m of data.ledger.machines) {
     const s = el("section");
     s.append(el("h2", m.name + " (" + m.treatment + ")"), el("p", m.loss));
-    if (data.pictures[m.id]) s.append(svg(data.pictures[m.id]));
+    if (data.maps[m.id]) s.append(svg(data.maps[m.id].svg));
     for (const run of (m.model && m.model.runs) || []) {
       const key = m.id + "/" + run.config.replace(/\.cfg$/, "");
       s.append(el("h3", run.config));

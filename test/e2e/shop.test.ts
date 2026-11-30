@@ -6,7 +6,6 @@ import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { createMachine } from "xstate";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..");
 const STATECHART = process.env.STATECHART_SKILL ?? path.join(os.homedir(), ".agents", "skills", "statechart");
@@ -78,17 +77,24 @@ test("e2e 1: runs against the real /statechart equals the facts of its own repor
   fs.rmSync(dir, { recursive: true });
 });
 
-test("e2e 2: pictures renders with statelyai@0.23.2; the SVG prints names, not ids; XState loads the config", () => {
+test("e2e 2: pictures draws each machine with the cache's Pele: Mermaid text, SVG and an exact map", () => {
   const { dir, shop, ledger: file } = setup();
   const r = ledger(dir, ["pictures", file], shop);
   if (r.status !== 0) throw new Error(r.out);
-  const cfg = JSON.parse(fs.readFileSync(path.join(shop, "docs/state-machines/order/order.machine.json"), "utf8"));
-  createMachine(cfg);
-  const svg = fs.readFileSync(path.join(shop, "docs/state-machines/order/order.svg"), "utf8");
-  const text = svg.replace(/&amp;/g, "&").replace(/&#39;/g, "'");
-  for (const name of Object.keys(cfg.states)) if (!text.includes(name)) throw new Error("svg lacks state " + name);
-  for (const node of Object.values(cfg.states) as J[]) for (const ev of Object.keys(node.on ?? {})) if (!text.includes(ev)) throw new Error("svg lacks event " + ev);
-  if (/>\s*waiting\s*</.test(svg)) throw new Error("svg prints a state id");
+  const base = path.join(shop, "docs/state-machines/order/order");
+  const mmd = fs.readFileSync(base + ".mmd", "utf8");
+  const svg = fs.readFileSync(base + ".svg", "utf8");
+  const map = JSON.parse(fs.readFileSync(base + ".map.json", "utf8"));
+  if (!mmd.startsWith("stateDiagram-v2\n  direction LR\n")) throw new Error("mmd " + mmd);
+  // the reference: the ledger's own cells, read here independently of the tool
+  const m = JSON.parse(fs.readFileSync(file, "utf8")).machines[0];
+  const want = new Set<string>();
+  for (const c of m.cells) for (const x of c.results) if ((x.outcome === "moves" || x.outcome === "unspecified") && x.to !== c.state) want.add(c.state + ">" + x.to);
+  const got = new Set<string>(map.edges.map((x: J) => x.from + ">" + x.to));
+  if (JSON.stringify([...want].sort()) !== JSON.stringify([...got].sort())) throw new Error("edges " + [...got]);
+  for (const id of [...Object.keys(map.nodes), ...map.edges.map((x: J) => x.id)]) if (!svg.includes('data-id="' + id + '"')) throw new Error("svg lacks " + id);
+  for (const s of m.states) if (!svg.includes(">" + s.name + "<")) throw new Error("svg lacks the name " + s.name);
+  if (!svg.includes(".pele .bugPath rect")) throw new Error("svg has no render.md colors");
   fs.rmSync(dir, { recursive: true });
 });
 
@@ -107,7 +113,12 @@ test("e2e 5 and 6: all in a git worktree (.git is a file) writes a report and a 
   const block = html.split('<script id="ledger-data" type="application/json">')[1].split("</script>")[0];
   const data = JSON.parse(block);
   if (JSON.stringify(data.ledger) !== JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8")))) throw new Error("page ledger differs");
-  if (!data.pictures.order || !data.charts["order/MC_code"] || !data.charts["order/MC_finding_refunded_once"]) throw new Error("page maps " + Object.keys(data.charts));
+  if (!data.charts["order/MC_code"] || !data.charts["order/MC_finding_refunded_once"] || !data.charts["order/MC_reaches_ships"]) throw new Error("page charts " + Object.keys(data.charts));
+  if (Object.keys(data).join() !== "ledger,maps,charts" || Object.keys(data.maps).join() !== "order") throw new Error("page block keys " + Object.keys(data));
+  const onDisk = JSON.parse(fs.readFileSync(path.join(shop, "docs/state-machines/order/order.map.json"), "utf8"));
+  if (data.maps.order.svg !== fs.readFileSync(path.join(shop, "docs/state-machines/order/order.svg"), "utf8") || JSON.stringify({ nodes: data.maps.order.nodes, edges: data.maps.order.edges }) !== JSON.stringify(onDisk)) throw new Error("page map differs from the pictures");
+  // the report draws the machine as a Mermaid block, the same text as order.mmd
+  if (!md.includes("```mermaid\n" + fs.readFileSync(path.join(shop, "docs/state-machines/order/order.mmd"), "utf8") + "```")) throw new Error("report lacks the Mermaid block");
   const outside = html.replace(block, "");
   if (/https?:|@import|src=["']\/\//.test(outside)) throw new Error("network reference");
   const check = ledger(dir, ["check", file, "--done"], shop);

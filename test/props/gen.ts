@@ -6,7 +6,7 @@ import { KINDS } from "../../skills/implicit-to-explicit/scripts/kinds.ts";
 type J = Record<string, any>;
 
 // Chunks of hostile and non-ASCII reader text; joined with spaces so that no rule-6 token can form.
-const CHUNKS = ["shop", "Order", "é", "中文", "🙂", "שלום", "|", "`", "\\", "\n", "\r\n", "<", ">", "&", "*", "_", "[", "]", "#", "$", '"', "'", "</script>", "</SCRIPT ", "<!--", "-->", "$&", "$'", "$1", "$$", "\u2028", "\u2029", "API", "a < b", "TRUEST", "e-mail", "<img src=x onerror=alert(1)>", "&amp;"];
+const CHUNKS = ["shop", "Order", "é", "中文", "🙂", "שלום", "|", "`", "\\", "\n", "\r\n", "<", ">", "&", "*", "_", "[", "]", "#", "$", '"', "'", "</script>", "</SCRIPT ", "<!--", "-->", "$&", "$'", "$1", "$$", "\u2028", "\u2029", "API", "a < b", "TRUEST", "e-mail", "<img src=x onerror=alert(1)>", "&amp;", ":", ";", "-->", "%%", "[*]", "{", "}", "end", "<br/>", "#35;"];
 
 export function words(tc: TestCase, label = "text"): string {
   const parts = tc.draw(gs.arrays(gs.sampledFrom(CHUNKS), { minSize: 1, maxSize: 4 }), label);
@@ -25,9 +25,11 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
     const id = "m" + mi + (mi % 2 ? "-x" : "");
     const treatment = opts.modelled && mi === 0 ? "modelled" : tc.draw(gs.sampledFrom(["modelled", "left as is", "verify skill", "pending"]), "treatment");
     const area = "src/" + id;
-    coverage.push({ area, files: 1, read: "in full", by: "agent", machines: [id] });
+    coverage.push({ area, inScope: true, files: 1, read: "in full", by: "agent", machines: [id] });
     // a sibling area that is a string prefix of this one, to test segment-wise containment
-    coverage.push({ area: "src/" + id + "b", files: 1, read: "in part", by: "helper", note: words(tc, "note"), machines: [] });
+    coverage.push({ area: "src/" + id + "b", inScope: true, files: 1, read: "in part", by: "helper", note: words(tc, "note"), machines: [] });
+    // a single file outside the scope, of which only the cited lines were read
+    coverage.push({ area: "lib/" + id + ".ts", inScope: false, files: 1, read: "cited lines", by: "agent", note: words(tc, "note"), machines: [id] });
     const at = area + "/f.ts:1-2";
     const m: J = { id, name: words(tc, "name") + " #" + mi, loss: words(tc, "loss"), treatment };
     if (treatment !== "modelled") m.why = words(tc, "why");
@@ -35,7 +37,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
     if (treatment === "pending") continue;
     m.scores = { harm: "high", interleavings: 1, noMeaning: 0, modules: 1 };
     m.carriers = [{ what: words(tc, "what"), at: [at] }];
-    m.writers = [{ what: words(tc, "what"), by: "worker", at: [at] }];
+    m.writers = [{ what: words(tc, "what"), by: "worker", at: [tc.draw(gs.booleans(), "outside") ? "lib/" + id + ".ts:4" : at] }];
     const withCells = treatment !== "verify skill";
     const nStates = withCells ? tc.draw(gs.integers({ minValue: 1, maxValue: 5 }), "states") : 0;
     const nEvents = withCells ? tc.draw(gs.integers({ minValue: 1, maxValue: 4 }), "events") : 0;
@@ -67,7 +69,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
           const outcome = tc.draw(gs.sampledFrom(["moves", "refused", "unspecified", "cannot happen"]), "outcome");
           const r: J = { outcome };
           if (outcome === "moves" || outcome === "unspecified") r.to = "s" + tc.draw(gs.integers({ minValue: 0, maxValue: nStates - 1 }), "to");
-          if (n > 1) r.when = words(tc, "when") + " #" + k;
+          if (n > 1) r.when = k === n - 1 && tc.draw(gs.booleans(), "otherwise") ? "otherwise" : words(tc, "when") + " #" + k;
           if (outcome !== "cannot happen") r.does = words(tc, "does");
           if (outcome !== "cannot happen") r.at = [at];
           if (outcome === "unspecified") r.lead = "L1";
@@ -91,23 +93,33 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       // NoLost and NoLostRows: rule ids that are prefixes of each other
       for (let i = 0; i < nRules; i++) rules.push({ id: ["NoLost", "NoLostRows", "Once"][i], kind: "rule", says: words(tc, "says") });
       // a label is one line: /statechart prints each path step on one line
-      const chartStates = m.states.map((s: J, i: number) => ({ label: words(tc, "label").replace(/[\r\n\u2028\u2029]/g, " ") + " #" + i, state: s.id }));
+      const chartStates: J[] = m.states.map((s: J, i: number) => ({ label: words(tc, "label").replace(/[\r\n\u2028\u2029]/g, " ") + " #" + i, state: s.id }));
+      // a 'broken only' state: no cells, not in the picture, the state of a chart label
+      if (tc.draw(gs.booleans(), "broken only")) {
+        m.states.push({ id: "broken", name: words(tc, "state name") + " #broken", kind: "broken only", means: words(tc, "means"), stored: "x" });
+        chartStates.push({ label: "broken label", state: "broken", lead: "L1" });
+      }
+      // a label that spans several states and lights none
+      if (tc.draw(gs.booleans(), "null label")) chartStates.push({ label: "spans states", state: null, note: words(tc, "note") });
       const withChart = tc.draw(gs.booleans(), "chart");
       const checked = (rs: J[]) => ({
         engine: "TLC2 Version 2.19 (everystate 0.4.3)",
         states: 7,
         verdicts: rs.map((r) => ({ rule: r.rule, verdict: r.expect })),
-        path: rs.some((r) => r.expect === "breaks") && chartStates.length ? [{ step: null, label: chartStates[0].label, state: chartStates[0].state }] : [],
+        ...(rs.some((r) => r.expect === "breaks") ? { path: chartStates.length ? [{ step: null, label: chartStates[0].label, state: chartStates[0].state }] : [] } : {}),
         ...(withChart ? { chart: dir + "/charts/x.svg" } : { chart: null, chartNote: words(tc, "chart note") }),
       });
       const codeRules = rules.map((r) => ({ rule: r.id, expect: "holds" }));
       const runs: J[] = [{ config: "MC_code.cfg", kind: "code", rules: codeRules, checked: checked(codeRules) }];
       rules
-        .filter((r) => r.kind === "rule")
+        .filter((r) => r.kind === "rule" || r.kind === "deadlock")
         .forEach((r, i) => {
           const rr = [{ rule: r.id, expect: "breaks" }];
           runs.push({ config: "MC_broken_" + i + ".cfg", kind: "broken on purpose", differs: words(tc, "differs"), rules: rr, checked: checked(rr) });
         });
+      rules.push({ id: "NeverDone", kind: "rule", says: words(tc, "says") });
+      const reach = [{ rule: "NeverDone", expect: "breaks" }];
+      runs.push({ config: "MC_reaches.cfg", kind: "reaches", differs: words(tc, "differs"), rules: reach, checked: checked(reach) });
       m.model = { spec: dir + "/Spec.tla", view: dir + "/view.mjs", bounds: words(tc, "bounds"), leavesOut: words(tc, "leaves out"), chartStates, rules, runs };
     }
   }

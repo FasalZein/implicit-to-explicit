@@ -198,7 +198,7 @@ const OPEN: Record<string, (tc: TestCase, l: J) => Site | null> = {
     return { rule: 10, path: "machines[" + i + "].leads[0].result" };
   },
   deleteKind: (tc, l) => {
-    const ms = sites(l, (m) => Array.isArray(m.kinds));
+    const ms = sites(l, (m) => m.treatment === "modelled");
     if (!ms.length) return null;
     const i = pick(tc, ms, "m");
     l.machines[i].kinds.pop();
@@ -216,7 +216,7 @@ const OPEN: Record<string, (tc: TestCase, l: J) => Site | null> = {
     if (!ms.length) return null;
     const i = pick(tc, ms, "m");
     l.machines[i].model.runs.splice(1, 1);
-    return { rule: 11, path: "machines[" + i + "].model.rules[2]" };
+    return { rule: 11, path: "machines[" + i + "].model.rules[1]" };
   },
 };
 
@@ -302,7 +302,7 @@ test("20 rule 9 counts missing pairs and not-analysed results exactly", () =>
     const ms = sites(g.ledger, withCells);
     tc.assume(ms.length > 0);
     const m = g.ledger.machines[ms[0]];
-    const total = m.states.length * m.events.length;
+    const total = m.states.filter((s: J) => s.kind !== "broken only").length * m.events.length;
     const keep = m.cells.filter(() => tc.draw(gs.booleans(), "keep"));
     tc.assume(keep.some((c: J) => c.state === "s0"));
     let notAnalysed = 0;
@@ -321,8 +321,10 @@ test("20 rule 9 counts missing pairs and not-analysed results exactly", () =>
 test("22 rule 12 lists exactly the missing kinds; an unknown kind is an error", () =>
   hegel.test((tc) => {
     const g = drawLedger(tc, { minMachines: 1 });
-    const ms = sites(g.ledger, (m) => Array.isArray(m.kinds));
+    // rule 12 covers modelled machines only
+    const ms = sites(g.ledger, (m) => m.treatment === "modelled");
     tc.assume(ms.length > 0);
+    for (const x of g.ledger.machines) if (x.treatment !== "modelled" && x.kinds) x.kinds = [];
     const m = g.ledger.machines[ms[0]];
     m.kinds = m.kinds.filter(() => tc.draw(gs.booleans(), "keep"));
     const f = validate(g.ledger, ctxOf(g));

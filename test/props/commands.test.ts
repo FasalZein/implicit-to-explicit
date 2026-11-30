@@ -9,6 +9,14 @@ import type { TestCase } from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import { main, type Tools } from "../../skills/implicit-to-explicit/scripts/ledger.ts";
 import { drawLedger } from "./gen.ts";
+import { mermaidText } from "../../skills/implicit-to-explicit/scripts/build.ts";
+import * as pele from "pele";
+
+// The real Pele of the development dependencies, as the tool calls it.
+export const realPele = async (text: string) => {
+  const g = (pele.parse(text) as J).graph;
+  return { svg: pele.render(text, {}).svg as string, graph: { nodes: g.nodes.map((n: J) => n.id), edges: g.edges.map((e: J) => ({ id: e.id, start: e.start, end: e.end })) } };
+};
 
 type J = Record<string, any>;
 const show = (x: unknown) => JSON.stringify(x);
@@ -58,11 +66,10 @@ function fakeTools(tc: TestCase | null, ledger: J, opts: { mismatch?: boolean; c
       if (holds.length) lines.push("", "## Rules that hold", holds.join(", "));
       fs.writeFileSync(path.join(out, "report.md"), lines.join("\n") + "\n");
       fs.writeFileSync(path.join(out, "tlc.out"), "TLC2 fake (everystate 0.4.3)\n");
-      if (opts.chart ?? (tc ? tc.draw(gs.booleans(), "chart") : true)) fs.writeFileSync(path.join(out, "chart.mmd"), "stateDiagram-v2\n  s0: " + label + "\n");
+      if (opts.chart ?? (tc ? tc.draw(gs.booleans(), "chart") : true)) fs.writeFileSync(path.join(out, "chart.mmd"), "stateDiagram-v2\n  s0: " + mermaidText(label) + "\n");
       return { status: 0, output: "" };
     },
-    renderMachine: async (cfg, svg) => fs.writeFileSync(svg, "<svg>" + fs.readFileSync(cfg, "utf8").length + "</svg>"),
-    renderChart: async (mmd) => "<svg>" + mmd.length + "</svg>",
+    renderMermaid: realPele,
   };
 }
 const quiet = () => {
