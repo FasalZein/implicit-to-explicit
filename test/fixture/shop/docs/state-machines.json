@@ -437,7 +437,12 @@
           "harm": "The shop pays the money back twice.",
           "replay": "tests/late-payment.test.ts",
           "rule": "RefundedOnce",
-          "question": "Q1"
+          "question": "Q1",
+          "attempt": {
+            "outcome": "reproduced",
+            "test": "tests/late-payment.test.ts",
+            "harmShown": true
+          }
         },
         {
           "id": "L2",
@@ -450,6 +455,49 @@
             }
           ],
           "mark": "read"
+        },
+        {
+          "id": "L-ship-unpaid",
+          "kind": "a step that nothing checks",
+          "text": "The worker might ship an order that was never paid.",
+          "cells": [
+            {
+              "state": "waiting",
+              "event": "ship"
+            }
+          ],
+          "result": "cleared",
+          "mark": "checked",
+          "clearedBy": [
+            "src/orders/order.ts:22"
+          ],
+          "attempt": {
+            "outcome": "refused by the code",
+            "test": "tests/ship-unpaid.test.ts",
+            "at": "src/orders/order.ts:22",
+            "harmShown": false
+          }
+        },
+        {
+          "id": "L-double-cancel",
+          "kind": "events in another order",
+          "text": "Two cancels at once might each refund the customer.",
+          "cells": [
+            {
+              "state": "paid",
+              "event": "cancel"
+            }
+          ],
+          "result": "question",
+          "mark": "checked under an assumption",
+          "assumes": "Two cancel requests for one order can run at the same time.",
+          "attempt": {
+            "outcome": "could not build",
+            "why": "The test database runs one request at a time, so two cancels cannot overlap.",
+            "harmShown": false
+          },
+          "rule": "RefundedOnce",
+          "question": "Q2"
         }
       ],
       "model": {
@@ -707,6 +755,39 @@
       "because": "The shop loses money on every second refund.",
       "at": [
         "src/orders/webhook.ts:30-40"
+      ],
+      "answer": null,
+      "options": [
+        {
+          "id": "refund-once",
+          "text": "Refund a late payment once and record it."
+        },
+        {
+          "id": "hold",
+          "text": "Hold the late payment for a person to decide."
+        }
+      ]
+    },
+    {
+      "id": "Q2",
+      "leads": [
+        "order/L-double-cancel"
+      ],
+      "asks": "May a customer send two cancels for one order at the same time?",
+      "options": [
+        {
+          "id": "lock",
+          "text": "No: lock the order while a cancel runs."
+        },
+        {
+          "id": "allow",
+          "text": "Yes, and the second cancel does nothing."
+        }
+      ],
+      "recommended": "Lock the order while a cancel runs.",
+      "because": "The refund call is slow, so a double click can send two cancels.",
+      "at": [
+        "src/orders/cancel.ts:10-18"
       ],
       "answer": null
     }

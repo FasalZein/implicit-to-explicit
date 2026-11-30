@@ -14,6 +14,7 @@ import { realPele } from "./pele.ts";
 type J = Record<string, any>;
 const show = (x: unknown) => JSON.stringify(x);
 const CASES = { testCases: 25 };
+const LINES = (w: string) => Array.from({ length: 60 }, (_, i) => w + " " + (i + 1) + "\n").join("");
 type Truth = { verdict: (rule: string, expect: string) => string; deadlock: string; engine: string; stopped: boolean; chart: boolean };
 
 function repo(ledger: J, files: Set<string>): { root: string; file: string } {
@@ -163,7 +164,7 @@ test("changed lists exactly the machines that cite a file changed since the ledg
     const files = [...cited.keys(), ...g.files, "other/untouched.ts"];
     for (const f of files) {
       fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
-      fs.writeFileSync(path.join(root, f), "one\n");
+      fs.writeFileSync(path.join(root, f), LINES("one"));
     }
     git("add", "-A");
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
@@ -172,13 +173,25 @@ test("changed lists exactly the machines that cite a file changed since the ledg
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(g.ledger, null, 2) + "\n");
     const touched = files.filter(() => tc.draw(gs.booleans(), "touch"));
-    for (const f of touched) fs.appendFileSync(path.join(root, f), "two\n");
+    // a touched file has every line changed, so each of its citations lies in the changed hunk
+    for (const f of touched) fs.writeFileSync(path.join(root, f), LINES("two"));
     const q = quiet();
     const code = await main(["changed", file], {} as Tools, q.io);
-    const want = new Map<string, string[]>();
-    for (const f of touched) for (const mid of cited.get(f) ?? []) want.set(mid, [...(want.get(mid) ?? []), f].sort());
+    // new contract (fourth batch): "<id>: cited lines changed: <citations>", sorted and without repeats
+    const citesOf = (m: J) => {
+      const out: string[] = [];
+      JSON.stringify(m, (k, v) => {
+        if ((k === "at" || k === "clearedBy") && Array.isArray(v)) out.push(...v);
+        else if (k === "at" && typeof v === "string") out.push(v);
+        return v;
+      });
+      return out;
+    };
+    const wantLines = g.ledger.machines.flatMap((m: J) => {
+      const hit = [...new Set(citesOf(m).filter((at) => touched.includes(at.replace(/:[0-9]+(-[0-9]+)?$/, ""))))].sort();
+      return hit.length ? [m.id + ": cited lines changed: " + hit.join(", ")] : [];
+    });
     const got = q.o.join("").split("\n").filter((x) => x !== "");
-    const wantLines = g.ledger.machines.filter((m: J) => want.has(m.id)).map((m: J) => m.id + ": " + (want.get(m.id) as string[]).join(", "));
     if (show(got) !== show(wantLines)) throw new Error("got " + show(got) + " want " + show(wantLines));
     if (code !== (wantLines.length ? 3 : 0)) throw new Error("exit " + code);
     fs.rmSync(root, { recursive: true });

@@ -6,6 +6,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildPage, machineMap, machineMermaid, parseStatechart, renderReport, splitStep, type PeleGraph } from "./build.ts";
+import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
+import { applyAnswers, classify, outline, parseDiff } from "./agent.ts";
 import { generatedBase, validate, type Findings } from "./validate.ts";
 
 type J = Record<string, any>;
@@ -31,43 +33,31 @@ function sh(cmd: string, args: string[], opts: { cwd?: string } = {}): Promise<{
 
 const DEADLOCK = "NoDeadlock";
 const SIBLING = path.join(HERE, "..", "..", "statechart");
-const RENDER_MD = path.join(SIBLING, "references", "render.md");
 
-// One Pele version for the tool: the one statechart/references/render.md names. It is installed once
-// into a cache folder outside any repository; that first install needs the network.
+// One Pele version for the tool, PELE_VERSION. It is installed once into a cache folder outside any
+// repository; that first install needs the network.
 async function peleModule(): Promise<J> {
-  const text = fs.readFileSync(RENDER_MD, "utf8");
-  const v = /`pele@([0-9]+\.[0-9]+\.[0-9]+)`/.exec(text);
-  if (!v) throw new Error("find the Pele version: no `pele@X.Y.Z` in " + RENDER_MD);
-  const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "implicit-to-explicit", "pele-" + v[1]);
+  const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "implicit-to-explicit", "pele-" + PELE_VERSION);
   const entry = path.join(dir, "node_modules", "pele", "dist", "pele.js");
   if (!fs.existsSync(entry)) {
     fs.mkdirSync(dir, { recursive: true });
     if (!fs.existsSync(path.join(dir, "package.json"))) fs.writeFileSync(path.join(dir, "package.json"), '{"private":true}\n');
-    const r = await sh("npm", ["install", "--no-audit", "--no-fund", "--no-save", "pele@" + v[1]], { cwd: dir });
-    if (r.status !== 0) throw new Error("install pele@" + v[1] + " into " + dir + " failed:\n" + r.output);
+    const r = await sh("npm", ["install", "--no-audit", "--no-fund", "--no-save", "pele@" + PELE_VERSION], { cwd: dir });
+    if (r.status !== 0) throw new Error("install pele@" + PELE_VERSION + " into " + dir + " failed:\n" + r.output);
   }
   return import(entry);
-}
-
-// statechart/references/render.md: its colors go in a <style> element at the start of each SVG
-export function withColors(svg: string): string {
-  const css = /```css\n([\s\S]*?)```/.exec(fs.readFileSync(RENDER_MD, "utf8"));
-  if (!css) throw new Error("read the chart colors: no css block in " + RENDER_MD);
-  const open = svg.indexOf(">") + 1;
-  return svg.slice(0, open) + "<style>" + css[1] + "</style>" + svg.slice(open);
 }
 
 export const realTools: Tools = {
   statechart: (spec, config, view, out) => {
     const script = path.join(SIBLING, "scripts", "statechart");
-    if (!fs.existsSync(script)) throw new Error("run /statechart: no sibling skill at " + script);
+    if (!fs.existsSync(script)) throw new Error("no statechart skill at " + SIBLING + "; install the statechart skill beside this skill (in " + path.dirname(SIBLING) + ")");
     return sh(script, [spec, "--config", config, "--view", view, "--out", out], { cwd: path.dirname(spec) });
   },
   renderMermaid: async (mermaid) => {
     const pele = await peleModule();
     const graph = pele.parse(mermaid).graph;
-    const svg: string = pele.render(mermaid, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 }).svg;
+    const svg: string = pele.render(mermaid, PELE_OPTIONS).svg;
     return { svg: withColors(svg), graph: { nodes: graph.nodes.map((n: J) => n.id), edges: graph.edges.map((e: J) => ({ id: e.id, start: e.start, end: e.end })) } };
   },
 };
@@ -175,7 +165,13 @@ async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promi
       const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-run-"));
       try {
         const spec = abs(l, md.spec);
-        const r = await tools.statechart(spec, path.join(path.dirname(spec), run.config), abs(l, md.view), scratch);
+        let r: { status: number; output: string };
+        try {
+          r = await tools.statechart(spec, path.join(path.dirname(spec), run.config), abs(l, md.view), scratch);
+        } catch (e) {
+          io.err("runs: " + (e as Error).message + "\n");
+          return 1;
+        }
         const reportFile = path.join(scratch, "report.md");
         const tlcFile = path.join(scratch, "tlc.out");
         if (!fs.existsSync(reportFile) || !fs.existsSync(tlcFile)) {
@@ -296,31 +292,57 @@ function page(l: Loaded, io: Io): number {
   return 0;
 }
 
-// The machines that cite a line in a file that changed between the ledger's commit and the working tree.
-function changed(l: Loaded, io: Io): number {
+// For each machine that cites a changed file: whether a cited line itself changed, or only its file.
+// Line numbers of a citation are lines of the ledger's commit, so they are compared with the old side
+// of 'git diff -U0 -M <commit>' (the working tree against that commit).
+function changed(l: Loaded, io: Io, linesOnly: boolean): number {
   if (!guard(l, io, "changed")) return 1;
   const git = (args: string[]) => {
-    const r = spawnSync("git", args, { cwd: l.root, encoding: "utf8" });
-    if (r.status !== 0) throw new Error("git " + args.join(" ") + " failed: " + r.stderr);
-    return r.stdout.split("\n").filter((x) => x !== "");
+    const r = spawnSync("git", ["-c", "core.quotePath=false", ...args], { cwd: l.root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    if (r.status !== 0) throw new Error("changed: git " + args.join(" ") + " failed: " + r.stderr.trim());
+    return r.stdout;
   };
-  const files = new Set([...git(["diff", "--name-only", l.ledger.commit, "--"]), ...git(["ls-files", "--others", "--exclude-standard"])]);
-  let found = 0;
-  for (const m of l.ledger.machines) {
-    const cited = new Set<string>();
-    const add = (at: string) => cited.add(at.replace(/:[0-9]+(-[0-9]+)?$/, ""));
-    JSON.stringify(m, (k, v) => {
-      if ((k === "at" || k === "clearedBy") && Array.isArray(v)) v.forEach(add);
-      else if (k === "at" && typeof v === "string") add(v);
-      return v;
-    });
-    const hit = [...cited].filter((f) => files.has(f)).sort();
-    if (hit.length) {
-      found++;
-      io.out(m.id + ": " + hit.join(", ") + "\n");
-    }
+  const diff = parseDiff(git(["diff", "--no-color", "--no-ext-diff", "-U0", "-M", l.ledger.commit, "--"]));
+  const added = git(["ls-files", "--others", "--exclude-standard"]).split("\n").filter((x) => x !== "");
+  const result = classify(l.ledger, diff, added);
+  for (const m of result) {
+    if (m.lines.length) io.out(m.id + ": cited lines changed: " + m.lines.join(", ") + "\n");
+    if (m.files.length) io.out(m.id + ": file changed, cited lines not: " + m.files.join(", ") + "\n");
   }
-  return found ? 3 : 0;
+  const hit = linesOnly ? result.some((m) => m.lines.length) : result.length > 0;
+  return hit ? 3 : 0;
+}
+
+function outlineCmd(l: Loaded, io: Io, ref: string | undefined): number {
+  if (!guard(l, io, "outline")) return 1;
+  try {
+    io.out(outline(l.ledger, ref ?? ""));
+    return 0;
+  } catch (e) {
+    io.err((e as Error).message + "\n");
+    return 1;
+  }
+}
+
+function answersCmd(l: Loaded, io: Io, file: string | undefined): number {
+  if (!guard(l, io, "answers")) return 1;
+  if (!file) return io.err("answers: give the answers file: ledger answers FILE ANSWERS\n"), 1;
+  let data: unknown;
+  try {
+    data = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (e) {
+    io.err("answers: read " + JSON.stringify(file) + ": " + (e as Error).message + "\n");
+    return 1;
+  }
+  const r = applyAnswers(l.ledger, data);
+  if (r.errors.length) {
+    for (const e of r.errors) io.err(e + "\n");
+    return 1;
+  }
+  l.ledger = r.ledger;
+  save(l);
+  for (const line of r.report) io.out(line + "\n");
+  return 0;
 }
 
 export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
@@ -328,9 +350,9 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   const flags = new Set(rest.filter((x) => x.startsWith("--")));
   const mi = rest.indexOf("--machine");
   const only = mi >= 0 ? rest[mi + 1] : null;
-  const known = ["check", "pictures", "runs", "report", "page", "all", "changed"];
+  const known = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answers"];
   if (!known.includes(cmd) || !file) {
-    io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID]\n");
+    io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answers FILE ANSWERS\n");
     return 1;
   }
   if (mi >= 0 && (only === undefined || only === null || only.startsWith("--"))) {
@@ -353,7 +375,9 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   if (cmd === "runs") return runs(l, tools, io, only ?? null);
   if (cmd === "report") return report(l, io);
   if (cmd === "page") return page(l, io);
-  if (cmd === "changed") return changed(l, io);
+  if (cmd === "changed") return changed(l, io, flags.has("--lines"));
+  if (cmd === "outline") return outlineCmd(l, io, rest[0]);
+  if (cmd === "answers") return answersCmd(l, io, rest[0]);
   // all: each step reloads the ledger, so that it sees what the step before wrote
   if (l.findings.errors.length) {
     printFindings(l.findings, io, false);

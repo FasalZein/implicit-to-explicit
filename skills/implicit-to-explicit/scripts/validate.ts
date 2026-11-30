@@ -23,6 +23,7 @@ export const ENUMS = {
   outcome: ["moves", "refused", "unspecified", "cannot happen", "not analysed"],
   leadResult: ["finding", "cleared", "question"],
   mark: ["read", "read (helper)", "checked", "checked under an assumption", "replayed", "replayed (fault)"],
+  attemptOutcome: ["reproduced", "refused by the code", "could not build"],
   ruleKind: ["rule", "type", "deadlock"],
   runKind: ["code", "finding", "reaches", "lead", "broken on purpose", "possible fix"],
   expect: ["holds", "breaks"],
@@ -41,7 +42,9 @@ export const KEYS: Record<string, string[]> = {
   cell: ["state", "event", "results"],
   result: ["outcome", "to", "when", "does", "at", "lead"],
   kind: ["kind", "leads", "none"],
-  lead: ["id", "kind", "text", "states", "cells", "result", "mark", "assumes", "steps", "missing", "harm", "clearedBy", "replay", "rule", "question"],
+  lead: ["id", "kind", "text", "states", "cells", "result", "mark", "assumes", "steps", "missing", "harm", "clearedBy", "replay", "rule", "question", "attempt"],
+  attempt: ["outcome", "test", "at", "why", "harmShown"],
+  option: ["id", "text"],
   leadCell: ["state", "event"],
   step: ["does", "at"],
   missing: ["does", "at"],
@@ -55,11 +58,11 @@ export const KEYS: Record<string, string[]> = {
   pathStep: ["step", "label", "state"],
   verify: ["skill", "command", "inSync", "checked", "notCovered"],
   verifyChecked: ["result", "engine", "states", "summary"],
-  question: ["id", "leads", "asks", "recommended", "because", "at", "answer"],
+  question: ["id", "leads", "asks", "options", "recommended", "because", "at", "answer"],
 };
 
 export const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-export const LEAD_ID = /^L[0-9]+$/;
+export const LEAD_ID = /^[A-Za-z][A-Za-z0-9-]*$/;
 export const QUESTION_ID = /^Q[0-9]+$/;
 export const RULE_ID = /^[A-Za-z][A-Za-z0-9]*$/;
 export const CONFIG = /^[A-Za-z0-9_.-]+\.cfg$/;
@@ -471,6 +474,34 @@ export function validate(input: unknown, ctx: Context): Findings {
         if (re(o, "rule", q, RULE_ID, "rule id") !== null && model && !ruleIds.has(o.rule as string)) err(2, q + ".rule", "no rule " + show(o.rule) + " in the model of " + show(mid));
       }
       if (result === "question" && !has(o, "question")) err(4, q + ".question", "missing: required for a question");
+      // a replay attempt: required (as open work) for a checked lead of a high-harm machine
+      const highHarm = isObj(m.scores) && m.scores.harm === "high";
+      if (has(o, "attempt")) {
+        const aq = q + ".attempt";
+        const a = obj(o.attempt, aq, KEYS.attempt);
+        if (a) {
+          const outcome = en(a, "outcome", aq, ENUMS.attemptOutcome);
+          if (outcome === "could not build") path(a, "test", aq, false, false);
+          else path(a, "test", aq, false);
+          if (outcome === "refused by the code") {
+            const at = oneAt(a, "at", aq);
+            cites.push(...at);
+            const cb = Array.isArray(o.clearedBy) ? o.clearedBy : [];
+            if (at.length && !cb.includes(at[0].at)) err(4, q + ".clearedBy", "a lead refused by the code lists the attempt's line " + show(at[0].at) + " in clearedBy");
+            if (result !== "cleared") err(4, q + ".result", "a lead whose attempt was refused by the code is \"cleared\", got " + show(o.result));
+          } else if (outcome !== null) absent(a, "at", aq, "only an attempt refused by the code names the line that refused it", 4);
+          if (outcome === "could not build") {
+            if (!has(a, "why")) err(4, aq + ".why", "missing: required when the attempt could not build");
+            if (result !== "question") err(4, q + ".result", "a lead whose attempt could not build stays a \"question\", got " + show(o.result));
+          } else if (outcome !== null) absent(a, "why", aq, "only an attempt that could not build says why", 4);
+          str(a, "why", aq, true, false);
+          if (outcome === "reproduced" && (result !== "finding" || mark !== "replayed"))
+            err(4, q + ".mark", "a reproduced attempt makes the lead a finding with the mark \"replayed\", got " + show(o.result) + " and " + show(o.mark));
+          bool(a, "harmShown", aq);
+          if (highHarm && result === "finding" && a.harmShown === false) todo(12, aq + ".harmShown", "the test of a finding of a high-harm machine does not assert on the loss yet");
+        }
+      } else if (highHarm && (mark === "checked" || mark === "checked under an assumption"))
+        todo(12, q + ".attempt", "a checked lead of a high-harm machine has no replay attempt");
       if (has(o, "question")) {
         const qid = re(o, "question", q, QUESTION_ID, "question id");
         if (qid !== null && result === "finding" && !findingQuestions.has(qid)) findingQuestions.set(qid, q);
@@ -738,6 +769,15 @@ export function validate(input: unknown, ctx: Context): Findings {
       if (id !== null && lead.question !== id) err(2, lq, "the lead " + show(l) + " does not name the question " + show(id));
     });
     str(o, "asks", q, true);
+    const opts = arr(o, "options", q, false) ?? [];
+    opts.forEach((x, j) => {
+      const oq = q + ".options[" + j + "]";
+      const oo = obj(x, oq, KEYS.option);
+      if (!oo) return;
+      re(oo, "id", oq, ID, "option id");
+      str(oo, "text", oq, true);
+    });
+    unique(opts.flatMap((x, j) => (isObj(x) && typeof x.id === "string" ? [{ v: x.id, p: q + ".options[" + j + "].id" }] : [])), "option id");
     str(o, "recommended", q, true);
     str(o, "because", q, true);
     ats(o, "at", q, false);

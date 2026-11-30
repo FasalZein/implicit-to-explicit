@@ -1,0 +1,16 @@
+{
+  "schema": "implicit-to-explicit/answers@1",
+  "ledger": "made-up-shop 0000000000",
+  "answers": [
+    {
+      "question": "Q2",
+      "answer": "No: lock the order while a cancel runs.",
+      "option": "lock"
+    },
+    {
+      "question": "Q1",
+      "answer": "keep",
+      "option": null
+    }
+  ]
+}
