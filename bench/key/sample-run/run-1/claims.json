@@ -1,0 +1,83 @@
+[
+  {
+    "id": "C1",
+    "claim": "A payment for a voided invoice is accepted and turns the invoice to paid.",
+    "at": [
+      "src/invoices/payments.ts:14"
+    ],
+    "reproducedBy": "repro/payments.test.ts",
+    "certainty": "reproduced"
+  },
+  {
+    "id": "C2",
+    "claim": "A late pick-up event moves a delivered parcel back to in transit.",
+    "at": [
+      "src/shipping/carrierEvents.ts:16"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  },
+  {
+    "id": "C3",
+    "claim": "Two carts can both hold the last unit because availability is read before the transaction.",
+    "at": [
+      "src/inventory/holds.ts:13"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  },
+  {
+    "id": "C4",
+    "claim": "Setting a manual rate leaves the old rate in the in-memory cache.",
+    "at": [
+      "src/pricing/rates.ts:70"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  },
+  {
+    "id": "C5",
+    "claim": "Two invoices issued at once can get the same number.",
+    "at": [
+      "src/invoices/numbering.ts:14"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  },
+  {
+    "id": "C6",
+    "claim": "The ledger total is recomputed on every read.",
+    "at": [
+      "src/payouts/ledger.ts:20"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  },
+  {
+    "id": "C7",
+    "claim": "Unassigned tickets can sit in no inbox.",
+    "at": [
+      "src/support/inbox.ts:10"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  },
+  {
+    "id": "C8",
+    "claim": "A shipment can be packed twice.",
+    "at": [
+      "src/shipping/shipment.ts:33"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  },
+  {
+    "id": "C9",
+    "claim": "A cancelled subscription that is paused is never ended.",
+    "at": [
+      "src/subscriptions/renewal.ts:12"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  }
+]

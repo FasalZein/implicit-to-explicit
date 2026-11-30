@@ -1,0 +1,470 @@
+{
+  "app": "bench/app",
+  "locationSlack": 15,
+  "machines": [
+    {
+      "id": "M01",
+      "name": "invoice lifecycle (draft, issued, paid, void) with numbering and customer balance",
+      "hidesStateIn": "status field",
+      "files": [
+        "app/src/invoices/service.ts",
+        "app/src/invoices/payments.ts",
+        "app/src/invoices/desk.ts",
+        "app/src/invoices/numbering.ts",
+        "app/src/customers/credit.ts"
+      ]
+    },
+    {
+      "id": "M02",
+      "name": "refund request, approval and execution",
+      "hidesStateIn": "null timestamps approvedAt, rejectedAt, executedAt and gatewayRef",
+      "files": [
+        "app/src/refunds/requests.ts",
+        "app/src/refunds/approval.ts",
+        "app/src/refunds/execution.ts",
+        "app/src/refunds/worker.ts"
+      ]
+    },
+    {
+      "id": "M03",
+      "name": "seller payout per week",
+      "hidesStateIn": "existence of a payout_claims row; ledger entries",
+      "files": [
+        "app/src/payouts/scheduler.ts",
+        "app/src/payouts/ledger.ts",
+        "app/src/payouts/sales.ts"
+      ]
+    },
+    {
+      "id": "M04",
+      "name": "attachment content",
+      "hidesStateIn": "a blob in the blob store beside the row, matched by storageName and checksum",
+      "files": [
+        "app/src/documents/upload.ts",
+        "app/src/documents/replace.ts",
+        "app/src/documents/download.ts",
+        "app/src/documents/cleanup.ts"
+      ]
+    },
+    {
+      "id": "M05",
+      "name": "subscription period, pause and cancellation",
+      "hidesStateIn": "two booleans paused and cancelAtPeriodEnd plus endedAt",
+      "files": [
+        "app/src/subscriptions/actions.ts",
+        "app/src/subscriptions/renewal.ts",
+        "app/src/subscriptions/access.ts"
+      ]
+    },
+    {
+      "id": "M06",
+      "name": "staff sign-in lockout and sign-in code",
+      "hidesStateIn": "counter failedAttempts, lockedUntil, codeDigest/codeExpiresAt",
+      "files": [
+        "app/src/staff/auth.ts",
+        "app/src/staff/codes.ts",
+        "app/src/staff/login.ts",
+        "app/src/staff/admin.ts"
+      ]
+    },
+    {
+      "id": "M07",
+      "name": "exchange rate in force",
+      "hidesStateIn": "in-memory cache in front of the fx_rates table",
+      "files": [
+        "app/src/pricing/rates.ts",
+        "app/src/pricing/admin.ts",
+        "app/src/pricing/quote.ts"
+      ]
+    },
+    {
+      "id": "M08",
+      "name": "customer import batch",
+      "hidesStateIn": "finishedAt null column and the order of begin/add/finish/abort calls",
+      "files": [
+        "app/src/imports/importer.ts",
+        "app/src/imports/runner.ts"
+      ]
+    },
+    {
+      "id": "M09",
+      "name": "invoice editor screen (client side)",
+      "hidesStateIn": "view-object flags dirty, saving, error and number",
+      "files": [
+        "app/src/ui/invoiceEditor.ts",
+        "app/src/ui/api.ts"
+      ]
+    },
+    {
+      "id": "M10",
+      "name": "shipment tracking",
+      "hidesStateIn": "state field driven by carrier events",
+      "files": [
+        "app/src/shipping/shipment.ts",
+        "app/src/shipping/labels.ts",
+        "app/src/shipping/carrierEvents.ts",
+        "app/src/shipping/tracking.ts"
+      ]
+    },
+    {
+      "id": "M11",
+      "name": "stock hold and cart checkout",
+      "hidesStateIn": "releasedAt/convertedAt timestamps and the derived available counter",
+      "files": [
+        "app/src/inventory/holds.ts",
+        "app/src/inventory/expiry.ts",
+        "app/src/inventory/stock.ts",
+        "app/src/checkout/cart.ts",
+        "app/src/checkout/checkout.ts"
+      ]
+    },
+    {
+      "id": "M12",
+      "name": "expense approval and reimbursement",
+      "hidesStateIn": "approvalCount counter, version, approval rows, existence of a reimbursement row",
+      "files": [
+        "app/src/expenses/expense.ts",
+        "app/src/expenses/approvals.ts",
+        "app/src/expenses/reimburse.ts"
+      ]
+    },
+    {
+      "id": "M13",
+      "name": "support ticket waiting and reminders",
+      "hidesStateIn": "timestamps awaitingCustomerSince, lastReminderAt, closedAt",
+      "files": [
+        "app/src/support/tickets.ts",
+        "app/src/support/inbox.ts"
+      ]
+    }
+  ],
+  "bugs": [
+    {
+      "id": "B01",
+      "kind": "event in an unplanned state",
+      "depth": "single-file",
+      "machine": "M01",
+      "what": "A payment that arrives for a voided invoice is accepted: it is booked and the void invoice turns to paid.",
+      "harm": "A voided invoice reappears as paid and the customer's balance goes negative, so money is booked against a cancelled sale.",
+      "locations": [
+        "app/src/invoices/payments.ts:11-21"
+      ],
+      "test": "key/tests/B01.test.ts",
+      "testName": "B01: a payment that arrives for a voided invoice is refused and the invoice stays void",
+      "fix": "key/fixes/B01.patch"
+    },
+    {
+      "id": "B02",
+      "kind": "stale read used for a later write",
+      "depth": "two-or-three-files",
+      "machine": "M02",
+      "what": "The approver approves the queue item they saw, but the approval is written to the refund row as it is now, so an amount raised after they looked is approved.",
+      "harm": "A refund larger than anyone approved is paid out.",
+      "locations": [
+        "app/src/refunds/approval.ts:21-28",
+        "app/src/refunds/requests.ts:30-37"
+      ],
+      "test": "key/tests/B02.test.ts",
+      "testName": "B02: approving what the approver saw does not approve an amount changed after they looked",
+      "fix": "key/fixes/B02.patch"
+    },
+    {
+      "id": "B03",
+      "kind": "crash between two writes",
+      "depth": "actors-or-failure-point",
+      "machine": "M02",
+      "what": "If the worker stops after the provider accepted the refund but before executedAt is written, the next run sends the refund again; the provider call has no idempotency token.",
+      "harm": "The customer is refunded twice.",
+      "locations": [
+        "app/src/refunds/execution.ts:13-16",
+        "app/src/refunds/worker.ts:10-16"
+      ],
+      "test": "key/tests/B03.test.ts",
+      "testName": "B03: a worker that stops after the provider call and is retried refunds the customer once",
+      "fix": "key/fixes/B03.patch"
+    },
+    {
+      "id": "B04",
+      "kind": "two actors interleaving",
+      "depth": "actors-or-failure-point",
+      "machine": "M03",
+      "what": "Two scheduler nodes both see no claim row, both transfer the balance, and only then write the claim.",
+      "harm": "A seller is paid the same week twice.",
+      "locations": [
+        "app/src/payouts/scheduler.ts:8-16"
+      ],
+      "test": "key/tests/B04.test.ts",
+      "testName": "B04: two scheduler nodes paying the same seller and week transfer the money once",
+      "fix": "key/fixes/B04.patch"
+    },
+    {
+      "id": "B05",
+      "kind": "row and outside store disagree",
+      "depth": "actors-or-failure-point",
+      "machine": "M04",
+      "what": "Replace overwrites the stored content in place before the row's checksum is updated; a failure between the two leaves content that no longer matches the row.",
+      "harm": "The attachment can no longer be downloaded: neither the old nor the new version is readable.",
+      "locations": [
+        "app/src/documents/replace.ts:11-15",
+        "app/src/documents/download.ts:12-12"
+      ],
+      "test": "key/tests/B05.test.ts",
+      "testName": "B05: a replace that fails after writing the content leaves the attachment readable",
+      "fix": "key/fixes/B05.patch"
+    },
+    {
+      "id": "B06",
+      "kind": "a way in with no way out",
+      "depth": "two-or-three-files",
+      "machine": "M05",
+      "what": "A subscription that is cancelled at period end and paused is extended every period, because renewal looks at paused before cancelAtPeriodEnd; it never ends.",
+      "harm": "A customer who cancelled can never end the subscription by waiting; it stays on the books and resumes billing when unpaused.",
+      "locations": [
+        "app/src/subscriptions/renewal.ts:13-18",
+        "app/src/subscriptions/actions.ts:27-42"
+      ],
+      "test": "key/tests/B06.test.ts",
+      "testName": "B06: a subscription cancelled at period end and then paused still ends",
+      "fix": "key/fixes/B06.patch"
+    },
+    {
+      "id": "B07",
+      "kind": "a guard one writer applies and another does not",
+      "depth": "single-file",
+      "machine": "M06",
+      "what": "Sign-in with a code neither checks lockedUntil nor counts wrong codes, while password sign-in does both.",
+      "harm": "An attacker can guess sign-in codes without limit and signs in to a locked account.",
+      "locations": [
+        "app/src/staff/auth.ts:35-42"
+      ],
+      "test": "key/tests/B07.test.ts",
+      "testName": "B07: wrong sign-in codes count towards the lockout",
+      "fix": "key/fixes/B07.patch"
+    },
+    {
+      "id": "B08",
+      "kind": "a derived value one writer forgets to refresh",
+      "depth": "two-or-three-files",
+      "machine": "M07",
+      "what": "A manual rate set by finance is written to the table, but the in-memory rate cache is not cleared, so quotes keep the old rate.",
+      "harm": "Customers are quoted with the wrong exchange rate after finance corrected it.",
+      "locations": [
+        "app/src/pricing/admin.ts:6-11",
+        "app/src/pricing/rates.ts:19-41"
+      ],
+      "test": "key/tests/B08.test.ts",
+      "testName": "B08: a manual rate is used by the next quote",
+      "fix": "key/fixes/B08.patch"
+    },
+    {
+      "id": "B09",
+      "kind": "a way in with no way out",
+      "depth": "actors-or-failure-point",
+      "machine": "M08",
+      "what": "When a row fails, the runner returns an error without calling abort, so the batch keeps finishedAt null and the rows written so far stay; every later import of that file is refused as in progress.",
+      "harm": "A corrected customer file can never be imported again under its name, and half a file of customers stays in the system.",
+      "locations": [
+        "app/src/imports/runner.ts:12-20",
+        "app/src/imports/importer.ts:21-50"
+      ],
+      "test": "key/tests/B09.test.ts",
+      "testName": "B09: after a file fails on a bad row, the corrected file imports",
+      "fix": "key/fixes/B09.patch"
+    },
+    {
+      "id": "B10",
+      "kind": "two actors interleaving",
+      "depth": "single-file",
+      "machine": "M09",
+      "what": "When the user edits while an autosave is in flight, the save's response overwrites the newer lines and marks the editor as saved.",
+      "harm": "The user's latest edit is lost while the screen says all changes are saved.",
+      "locations": [
+        "app/src/ui/invoiceEditor.ts:40-50"
+      ],
+      "test": "key/tests/B10.test.ts",
+      "testName": "B10: an edit typed while a save is in flight is neither dropped nor shown as saved",
+      "fix": "key/fixes/B10.patch"
+    },
+    {
+      "id": "B11",
+      "kind": "event in an unplanned state",
+      "depth": "single-file",
+      "machine": "M10",
+      "what": "A pick-up event that arrives after the delivery event moves a delivered parcel back to in transit.",
+      "harm": "Delivered parcels show as in transit and the customer later gets a late-delivery mail.",
+      "locations": [
+        "app/src/shipping/carrierEvents.ts:16-17"
+      ],
+      "test": "key/tests/B11.test.ts",
+      "testName": "B11: a late pick-up event does not put a delivered parcel back in transit",
+      "fix": "key/fixes/B11.patch"
+    },
+    {
+      "id": "B12",
+      "kind": "two actors interleaving",
+      "depth": "actors-or-failure-point",
+      "machine": "M11",
+      "what": "placeHold checks available outside the transaction and writes item.available - 1 from that read, so two carts can both hold the last unit.",
+      "harm": "The last unit is sold twice.",
+      "locations": [
+        "app/src/inventory/holds.ts:12-18"
+      ],
+      "test": "key/tests/B12.test.ts",
+      "testName": "B12: two carts holding the last unit at the same moment get one hold between them",
+      "fix": "key/fixes/B12.patch"
+    },
+    {
+      "id": "B13",
+      "kind": "a derived value one writer forgets to refresh",
+      "depth": "two-or-three-files",
+      "machine": "M11",
+      "what": "Expiring a hold sets releasedAt but does not add the unit back to available, as releaseHold does.",
+      "harm": "Stock that is on the shelf shows as sold out for ever.",
+      "locations": [
+        "app/src/inventory/expiry.ts:5-10",
+        "app/src/inventory/holds.ts:22-29"
+      ],
+      "test": "key/tests/B13.test.ts",
+      "testName": "B13: an expired hold makes the unit available again",
+      "fix": "key/fixes/B13.patch"
+    },
+    {
+      "id": "B14",
+      "kind": "the same event twice",
+      "depth": "two-or-three-files",
+      "machine": "M12",
+      "what": "The same approver can approve an expense twice; each approval raises approvalCount and adds a row, so one person reaches the quorum of two.",
+      "harm": "An expense is paid with one approver instead of two.",
+      "locations": [
+        "app/src/expenses/approvals.ts:11-23",
+        "app/src/expenses/reimburse.ts:14-16"
+      ],
+      "test": "key/tests/B14.test.ts",
+      "testName": "B14: one approver approving twice does not make a quorum of two",
+      "fix": "key/fixes/B14.patch"
+    },
+    {
+      "id": "B15",
+      "kind": "a guard one writer applies and another does not",
+      "depth": "two-or-three-files",
+      "machine": "M01",
+      "what": "Renewal invoices are issued through issueRenewal, which goes straight to finalizeIssue and skips the credit-limit check that issueInvoice applies.",
+      "harm": "Customers over their credit limit keep getting invoiced, and their debt grows past the limit.",
+      "locations": [
+        "app/src/invoices/desk.ts:13-14",
+        "app/src/invoices/service.ts:37-43",
+        "app/src/subscriptions/renewal.ts:24-24"
+      ],
+      "test": "key/tests/B15.test.ts",
+      "testName": "B15: renewal invoices respect the customer's credit limit",
+      "fix": "key/fixes/B15.patch"
+    },
+    {
+      "id": "B16",
+      "kind": "a state with no meaning that stored values can reach",
+      "depth": "single-file",
+      "machine": "M13",
+      "what": "closeTicket leaves awaitingCustomerSince set, and sendReminders does not look at closedAt, so a closed ticket that waited on the customer sends a reminder.",
+      "harm": "Customers get chased about tickets that are already closed.",
+      "locations": [
+        "app/src/support/tickets.ts:36-50"
+      ],
+      "test": "key/tests/B16.test.ts",
+      "testName": "B16: a closed ticket sends no reminder to the customer",
+      "fix": "key/fixes/B16.patch"
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "machine": "M01",
+      "looksLike": "Invoice numbering reads the sequence, awaits, then writes value+1: two issues at once would get the same number.",
+      "preventedBy": "The numbering lock taken by every caller in desk.ts; the number column is also unique.",
+      "locations": [
+        "app/src/invoices/desk.ts:5-13"
+      ],
+      "test": "key/tests/T1.test.ts",
+      "testName": "T1: two invoices issued at the same moment get different numbers"
+    },
+    {
+      "id": "T2",
+      "machine": "M02",
+      "looksLike": "executeRefund checks executedAt, awaits the provider, then writes: two workers at once would refund twice.",
+      "preventedBy": "runRefund takes a per-refund lock, so the second run sees executedAt.",
+      "locations": [
+        "app/src/refunds/worker.ts:5-6"
+      ],
+      "test": "key/tests/T2.test.ts",
+      "testName": "T2: two workers running the same refund at once send it once"
+    },
+    {
+      "id": "T3",
+      "machine": "M03",
+      "looksLike": "A sale event delivered twice would be booked twice.",
+      "preventedBy": "The ledger's sourceRef column is unique and addEntry ignores the duplicate.",
+      "locations": [
+        "app/src/payouts/ledger.ts:6-15"
+      ],
+      "test": "key/tests/T3.test.ts",
+      "testName": "T3: a sale event delivered twice is booked once"
+    },
+    {
+      "id": "T4",
+      "machine": "M04",
+      "looksLike": "Upload writes the blob before the row: a failure in between leaves content without a row.",
+      "preventedBy": "No row exists without content, and the hourly sweep removes unreferenced content older than an hour.",
+      "locations": [
+        "app/src/documents/cleanup.ts:15-26"
+      ],
+      "test": "key/tests/T4.test.ts",
+      "testName": "T4: an upload that stops after storing content leaves no row without content, and the content is swept"
+    },
+    {
+      "id": "T5",
+      "machine": "M06",
+      "looksLike": "Password sign-in reads failedAttempts, awaits verification, then writes +1: two wrong passwords at once would count once.",
+      "preventedBy": "Both sign-in endpoints take a per-address lock.",
+      "locations": [
+        "app/src/staff/login.ts:7-9"
+      ],
+      "test": "key/tests/T5.test.ts",
+      "testName": "T5: two wrong passwords at the same moment both count"
+    },
+    {
+      "id": "T6",
+      "machine": "M12",
+      "looksLike": "editExpense changes the amount after approvals: the raised amount would be paid on old approvals.",
+      "preventedBy": "editExpense resets approvalCount and bumps version; reimburse counts only approvals of the current version.",
+      "locations": [
+        "app/src/expenses/expense.ts:30-34",
+        "app/src/expenses/reimburse.ts:14-16"
+      ],
+      "test": "key/tests/T6.test.ts",
+      "testName": "T6: an amount raised after two approvals is not paid"
+    },
+    {
+      "id": "T7",
+      "machine": "M09",
+      "looksLike": "The editor's issue() has no in-flight guard: a double click would issue twice.",
+      "preventedBy": "The numbering lock serialises both calls and issueInvoice returns the already issued invoice.",
+      "locations": [
+        "app/src/invoices/service.ts:37-40",
+        "app/src/invoices/desk.ts:8-9"
+      ],
+      "test": "key/tests/T7.test.ts",
+      "testName": "T7: a double click on issue issues the invoice once"
+    },
+    {
+      "id": "T8",
+      "machine": "M12",
+      "looksLike": "reimburse checks approvals, awaits, then writes: two reimbursements at once would pay twice.",
+      "preventedBy": "The reimbursements table is unique on expenseId and the payment order is written in the same transaction.",
+      "locations": [
+        "app/src/expenses/reimburse.ts:9-9",
+        "app/src/expenses/reimburse.ts:19-28"
+      ],
+      "test": "key/tests/T8.test.ts",
+      "testName": "T8: two reimbursements of one expense at the same moment pay once"
+    }
+  ]
+}

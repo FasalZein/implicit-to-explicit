@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Usage: bench/prepare <folder>
+# Copies bench/app alone into <folder> (new or empty) with a fresh git history of one commit,
+# so the agent under test sees neither the key nor this repository.
+set -euo pipefail
+if [ $# -ne 1 ]; then echo "usage: bench/prepare <folder>" >&2; exit 2; fi
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+target="$1"
+if [ -e "$target" ] && [ -n "$(ls -A "$target")" ]; then echo "prepare: $target exists and is not empty" >&2; exit 1; fi
+mkdir -p "$target"
+(cd "$here/app" && tar --exclude node_modules -cf - .) | (cd "$target" && tar -xf -)
+cd "$target"
+git init -q
+git add -A
+git -c user.name="Fernhill" -c user.email="dev@fernhill.invalid" -c commit.gpgsign=false commit -qm "Initial import"
+echo "prepared $(pwd)"

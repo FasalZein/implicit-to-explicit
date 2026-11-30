@@ -1,0 +1,11 @@
+--- a/src/expenses/reimburse.ts
++++ b/src/expenses/reimburse.ts
+@@ -6,7 +6,7 @@
+ export type Reimbursement = { id: string; expenseId: string; payee: string; amountCents: number; paidAt: number };
+ export type PaymentOrder = { id: string; payee: string; amountCents: number; memo: string };
+ 
+-export const reimbursements = (db: Db) => db.table<Reimbursement>("reimbursements", ["expenseId"]);
++export const reimbursements = (db: Db) => db.table<Reimbursement>("reimbursements");
+ export const paymentOrders = (db: Db) => db.table<PaymentOrder>("payment_orders");
+ 
+ export async function reimburse(ctx: AppContext, expenseId: string): Promise<Reimbursement> {

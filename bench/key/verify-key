@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Proves the key on a temporary copy of bench/app:
+#   every bug test fails on the app as committed,
+#   each fix alone makes its bug test pass and keeps the app's own tests green,
+#   every trap test passes on the app as committed, and fails once key/unguard/<trap>.patch
+#   removes the protection that keeps it safe.
+# Prints one line per bug and per trap; exits 0 only when all are as expected.
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bench="$(dirname "$here")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/verify-key.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+copy() { # $1 = target root; lays out app/ and key/tests/ as in bench/
+  mkdir -p "$1/key"
+  cp -R "$bench/app" "$1/app"
+  cp -R "$here/tests" "$1/key/tests"
+}
+
+runtest() { # $1 = root, $2 = test id
+  (cd "$1" && bun test "./key/tests/$2.test.ts" >"$1/$2.log" 2>&1)
+}
+
+copy "$work/base"
+for f in "$here"/fixes/B*.patch; do
+  id="$(basename "$f" .patch)"
+  (
+    root="$work/$id"
+    copy "$root"
+    if ! runtest "$work/base" "$id" 2>/dev/null; then before=fails; else before=PASSES; fi
+    if (cd "$root/app" && patch -p1 -s <"$f") >"$root/patch.log" 2>&1; then
+      if runtest "$root" "$id"; then after=passes; else after=FAILS; fi
+      if (cd "$root/app" && bun test >"$root/app.log" 2>&1); then app=pass; else app=FAIL; fi
+    else
+      after="PATCH-FAILED"; app="-"
+    fi
+    if [ "$before" = fails ] && [ "$after" = passes ] && [ "$app" = pass ]; then verdict=ok; else verdict=WRONG; fi
+    echo "$verdict bug $id: on app $before; with its fix $after; app tests with fix $app" >"$work/$id.line"
+  ) &
+done
+wait
+
+status=0
+for f in "$here"/fixes/B*.patch; do
+  id="$(basename "$f" .patch)"
+  line="$(cat "$work/$id.line")"
+  echo "$line"
+  case "$line" in ok*) ;; *) status=1 ;; esac
+done
+for t in "$here"/tests/T*.test.ts; do
+  id="$(basename "$t" .test.ts)"
+  if runtest "$work/base" "$id"; then before=passes; else before=FAILS; fi
+  u="$here/unguard/$id.patch"
+  root="$work/unguard-$id"
+  if [ ! -f "$u" ]; then
+    after="NO-UNGUARD-PATCH"
+  else
+    copy "$root"
+    if (cd "$root/app" && patch -p1 -s <"$u") >"$root/patch.log" 2>&1; then
+      if runtest "$root" "$id"; then after=PASSES; else after=fails; fi
+    else
+      after="PATCH-FAILED"
+    fi
+  fi
+  if [ "$before" = passes ] && [ "$after" = fails ]; then verdict=ok; else verdict=WRONG; status=1; fi
+  echo "$verdict trap $id: on app $before; without its protection $after"
+done
+nb=$(ls "$here"/fixes/B*.patch | wc -l | tr -d ' ')
+nt=$(ls "$here"/tests/T*.test.ts | wc -l | tr -d ' ')
+nbt=$(ls "$here"/tests/B*.test.ts | wc -l | tr -d ' ')
+if [ "$nb" != "$nbt" ]; then echo "WRONG: $nbt bug tests but $nb fixes"; status=1; fi
+echo "bugs $nb, traps $nt: $([ $status -eq 0 ] && echo all as expected || echo NOT as expected)"
+exit $status

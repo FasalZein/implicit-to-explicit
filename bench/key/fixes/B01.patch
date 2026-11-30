@@ -1,0 +1,12 @@
+--- a/src/invoices/payments.ts
++++ b/src/invoices/payments.ts
+@@ -10,8 +10,7 @@
+     const table = invoices(ctx.db);
+     const invoice = table.require(invoiceId);
+     ctx.hooks.run("invoices.recordPayment.loaded");
+-    if (invoice.status === "draft") throw new DomainError("invoice.not_issued", `invoice ${invoiceId} is a draft`);
+-    if (invoice.status === "paid") throw new DomainError("invoice.already_paid", `invoice ${invoiceId} is paid`);
++    if (invoice.status !== "issued") throw new DomainError("invoice.not_open", `invoice ${invoiceId} is ${invoice.status}`);
+     payments(ctx.db).insert({ id: ctx.ids.next("pay"), invoiceId, amountCents, reference, receivedAt: ctx.clock.now() });
+     adjustBalance(ctx, invoice.customerId, -amountCents);
+     const paidCents = invoice.paidCents + amountCents;

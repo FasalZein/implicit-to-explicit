@@ -1,0 +1,22 @@
+--- a/src/staff/auth.ts
++++ b/src/staff/auth.ts
+@@ -35,10 +35,17 @@
+ export function signInWithCode(ctx: AppContext, email: string, code: string): Session {
+   const user = byEmail(ctx, email);
+   ctx.hooks.run("staff.signInWithCode.loaded");
+-  if (user.codeDigest === null || user.codeExpiresAt === null || user.codeExpiresAt < ctx.clock.now()) {
++  if (user.lockedUntil !== null && user.lockedUntil > ctx.clock.now()) throw new DomainError("signin.locked", "account locked");
++  const valid =
++    user.codeDigest !== null && user.codeExpiresAt !== null && user.codeExpiresAt >= ctx.clock.now() && codeDigest(code) === user.codeDigest;
++  if (!valid) {
++    const failedAttempts = user.failedAttempts + 1;
++    staffUsers(ctx.db).update(user.id, {
++      failedAttempts,
++      lockedUntil: failedAttempts >= MAX_FAILURES ? ctx.clock.now() + LOCK_TIME : null,
++    });
+     throw new DomainError("signin.invalid", "invalid code");
+   }
+-  if (codeDigest(code) !== user.codeDigest) throw new DomainError("signin.invalid", "invalid code");
+   staffUsers(ctx.db).update(user.id, { codeDigest: null, codeExpiresAt: null, failedAttempts: 0, lockedUntil: null });
+   return createSession(ctx, user.id);
+ }
