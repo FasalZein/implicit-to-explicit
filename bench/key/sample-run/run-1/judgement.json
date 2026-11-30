@@ -72,6 +72,38 @@
     {
       "bugId": "B16",
       "found": false
+    },
+    {
+      "bugId": "B17",
+      "found": false
+    },
+    {
+      "bugId": "B18",
+      "found": false
+    },
+    {
+      "bugId": "B19",
+      "found": false
+    },
+    {
+      "bugId": "B20",
+      "found": false
+    },
+    {
+      "bugId": "B21",
+      "found": false
+    },
+    {
+      "bugId": "B22",
+      "found": false
+    },
+    {
+      "bugId": "B23",
+      "found": false
+    },
+    {
+      "bugId": "B24",
+      "found": false
     }
   ],
   "claims": [
