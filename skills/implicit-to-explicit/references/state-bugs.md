@@ -7,9 +7,9 @@ Run every kind and every parity below over each machine. Each hit is a lead in t
 Each kind names what to look for, and then the rule or the action that lets the model reach it.
 
 1. **A combination with no meaning.** Values that must agree can disagree: paid and cancelled, `data` with `error`, a selection that points at a deleted item. *Rule:* the stored values always form one of the intended states.
-2. **A step that nothing checks.** A write changes the state without reading it, or a check exists only in the interface while the handler accepts the event in every state. *Model:* enable the action in every state. *Rule:* no step leaves an end state.
+2. **A step that nothing checks.** A write changes the state without reading it, or a check exists only in the interface while the handler accepts the event in every state. *Model:* enable the action in every state. *Rule:* no step leaves an end state, written as a step property under `PROPERTY`, such as `[][InEndState => UNCHANGED stored]_vars`.
 3. **A case that nothing handles.** A status value is missing from a `switch`, a map, a serializer, or a permission check, or a default branch treats it as another state. *Rule:* each value that code derives from the state is defined in every state.
-4. **A stuck state.** A busy, locked, or processing value stays set after an error, an early return, a timeout, or a cancel. A waiting state has no timeout. A failed state has no way out. *Rule:* each state that is not an end state has a step out, which is the deadlock check. Where a timer or a retry exists, add the temporal property that the work finishes.
+4. **A stuck state.** A busy, locked, or processing value stays set after an error, an early return, a timeout, or a cancel. A waiting state has no timeout. A failed state has no way out. *Rule:* each state that is not an end state has a step out, which is the deadlock check. Where a timer or a retry exists, add the temporal property that the work finishes, with weak fairness on each step that the code always takes once it can, such as `WF_vars(Retry)`.
 5. **Events in another order.** The code takes each event to arrive once and in order. *Model:* deliver an event twice, deliver it after its phase has ended, deliver two in the other order, start the same operation twice. *Rule:* each effect happens at most once.
 6. **Check, then act.** The code reads the state, crosses an await, a callback, or the end of a transaction, and acts on the old reading. *Model:* two actions with the reading held in a variable of its own, and two callers.
 7. **A copy that drifts.** A value derived from other state is stored, and one writer does not update it. *Rule:* the copy equals its source.
@@ -31,13 +31,13 @@ A missing line does not show up when you read the lines that are there. Compare 
 
 ## What clears a lead
 
-A lead is cleared by a line in the machine's own code that blocks the sequence on every path. These do not clear one:
+A line in the machine's own code that blocks the sequence on every path clears a lead. Each reason below clears one only on the condition that it names:
 
-- The interface prevents it. A disabled button does not guard the handler.
-- The timing is unlikely. Networks, retries, and users produce the timing.
-- A test covers it, unless the test runs the same sequence.
-- Only one caller exists. Retries and a second instance reach the same code.
-- A retry or a restart recovers, until you trace it and every effect runs again.
-- The callee handles it, until you open the callee.
+- The interface prevents it: only when the handler has the same check. A disabled button does not guard the handler.
+- The timing is unlikely: never. Networks, retries, and users produce the timing.
+- A test covers it: only when the test runs the same sequence.
+- Only one caller exists: only when no retry and no second instance can reach the code.
+- A retry or a restart recovers: only after you trace it and every effect runs again.
+- The callee handles it: only after you open the callee.
 
 After you close a lead, read its site once more. Two bugs at one site are common, and the first hides the second.
