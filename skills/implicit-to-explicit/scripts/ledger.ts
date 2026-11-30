@@ -163,6 +163,8 @@ async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promi
     for (const run of md.runs) {
       const where = "runs: machine " + JSON.stringify(m.id) + ", config " + JSON.stringify(run.config);
       const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-run-"));
+      // a re-run that fails must not keep the earlier result: check then reports the run as not checked
+      delete run.checked;
       try {
         const spec = abs(l, md.spec);
         let r: { status: number; output: string };
@@ -170,7 +172,8 @@ async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promi
           r = await tools.statechart(spec, path.join(path.dirname(spec), run.config), abs(l, md.view), scratch);
         } catch (e) {
           io.err("runs: " + (e as Error).message + "\n");
-          return 1;
+          status = 1;
+          continue;
         }
         const reportFile = path.join(scratch, "report.md");
         const tlcFile = path.join(scratch, "tlc.out");
@@ -191,6 +194,8 @@ async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promi
           status = 1;
         }
         const verdicts = run.rules.map((x: J) => ({ rule: x.rule, verdict: parsed.verdicts.get(x.rule) ?? "not checked" }));
+        // a verdict for a rule the run does not list is kept, so that check reports it (rule 7)
+        for (const [name, v] of parsed.verdicts) if (!run.rules.some((x: J) => x.rule === name)) verdicts.push({ rule: name, verdict: v });
         for (const x of run.rules) {
           const v = parsed.verdicts.get(x.rule);
           if (v === undefined) {
@@ -213,14 +218,26 @@ async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promi
         (breaking ? (parsed.paths.get(breaking) as { text: string }[]) : []).forEach((s, i) => {
           const split = splitStep(s.text, i === 0, lbls);
           if (!split || !labels.has(split.label)) {
-            io.err(where + ": the path label " + JSON.stringify(split ? split.label : s.text) + " is not in chartStates\n");
+            // the step is kept with no state, so that check reports its label (rule 7)
+            const cut = i === 0 ? -1 : s.text.lastIndexOf(": ");
+            const step = cut < 0 ? null : s.text.slice(0, cut);
+            const label = cut < 0 ? s.text : s.text.slice(cut + 2);
+            io.err(where + ": the path label " + JSON.stringify(label) + " is not in chartStates\n");
             status = 1;
+            pathSteps.push({ step, label, state: null });
             return;
           }
           pathSteps.push({ step: split.step, label: split.label, state: labels.get(split.label) });
         });
         const checked: J = { engine: parsed.engine, states: parsed.states, verdicts };
-        if (verdicts.some((v: J) => v.verdict === "breaks")) checked.path = pathSteps;
+        if (parsed.stopped) checked.stopped = true;
+        if (verdicts.some((v: J) => v.verdict === "breaks")) {
+          checked.path = pathSteps;
+          if (pathSteps.length === 0) {
+            io.err(where + ": a rule breaks and the checker gave no path for it\n");
+            status = 1;
+          }
+        }
         const mmd = path.join(scratch, "chart.mmd");
         const stem = run.config.replace(/\.cfg$/, "");
         if (fs.existsSync(mmd)) {

@@ -141,7 +141,7 @@ Values of runKind: `code`, `finding`, `reaches`, `lead`, `broken on purpose`, `p
 Fields of runRule: `rule`, `expect`.
 Values of expect: `holds`, `breaks`.
 
-Fields of checked: `engine`, `states`, `verdicts`, `path`, `chart`, `chartNote`.
+Fields of checked: `engine`, `states`, `stopped`, `verdicts`, `path`, `chart`, `chartNote`.
 *(tool)*. `engine` is the first line of `tlc.out` as printed; `states` the distinct states TLC reached (when it stopped at the first break above 500 states, the states it had found by then); `verdicts` one per rule of the run; `path`, present only when a rule breaks, the shortest path of the rule expected to break (else of the first rule that breaks), each step `{ step, label, state }` with `step` null on the first and `state` the label's state in `chartStates`; `chart` a path, or null with `chartNote` (also when Pele could not draw the chart).
 
 Fields of verdict: `rule`, `verdict`.
@@ -172,7 +172,7 @@ Errors: the file is wrong. Every error names its JSON path, such as `machines[2]
 4. **Rule 4, leads.** Every lead has the fields its result and mark require.
 5. **Rule 5, runs.** A "finding" run has a lead of its machine with that run's breaking rule and the mark "replayed" or "replayed (fault)"; a "reaches" run expects a rule to break; `differs` is present exactly on "reaches", "lead", "broken on purpose" and "possible fix" runs.
 6. **Rule 6, plain words.** Reader text holds no `|->`, `<<`, `@@`, whole-word `TRUE` or `FALSE`, SCREAMING_SNAKE word or snake_case word. Acronyms such as API pass.
-7. **Rule 7, verdicts.** In `checked`, each rule of the run has one verdict, equal to its `expect`; "not checked" is an error; each path label is in `chartStates`, and each path step's `state` is its label's state.
+7. **Rule 7, verdicts.** In `checked`, each rule of the run has one verdict, equal to its `expect`; "not checked" is an error; a verdict for a rule the run does not list is an error; `stopped: true` (the checker stopped) is an error; a breaking rule with an empty `path` is an error; each path label is in `chartStates`, and each path step's `state` is its label's state.
 8. **Rule 8, coverage.** Every at of a machine (carriers, writers, results, steps, missing, clearedBy) lies inside a coverage area: the area equals the file or is a parent folder of it.
 
 Open work: the file is right, the run is not done. `check --done` exits 2 while any remains.

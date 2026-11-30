@@ -53,7 +53,7 @@ export const KEYS: Record<string, string[]> = {
   rule: ["id", "kind", "says"],
   run: ["config", "kind", "differs", "rules", "checked"],
   runRule: ["rule", "expect"],
-  checked: ["engine", "states", "verdicts", "path", "chart", "chartNote"],
+  checked: ["engine", "states", "stopped", "verdicts", "path", "chart", "chartNote"],
   verdict: ["rule", "verdict"],
   pathStep: ["step", "label", "state"],
   verify: ["skill", "command", "inSync", "checked", "notCovered"],
@@ -644,6 +644,10 @@ export function validate(input: unknown, ctx: Context): Findings {
         const cq = rq + ".checked";
         str(co, "engine", cq, false);
         int(co, "states", cq);
+        if (has(co, "stopped")) {
+          if (co.stopped !== true) err(1, cq + ".stopped", "expected true or absent, got " + show(co.stopped));
+          else err(7, cq + ".stopped", "the checker stopped before it finished: machine " + show(mid) + ", config " + show(config));
+        }
         const verdicts = arr(co, "verdicts", cq) ?? [];
         const seen = new Set<string>();
         let mismatch = false;
@@ -680,7 +684,8 @@ export function validate(input: unknown, ctx: Context): Findings {
         // a verdict that differs from its expect is the error to fix; the path follows from it
         if (mismatch) {
           // nothing more to report about the path
-        } else if (breaksSome && !has(co, "path")) err(1, cq + ".path", "missing: required when a rule breaks");
+        } else if (breaksSome && Array.isArray(co.path) && co.path.length === 0) err(7, cq + ".path", "a rule breaks and the path is empty: machine " + show(mid) + ", config " + show(config));
+        else if (breaksSome && !has(co, "path")) err(1, cq + ".path", "missing: required when a rule breaks");
         else if (!breaksSome && has(co, "path")) err(1, cq + ".path", "must be absent: no rule breaks");
         if (!has(co, "chart")) err(1, cq + ".chart", "missing: required (a path or null)");
         else if (co.chart === null) {
