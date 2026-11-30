@@ -11,7 +11,7 @@
     "lint": "oxlint --deny-warnings skills/implicit-to-explicit/scripts test --ignore-pattern 'test/fixture/**'",
     "test:props": "node --test test/props/*.test.ts",
     "test:e2e": "node --test --test-concurrency=1 test/e2e/*.test.ts",
-    "check": "npm run typecheck && npm run lint && npm run test:props && npm run test:e2e"
+    "check": "bun install --frozen-lockfile && npm run typecheck && npm run lint && npm run test:props && npm run test:e2e"
   },
   "devDependencies": {
     "@hegeldev/hegel": "0.6.1",
