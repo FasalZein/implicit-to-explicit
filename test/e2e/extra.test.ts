@@ -194,3 +194,17 @@ test("try on the fixture with the real checker and a fixed seed: the same output
   if (fs.readFileSync(s.ledger, "utf8") !== before) throw new Error("try wrote the ledger");
   fs.rmSync(s.dir, { recursive: true });
 });
+
+test("next on the fixture names its first deliberately open item, and list --open and show read it", () => {
+  const s = setup();
+  const r = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " next docs/state-machines.json");
+  // the order machine's "not analysed" cell comes before its other open kinds; check agrees that it is open
+  if (r.status !== 0 || !r.out.startsWith("Next: not analysed at machines[0].cells[11].results[0]\nRead the code for state \"cancelled\" and event \"ship\" of \"order\"")) throw new Error(r.out);
+  const c = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " check docs/state-machines.json --done");
+  if (c.status !== 2 || !c.out.includes("machines[0].cells[11].results[0]")) throw new Error(c.out);
+  const l = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " list docs/state-machines.json --open");
+  if (l.status !== 0 || !l.out.startsWith("order  modelled")) throw new Error(l.out);
+  const a = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " areas docs/state-machines.json");
+  if (a.status !== 0 || !a.out.includes("src/orders: 3 non-test files\n") || a.out.includes("the ledger says")) throw new Error(a.out);
+  fs.rmSync(s.dir, { recursive: true });
+});
