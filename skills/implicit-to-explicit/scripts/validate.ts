@@ -255,6 +255,8 @@ export function validate(input: unknown, ctx: Context): Findings {
   const machineIdsDeclared = new Set<string>();
   const rawMachines = (Array.isArray(top.machines) ? top.machines : []) as unknown[];
   for (const m of rawMachines) if (isObj(m) && typeof m.id === "string") machineIdsDeclared.add(m.id);
+  // rule 14: in-scope areas not read in full; written after the machines' items
+  const unread: { p: string; area: unknown; read: string }[] = [];
   covList.forEach((c, i) => {
     const p = "coverage[" + i + "]";
     const o = obj(c, p, KEYS.coverage);
@@ -267,6 +269,7 @@ export function validate(input: unknown, ctx: Context): Findings {
     en(o, "by", p, ENUMS.coverageBy);
     if (read !== null && read !== "in full") {
       if (!has(o, "note")) err(1, p + ".note", "missing: required when read is " + show(read));
+      if (o.inScope === true) unread.push({ p: p + ".read", area: o.area, read });
     }
     str(o, "note", p, true, false);
     const ms = arr(o, "machines", p) ?? [];
@@ -821,6 +824,7 @@ export function validate(input: unknown, ctx: Context): Findings {
   });
 
   // an empty ledger is the start of a run, not its end
+  for (const u of unread) todo(14, u.p, "the sweep is not done in the area " + show(u.area) + ", which is in the scope and was read " + show(u.read) + ": read the area in full, or take it out of the scope and say so in the scope text");
   if (machines.length === 0 && covList.length === 0) todo(14, "machines", "the ledger has no machine and no coverage area yet");
 
   // questions

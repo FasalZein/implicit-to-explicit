@@ -242,7 +242,8 @@ test("rule 14: one item per machine and in-scope area not read in full; none out
     const f = validate(g.ledger, ctxOf(g));
     if (f.errors.length) throw new Error(show(f.errors));
     const items = f.open.filter((o) => o.rule === 14 && o.message.includes('"src/part"'));
-    if (items.length !== (inScope ? 1 : 0)) throw new Error("rule 14 items " + items.length);
+    // in scope: one item for the machine that cites the area, and one for the area itself (A7)
+    if (items.length !== (inScope ? 2 : 0) || (inScope && items.filter((o) => o.path.startsWith("coverage[")).length !== 1)) throw new Error("rule 14 items " + items.length);
   }));
 
 test("G20 a lead that names a question the question does not list is an error, in both directions", () =>
@@ -353,4 +354,15 @@ test("rule 7: a second verdict for one rule in checked is an error at that verdi
     const v = verdicts[tc.draw(gs.integers({ minValue: 0, maxValue: verdicts.length - 1 }), "verdict")];
     verdicts.push({ ...v });
     expectOnly(keys(validate(g.ledger, ctxOf(g)).errors), "7 machines[0].model.runs[" + runIdx + "].checked.verdicts[" + (verdicts.length - 1) + "].rule");
+  }));
+
+// A7: the sweep is part of the finish line; each in-scope area whose read is not "in full" is one rule 14 open
+// item at its read, whether or not a machine cites it
+test("rule 14: each in-scope area not read in full is one open item at its read", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc);
+    const f = validate(g.ledger, ctxOf(g));
+    const want = g.ledger.coverage.flatMap((c: J, i: number) => (c.inScope && c.read !== "in full" ? ["14 coverage[" + i + "].read"] : []));
+    const got = keys(f.open).filter((k) => k.startsWith("14 coverage["));
+    if (show(got) !== show(want)) throw new Error("want " + show(want) + " got " + show(got));
   }));

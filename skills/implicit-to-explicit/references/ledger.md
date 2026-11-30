@@ -206,7 +206,7 @@ Open work: the file is right, the run is not done. `check --done` exits 2 while 
 11. **Rule 11, rules checked.** A rule of kind "rule" has no "code" run; a rule of kind "rule" or "deadlock" holds on the code with no "broken on purpose" run that expects it to break; a modelled machine has no "reaches" run. A "type" rule is exempt.
 12. **Rule 12, kinds and attempts.** A modelled or left-as-is machine has no `kinds` entry for a kind or parity; a checked lead or a question lead of a high-harm machine has no `attempt`; a finding of a high-harm machine has `harmShown: false`.
 13. **Rule 13, runs done.** A run has no `checked` (also after a re-run that failed: `runs` removes the earlier result first); a "verify skill" machine's `verify.checked.result` is "fail".
-14. **Rule 14, read in full.** A modelled or left-as-is machine cites a line in an in-scope area not read "in full": one item for each machine and area. The longest area that contains the file decides; areas outside the scope are not reported. A ledger with no machine and no coverage entry is one item of this rule too: nothing was read yet.
+14. **Rule 14, read in full.** A modelled or left-as-is machine cites a line in an in-scope area not read "in full": one item for each machine and area. An in-scope area whose `read` is not "in full" is one item of its own, cited or not: read the area in full, or take it out of the scope and say so in the scope text. The longest area that contains the file decides; areas outside the scope are not reported. A ledger with no machine and no coverage entry is one item of this rule too: nothing was read yet.
 
 ## The generated model
 
