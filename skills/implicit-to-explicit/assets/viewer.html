@@ -530,8 +530,8 @@ const isReady = (q) => isOpen(q) && waitsFor(q).length === 0;
 const answerText = (a) => (a === "keep" ? "Keep the code as it is." : a);
 function qStatus(q) {
   if (!isOpen(q)) return h("span", { class: "chip green" }, icon("check-circle", 14), "Decided");
-  if (isReady(q)) return h("span", { class: "chip accent" }, icon("arrow-right", 14), "Ready to answer");
-  return h("span", { class: "chip" }, icon("hourglass", 14), "After ", waitsFor(q).map((id, i) => [i ? ", " : "", h("a", { href: "#" + id, "aria-label": "After question " + id }, id)]));
+  if (isReady(q)) return h("span", { class: "chip accent" }, icon("arrow-right", 14), "Your agent asks this next");
+  return h("span", { class: "chip" }, icon("hourglass", 14), "Waits for the answer to ", waitsFor(q).map((id, i) => [i ? ", " : "", h("a", { href: "#" + id, "aria-label": "Question " + id }, id)]));
 }
 function qChanges(q) {
   const by = new Map();
@@ -556,7 +556,7 @@ function questionCard(q) {
 }
 function qCount(qs) {
   const open = qs.filter(isOpen).length, ready = qs.filter(isReady).length;
-  return open ? plural(open, "open question") + ", " + ready + " ready to answer" : "None open";
+  return open ? plural(open, "open question") + ", your agent can ask " + ready + " now" : "None open";
 }
 function questionsSection(only) {
   const qs = LEDGER.questions.filter((q) => q.leads.some((r) => r.split("/")[0] === only));
@@ -958,7 +958,7 @@ function overview() {
     : [h("span", { class: "chip" }, "Nothing reproduced in the real code"), h("h2", null, aCount ? plural(aCount, "lead breaks", "leads break") + " only in the model" : "No lead breaks"), h("p", { class: "story" }, "A lead is a suspicion, not a bug, until a test reproduces it in the real code.")]);
   const tile = (big, what, go) => h("div", { class: "card ov-tile" }, h("span", { class: "big num" }, big), h("span", { class: "what" }, what), go);
   const tiles = h("div", { class: "ov-tiles" },
-    tile(String(nq), nq === 1 ? "question waits for your answer" : "questions wait for your answer", nq ? [h("span", { class: "small muted num" }, nr + " ready to answer now"), h("a", { class: "go", href: "#questions" }, "Read them")] : h("span", { class: "go muted" }, "None open")),
+    tile(String(nq), nq === 1 ? "question waits for your answer" : "questions wait for your answer", nq ? [h("span", { class: "small muted num" }, "your agent can ask " + nr + " now"), h("a", { class: "go", href: "#questions" }, "Read them")] : h("span", { class: "go muted" }, "None open")),
     tile(full === all ? String(all) : full + " of " + all, full === all ? "files in the scope, all read in full" : "files in the scope read in full", h("button", { type: "button", class: "linkbtn go", onclick: () => document.getElementById("trust").scrollIntoView({ block: "start" }) }, "See what was read")));
   const list = h("section", { "aria-labelledby": "ml-h" },
     h("div", { class: "sec-head" }, h("h2", { id: "ml-h" }, "Machines"), h("span", { class: "small" }, plural(machines.length, "machine") + ", the worst harm first")),
