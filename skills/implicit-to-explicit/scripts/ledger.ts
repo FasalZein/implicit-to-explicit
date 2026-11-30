@@ -56,7 +56,13 @@ export const realTools: Tools = {
   },
   renderChart: async (mermaid) => {
     const pele = await peleModule();
-    return pele.render(mermaid, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 }).svg;
+    const svg: string = pele.render(mermaid, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 }).svg;
+    // statechart/references/render.md: its colors go in a <style> element at the start of each SVG
+    const renderMd = path.join(HERE, "..", "..", "statechart", "references", "render.md");
+    const css = /```css\n([\s\S]*?)```/.exec(fs.readFileSync(renderMd, "utf8"));
+    if (!css) throw new Error("read the chart colors: no css block in " + renderMd);
+    const open = svg.indexOf(">") + 1;
+    return svg.slice(0, open) + "<style>" + css[1] + "</style>" + svg.slice(open);
   },
 };
 

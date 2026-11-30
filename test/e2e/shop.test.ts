@@ -73,6 +73,8 @@ test("e2e 1: runs against the real /statechart equals the facts of its own repor
   // e2e 3: pele drew an SVG of the chart
   const svg = fs.readFileSync(path.join(shop, "docs/state-machines/order/charts/MC_code.svg"), "utf8");
   if (!svg.startsWith("<svg") || !svg.includes("Cancelled, refunded twice")) throw new Error("chart svg");
+  // the colors of statechart/references/render.md are in the SVG, so the bug marks show
+  if (!svg.includes("<style>") || !svg.includes(".pele .bugPath rect")) throw new Error("chart svg has no render.md colors");
   fs.rmSync(dir, { recursive: true });
 });
 
