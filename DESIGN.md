@@ -46,5 +46,12 @@ States: a question decided, ready or waiting; no question ready (no request and 
 
 Copy: plain words; no code names, model values or action names in what the owner reads. Strings as in the reference build ("Read how it goes wrong", "Explore the machine", "questions wait for your answer", "files in the scope, all read in full", "See what was read", "Proof that it works", "Play a path"), and since 2026-11-30 "Read them", "Ready to answer", "After Q1, Q3", "Copy for your agent", "Not established", "The project already checks this".
 
+Full screen (owner, 2026-11-30: "I think we need a fullscreen for state charts"):
+- Full screen: the zoom bar's last button (corners-out icon, "Full screen (f)") or the key f when no text field has focus; Esc, f or the same button (corners-in, "Leave full screen (Esc)") leave. Fit the whole map now has its own icon (bounding-box), so it no longer looks like full screen.
+- The page itself goes full screen: the browser's full-screen mode on the document where it is allowed, else an overlay that fills the window; one class (html.fs-map) lays both out the same. The page, not the map's container, is the full-screen element because a re-render replaces the container.
+- Inside: the map card fills the screen with its tool rows, the corner overview and the legend; the details panel docks on the right (up to 440px, at most 38% of the width; at the bottom below 860px). A button in the zoom bar ("Hide the details" / "Show the details") and a close button in the panel close and reopen it; the map frame then takes the freed width, and the selection or current step is moved into view when it falls outside the free part.
+- Leaving returns the same selection, the same zoom relative to the fitted size, the same page scroll, and focus on the full-screen button.
+- Receded arrows stay at 40% opacity and receded states at 55% (the chart page uses the same floors).
+
 Open for the build: none.
 References: none (the dmd reference styles were marketing sites and were not used).
