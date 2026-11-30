@@ -1,0 +1,32 @@
+diff --git a/src/store/db.ts b/src/store/db.ts
+index f228b07..6570b0e 100644
+--- a/src/store/db.ts
++++ b/src/store/db.ts
+@@ -3,12 +3,15 @@ import { Table, type Row } from "./table";
+ export class Db {
+   private tables = new Map<string, Table<any>>();
+   private depth = 0;
++  /** Tables first opened inside the running transaction; a rollback empties them. */
++  private opened: Table<any>[] = [];
+ 
+   table<T extends Row>(name: string, unique: readonly (keyof T & string)[] = []): Table<T> {
+     let table = this.tables.get(name);
+     if (table === undefined) {
+       table = new Table<T>(name, unique);
+       this.tables.set(name, table);
++      if (this.depth > 0) this.opened.push(table);
+     }
+     return table;
+   }
+@@ -24,9 +27,11 @@ export class Db {
+       return result;
+     } catch (error) {
+       for (const [table, snapshot] of snapshots) table.restore(snapshot);
++      for (const table of this.opened) table.restore(new Map());
+       throw error;
+     } finally {
+       this.depth--;
++      this.opened = [];
+     }
+   }
+ }

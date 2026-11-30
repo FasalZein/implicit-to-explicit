@@ -136,6 +136,14 @@
         "app/src/support/tickets.ts",
         "app/src/support/inbox.ts"
       ]
+    },
+    {
+      "id": "M14",
+      "name": "store transaction (running, committed, rolled back)",
+      "hidesStateIn": "the depth counter and the table snapshots taken when the transaction starts",
+      "files": [
+        "app/src/store/db.ts"
+      ]
     }
   ],
   "bugs": [
@@ -372,6 +380,125 @@
       "test": "key/tests/B16.test.ts",
       "testName": "B16: a closed ticket sends no reminder to the customer",
       "fix": "key/fixes/B16.patch"
+    },
+    {
+      "id": "B17",
+      "kind": "a state with no meaning that stored values can reach",
+      "depth": "single-file",
+      "machine": "M02",
+      "what": "Each refund request, and each edit of one, is checked against the amount paid on its own; refunds already requested on the same invoice are not counted.",
+      "harm": "Several refunds on one invoice together pay back more than the customer paid.",
+      "locations": [
+        "app/src/refunds/requests.ts:8-16",
+        "app/src/refunds/requests.ts:35-36"
+      ],
+      "test": "key/tests/B17.test.ts",
+      "testName": "B17: the refunds requested on one invoice never add up to more than was paid",
+      "fix": "key/fixes/B17.patch"
+    },
+    {
+      "id": "B18",
+      "kind": "stale read used for a later write",
+      "depth": "actors-or-failure-point",
+      "machine": "M01",
+      "what": "issueInvoice checks the credit limit against the total it read before its wait, and finalizeIssue then issues whatever lines the draft holds at that point, so a draft saved larger in between is issued unchecked.",
+      "harm": "A customer is invoiced past the credit limit.",
+      "locations": [
+        "app/src/invoices/service.ts:37-43",
+        "app/src/invoices/service.ts:47-56"
+      ],
+      "test": "key/tests/B18.test.ts",
+      "testName": "B18: a draft raised while it is being issued is not issued past the credit limit",
+      "fix": "key/fixes/B18.patch"
+    },
+    {
+      "id": "B19",
+      "kind": "crash between two writes",
+      "depth": "actors-or-failure-point",
+      "machine": "M05",
+      "what": "The renewal job issues the period's invoice first and moves periodEnd only afterwards, with nothing that claims the period; a second run that overlaps the first, or a failure between issuing and moving the period, issues that period's invoice again.",
+      "harm": "The customer is invoiced twice for one period.",
+      "locations": [
+        "app/src/subscriptions/renewal.ts:21-29"
+      ],
+      "test": "key/tests/B19.test.ts",
+      "testName": "B19: two overlapping renewal runs invoice one period once",
+      "fix": "key/fixes/B19.patch"
+    },
+    {
+      "id": "B20",
+      "kind": "event in an unplanned state",
+      "depth": "two-or-three-files",
+      "machine": "M11",
+      "what": "addToCart never looks at checkedOutAt, so a cart that is already checked out still places holds; the cart can never be checked out again to buy them.",
+      "harm": "Units leave available stock for a sale that cannot happen, until each hold expires.",
+      "locations": [
+        "app/src/checkout/cart.ts:13-17",
+        "app/src/inventory/holds.ts:12-19"
+      ],
+      "test": "key/tests/B20.test.ts",
+      "testName": "B20: an item added to a cart that is checked out takes no unit from stock",
+      "fix": "key/fixes/B20.patch"
+    },
+    {
+      "id": "B21",
+      "kind": "crash between two writes",
+      "depth": "single-file",
+      "machine": "M14",
+      "what": "A transaction snapshots only the tables that exist when it starts; rows written to a table first opened inside it stay when it rolls back.",
+      "harm": "A failed transaction leaves half its writes behind, against the store's own promise that every table is restored.",
+      "locations": [
+        "app/src/store/db.ts:7-14",
+        "app/src/store/db.ts:17-27"
+      ],
+      "test": "key/tests/B21.test.ts",
+      "testName": "B21: a failed transaction also rolls back a table it opened first",
+      "fix": "key/fixes/B21.patch"
+    },
+    {
+      "id": "B22",
+      "kind": "stale read used for a later write",
+      "depth": "actors-or-failure-point",
+      "machine": "M05",
+      "what": "The renewal job decides from the cancelAtPeriodEnd it read with the due list before its wait, so a keep that the customer made, and the app accepted, during the run is ignored.",
+      "harm": "A subscription the customer chose to keep is ended; no one-after-the-other order gives both the accepted keep and the end.",
+      "locations": [
+        "app/src/subscriptions/renewal.ts:8-20",
+        "app/src/subscriptions/actions.ts:32-35"
+      ],
+      "test": "key/tests/B22.test.ts",
+      "testName": "B22: a keep accepted while the renewal job runs is not undone by the job",
+      "fix": "key/fixes/B22.patch"
+    },
+    {
+      "id": "B23",
+      "kind": "event in an unplanned state",
+      "depth": "two-or-three-files",
+      "machine": "M12",
+      "what": "editExpense does not check for a reimbursement, so a paid expense can still take a new amount, and its approvals are reset.",
+      "harm": "The expense shows an amount that was never paid, and the one reimbursement per expense blocks settling the difference.",
+      "locations": [
+        "app/src/expenses/expense.ts:29-35",
+        "app/src/expenses/reimburse.ts:9-9"
+      ],
+      "test": "key/tests/B23.test.ts",
+      "testName": "B23: a reimbursed expense keeps the amount that was paid",
+      "fix": "key/fixes/B23.patch"
+    },
+    {
+      "id": "B24",
+      "kind": "stale read used for a later write",
+      "depth": "actors-or-failure-point",
+      "machine": "M06",
+      "what": "A wrong-password check writes back the failure count it read before verifying, plus one; an admin unlock does not take the sign-in lock, so an unlock made during the check is overwritten.",
+      "harm": "The admin's unlock is lost and the account is locked again at once.",
+      "locations": [
+        "app/src/staff/auth.ts:17-28",
+        "app/src/staff/admin.ts:18-20"
+      ],
+      "test": "key/tests/B24.test.ts",
+      "testName": "B24: an admin unlock during a wrong-password check is not overwritten by that check",
+      "fix": "key/fixes/B24.patch"
     }
   ],
   "traps": [

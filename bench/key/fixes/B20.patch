@@ -1,0 +1,46 @@
+diff --git a/src/checkout/cart.ts b/src/checkout/cart.ts
+index 21caf24..8cd2b7c 100644
+--- a/src/checkout/cart.ts
++++ b/src/checkout/cart.ts
+@@ -1,6 +1,6 @@
+ import type { AppContext } from "../core/context";
+ import { holds, placeHold } from "../inventory/holds";
+-import type { Db } from "../store";
++import { DomainError, type Db } from "../store";
+ 
+ export type Cart = { id: string; customerEmail: string; checkedOutAt: number | null };
+ 
+@@ -11,9 +11,12 @@ export function openCart(ctx: AppContext, customerEmail: string): Cart {
+ }
+ 
+ export async function addToCart(ctx: AppContext, cartId: string, sku: string): Promise<void> {
+-  carts(ctx.db).require(cartId);
++  const open = () => {
++    if (carts(ctx.db).require(cartId).checkedOutAt !== null) throw new DomainError("cart.done", `cart ${cartId} is checked out`);
++  };
++  open();
+   await ctx.hooks.run("checkout.addToCart.loaded");
+-  await placeHold(ctx, sku, cartId);
++  await placeHold(ctx, sku, cartId, open);
+ }
+ 
+ export function cartHolds(ctx: AppContext, cartId: string) {
+diff --git a/src/inventory/holds.ts b/src/inventory/holds.ts
+index 419924a..96189f2 100644
+--- a/src/inventory/holds.ts
++++ b/src/inventory/holds.ts
+@@ -9,11 +9,13 @@ export type Hold = { id: string; sku: string; cartId: string; until: number; rel
+ 
+ export const holds = (db: Db) => db.table<Hold>("stock_holds");
+ 
+-export async function placeHold(ctx: AppContext, sku: string, cartId: string): Promise<Hold> {
++/** stillOpen runs inside the write and throws when the cart may no longer take items. */
++export async function placeHold(ctx: AppContext, sku: string, cartId: string, stillOpen: () => void = () => {}): Promise<Hold> {
+   const item = stock(ctx.db).require(sku);
+   if (item.available <= 0) throw new DomainError("stock.unavailable", `${sku} is sold out`);
+   await ctx.hooks.run("inventory.placeHold.loaded");
+   return ctx.db.transaction(() => {
++    stillOpen();
+     stock(ctx.db).update(sku, { available: item.available - 1 });
+     return holds(ctx.db).insert({ id: ctx.ids.next("hld"), sku, cartId, until: ctx.clock.now() + HOLD_TIME, releasedAt: null, convertedAt: null });
+   });

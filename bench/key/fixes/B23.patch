@@ -1,0 +1,20 @@
+diff --git a/src/expenses/expense.ts b/src/expenses/expense.ts
+index 75cd613..bb7e3f9 100644
+--- a/src/expenses/expense.ts
++++ b/src/expenses/expense.ts
+@@ -1,5 +1,6 @@
+ import type { AppContext } from "../core/context";
+ import { DomainError, type Db } from "../store";
++import { reimbursements } from "./reimburse";
+ 
+ export type Expense = {
+   id: string;
+@@ -31,5 +32,8 @@ export function editExpense(ctx: AppContext, id: string, amountCents: number): E
+   if (!(amountCents > 0)) throw new DomainError("expense.amount", `bad amount ${amountCents}`);
+   const current = expenses(ctx.db).require(id);
+   ctx.hooks.run("expenses.editExpense.loaded");
++  if (reimbursements(ctx.db).count((r) => r.expenseId === id) > 0) {
++    throw new DomainError("expense.reimbursed", `expense ${id} is reimbursed`);
++  }
+   return expenses(ctx.db).update(id, { amountCents, version: current.version + 1, approvalCount: 0 });
+ }

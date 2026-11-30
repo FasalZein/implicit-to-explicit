@@ -1,0 +1,15 @@
+diff --git a/src/subscriptions/renewal.ts b/src/subscriptions/renewal.ts
+index 2cb4031..4ebddc4 100644
+--- a/src/subscriptions/renewal.ts
++++ b/src/subscriptions/renewal.ts
+@@ -9,7 +9,9 @@ export async function renewDue(ctx: AppContext): Promise<void> {
+   const table = subscriptions(ctx.db);
+   const due = table.where((s) => s.endedAt === null && s.periodEnd <= ctx.clock.now());
+   await ctx.hooks.run("subscriptions.renewDue.loaded");
+-  for (const sub of due) {
++  for (const seen of due) {
++    const sub = table.require(seen.id);
++    if (sub.endedAt !== null || sub.periodEnd > ctx.clock.now()) continue;
+     if (sub.paused) {
+       table.update(sub.id, { periodEnd: sub.periodEnd + PERIOD });
+       continue;

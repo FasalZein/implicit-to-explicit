@@ -1,0 +1,39 @@
+diff --git a/src/subscriptions/renewal.ts b/src/subscriptions/renewal.ts
+index 2cb4031..b7f491f 100644
+--- a/src/subscriptions/renewal.ts
++++ b/src/subscriptions/renewal.ts
+@@ -1,9 +1,14 @@
+ import type { AppContext } from "../core/context";
+ import { issueRenewal } from "../invoices/desk";
++import { invoices } from "../invoices/invoice";
+ import { createDraft } from "../invoices/service";
++import type { Db } from "../store";
+ import { planById } from "./plans";
+ import { PERIOD, subscriptions } from "./subscription";
+ 
++/** One row per renewed period, keyed by subscription and period end: the claim on that period. */
++const renewals = (db: Db) => db.table<{ id: string; invoiceId: string }>("subscription_renewals");
++
+ /** Daily job: closes or renews every subscription whose period is over. */
+ export async function renewDue(ctx: AppContext): Promise<void> {
+   const table = subscriptions(ctx.db);
+@@ -20,10 +25,16 @@ export async function renewDue(ctx: AppContext): Promise<void> {
+     }
+     const plan = planById(sub.planId);
+     try {
+-      const draft = createDraft(ctx, sub.customerId, [{ description: `${plan.name} plan`, quantity: 1, unitCents: plan.priceCents }]);
+-      await issueRenewal(ctx, draft.id);
++      const key = `${sub.id}@${sub.periodEnd}`;
++      const claim =
++        renewals(ctx.db).get(key) ??
++        renewals(ctx.db).insert({
++          id: key,
++          invoiceId: createDraft(ctx, sub.customerId, [{ description: `${plan.name} plan`, quantity: 1, unitCents: plan.priceCents }]).id,
++        });
++      if (invoices(ctx.db).require(claim.invoiceId).status === "draft") await issueRenewal(ctx, claim.invoiceId);
+       await ctx.hooks.run("subscriptions.renewDue.called");
+-      table.update(sub.id, { periodEnd: sub.periodEnd + PERIOD });
++      if (table.require(sub.id).periodEnd === sub.periodEnd) table.update(sub.id, { periodEnd: sub.periodEnd + PERIOD });
+     } catch (error) {
+       ctx.log.warn("renewal.failed", { subscriptionId: sub.id, message: String(error) });
+     }
