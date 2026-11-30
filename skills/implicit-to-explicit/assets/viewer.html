@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>State machines</title>
+<style>
+body { font: 15px/1.5 system-ui, sans-serif; margin: 2rem; max-width: 70rem; }
+.svg svg { max-width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<!-- Placeholder viewer. A designer replaces the markup, styles and script. The hand-over point stays:
+     the element below, its JSON shape { ledger, pictures, charts }, and one file that loads nothing from the network. -->
+<h1 id="title">State machines</h1>
+<main id="machines"></main>
+<script id="ledger-data" type="application/json"></script>
+<script>
+const data = JSON.parse(document.getElementById("ledger-data").textContent || "{}");
+const main = document.getElementById("machines");
+const el = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
+// SVG is shown as an image from a data URL, so that its scripts never run.
+const svg = (text) => { const img = el("img"); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text); img.style.maxWidth = "100%"; return img; };
+if (data.ledger) {
+  document.getElementById("title").textContent = "State machines: " + data.ledger.project;
+  for (const m of data.ledger.machines) {
+    const s = el("section");
+    s.append(el("h2", m.name + " (" + m.treatment + ")"), el("p", m.loss));
+    if (data.pictures[m.id]) s.append(svg(data.pictures[m.id]));
+    for (const run of (m.model && m.model.runs) || []) {
+      const key = m.id + "/" + run.config.replace(/\.cfg$/, "");
+      s.append(el("h3", run.config));
+      if (data.charts[key]) s.append(svg(data.charts[key]));
+    }
+    main.append(s);
+  }
+}
+</script>
+</body>
+</html>
