@@ -13,7 +13,7 @@ The idea is Tobi Lütke's, from his talk with David Senra (22 November 2026, fro
 ## Install
 
 ```sh
-npx skills add FasalZein/pi-pstack --skill statechart create-formal-verification-skill maintain-formal-verification-skill -g
+npx skills add FasalZein/pi-pstack --skill statechart maintain-formal-verification-skill -g
 npx skills add FasalZein/implicit-to-explicit -g
 ```
 
