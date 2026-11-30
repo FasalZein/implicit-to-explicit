@@ -1,0 +1,164 @@
+// Properties 15-19, 21, 23-26 of the property list: single rules of check.
+import { test } from "node:test";
+import * as hegel from "@hegeldev/hegel";
+import * as gs from "@hegeldev/hegel/generators";
+import { validate } from "../../skills/implicit-to-explicit/scripts/validate.ts";
+import { drawLedger, ctxOf } from "./gen.ts";
+
+type J = Record<string, any>;
+const show = (x: unknown) => JSON.stringify(x);
+const keys = (xs: { rule: number; path: string }[]) => xs.map((x) => x.rule + " " + x.path);
+function modelledLedger(tc: Parameters<Parameters<typeof hegel.test>[0]>[0]) {
+  const g = drawLedger(tc, { minMachines: 1, modelled: true });
+  return { g, m: g.ledger.machines[0] as J };
+}
+const expectOnly = (got: string[], want: string) => {
+  if (got.length !== 1 || got[0] !== want) throw new Error("want [" + want + "] got " + show(got));
+};
+
+test("15 rule 3: a no-meaning state needs a lead of its own machine", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    m.states.push({ id: "odd", name: "odd state", kind: "no meaning", means: "x", stored: "y" });
+    for (const e of m.events) m.cells.push({ state: "odd", event: e.id, results: [{ outcome: "cannot happen" }] });
+    // a sibling machine's lead naming "odd" does not count
+    const other = g.ledger.machines.find((x: J, i: number) => i > 0 && x.leads);
+    if (other) other.leads.push({ id: "L5", kind: "k", text: "t", states: [], result: "cleared", mark: "checked" });
+    expectOnly(keys(validate(g.ledger, ctxOf(g)).errors), "3 machines[0].states[" + (m.states.length - 1) + "]");
+    m.leads[0].states = [...(m.leads[0].states ?? []), "odd"];
+    if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error("named state still an error");
+  }));
+
+const ROWS: [string, (m: J) => { path: string; rule: number }][] = [
+  ["coverage.note", (m) => (delete m.__l.coverage[1].note, { path: "coverage[1].note", rule: 1 })],
+  ["machine.model", (m) => ((m.model = null), { path: "machines[0].model", rule: 1 })],
+  ["result.does", (m) => ((m.cells[0].results = [{ outcome: "refused", at: [m.carriers[0].at[0]] }]), { path: "machines[0].cells[0].results[0].does", rule: 1 })],
+  ["result.to absent otherwise", (m) => ((m.cells[0].results = [{ outcome: "refused", to: "s0", does: "x", at: [m.carriers[0].at[0]] }]), { path: "machines[0].cells[0].results[0].to", rule: 1 })],
+  ["result.when", (m) => ((m.cells[0].results = [{ outcome: "cannot happen" }, { outcome: "cannot happen", when: "x" }]), { path: "machines[0].cells[0].results[0].when", rule: 1 })],
+  ["kind.none", (m) => (delete m.kinds[0].none, { path: "machines[0].kinds[0].none", rule: 1 })],
+  ["lead.assumes", (m) => ((m.leads[0].mark = "checked under an assumption"), { path: "machines[0].leads[0].assumes", rule: 4 })],
+  ["lead.question", (m) => ((m.leads[0].result = "question"), (m.leads[0].mark = "read"), { path: "machines[0].leads[0].question", rule: 4 })],
+  ["checked.chartNote", (m) => ((m.model.runs[0].checked.chart = null), delete m.model.runs[0].checked.chartNote, { path: "machines[0].model.runs[0].checked.chartNote", rule: 1 })],
+  ["model.view", (m) => (delete m.model.view, { path: "machines[0].model.view", rule: 1 })],
+  ["run.differs absent on code", (m) => ((m.model.runs[0].differs = "x"), { path: "machines[0].model.runs[0].differs", rule: 5 })],
+];
+
+test("16 the conditional requirements table", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    m.__l = g.ledger;
+    const [name, mut] = ROWS[tc.draw(gs.integers({ minValue: 0, maxValue: ROWS.length - 1 }), "row")];
+    const site = mut(m);
+    delete m.__l;
+    const got = keys(validate(g.ledger, ctxOf(g)).errors);
+    if (!got.includes(site.rule + " " + site.path)) throw new Error(name + ": want " + site.path + " got " + show(got));
+  }));
+
+test("17 rule 5: a finding run needs a replayed lead with its rule in the same machine", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const rule = m.model.rules.find((r: J) => r.kind === "rule").id;
+    const rr = [{ rule, expect: "breaks" }];
+    m.model.runs.push({ config: "MC_finding.cfg", kind: "finding", rules: rr, checked: { ...m.model.runs[1].checked } });
+    expectOnly(keys(validate(g.ledger, ctxOf(g)).errors), "5 machines[0].model.runs[" + (m.model.runs.length - 1) + "]");
+    m.leads.push({ id: "L3", kind: "k", text: "t", result: "cleared", mark: "replayed", replay: "tests/x.test.ts", clearedBy: [m.carriers[0].at[0]], rule });
+    if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error(show(validate(g.ledger, ctxOf(g)).errors));
+  }));
+
+test("18 run.rules: two breaks, a rule twice, an unknown rule", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const run = m.model.runs[0];
+    const which = tc.draw(gs.sampledFrom(["twice", "unknown", "twoBreaks"]), "which");
+    if (which === "twice") run.rules.push({ ...run.rules[0] });
+    if (which === "unknown") run.rules.push({ rule: "Nope", expect: "holds" });
+    if (which === "twoBreaks") for (const r of run.rules) r.expect = "breaks";
+    const errs = validate(g.ledger, ctxOf(g)).errors;
+    const n = run.rules.length - 1;
+    const want = which === "twoBreaks" ? (run.rules.length > 1 ? "1 machines[0].model.runs[0].rules[1].expect" : null) : "2 machines[0].model.runs[0].rules[" + n + "].rule";
+    tc.assume(want !== null);
+    if (!keys(errs).includes(want as string)) throw new Error(which + " want " + want + " got " + show(keys(errs)));
+  }));
+
+test("19 rule 7: a verdict mismatch names machine, config and rule; an unknown label names the label", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const c = m.model.runs[0].checked;
+    if (tc.draw(gs.booleans(), "verdict")) {
+      c.verdicts[0].verdict = "breaks";
+      const e = validate(g.ledger, ctxOf(g)).errors;
+      if (e.length !== 1 || !e[0].message.includes('"' + m.id + '"') || !e[0].message.includes('"MC_code.cfg"') || !e[0].message.includes('"' + c.verdicts[0].rule + '"')) throw new Error(show(e));
+    } else {
+      c.path = [{ step: null, label: "no such label", state: "s0" }];
+      const e = validate(g.ledger, ctxOf(g)).errors;
+      if (e.length !== 1 || e[0].rule !== 7 || !e[0].message.includes("no such label")) throw new Error(show(e));
+    }
+  }));
+
+test("21 rule 11: type and deadlock never; a rule holding on code needs a broken-on-purpose run", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const open11 = () => validate(g.ledger, ctxOf(g)).open.filter((o) => o.rule === 11 && o.path.startsWith("machines[0]"));
+    if (open11().length) throw new Error("clean ledger has rule 11 items");
+    m.model.runs = m.model.runs.slice(0, 1);
+    const n = m.model.rules.filter((r: J) => r.kind === "rule").length;
+    if (open11().length !== n) throw new Error("want " + n + " got " + open11().length);
+    m.model.runs = [];
+    if (open11().length !== n) throw new Error("no code run: want " + n);
+  }));
+
+test("23 rule 14: the longest area decides, for modelled machines only", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const parentPart = tc.draw(gs.booleans(), "parent in part");
+    g.ledger.coverage.push({ area: "src/" + m.id + "/deep", files: 1, read: parentPart ? "in full" : "in part", by: "agent", note: "n", machines: [] });
+    g.ledger.coverage[0].read = parentPart ? "in part" : "in full";
+    if (parentPart) g.ledger.coverage[0].note = "n";
+    m.carriers[0].at = ["src/" + m.id + "/deep/x.ts:1"];
+    const items = validate(g.ledger, ctxOf(g)).open.filter((o) => o.rule === 14 && o.path === "machines[0].carriers[0].at[0]");
+    if (items.length !== (parentPart ? 0 : 1)) throw new Error("rule 14 items " + items.length);
+  }));
+
+test("24 rule 10: pending, a lead without result, an unanswered question a finding names", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    m.leads.push({ id: "L4", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at: m.carriers[0].at[0] }], missing: { does: "d", at: m.carriers[0].at[0] }, harm: "h", question: "Q9" });
+    g.ledger.questions.push({ id: "Q9", leads: [m.id + "/L4"], asks: "a", recommended: "r", because: "b", answer: null });
+    const f = validate(g.ledger, ctxOf(g));
+    if (f.errors.length) throw new Error(show(f.errors));
+    const q = "10 questions[" + (g.ledger.questions.length - 1) + "].answer";
+    if (!keys(f.open).includes(q)) throw new Error("no open item for the question");
+    g.ledger.questions[g.ledger.questions.length - 1].answer = tc.draw(gs.sampledFrom(["keep", "Yes, refuse it."]), "answer");
+    if (keys(validate(g.ledger, ctxOf(g)).open).includes(q)) throw new Error("answered question still open");
+  }));
+
+test("25 and 26 uniqueness beyond ids and the draft-1 shapes are errors", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const which = tc.draw(gs.sampledFrom(["cell", "config", "event name", "label", "run.rule", "question.machine", "cell.outcome"]), "which");
+    let want = "";
+    if (which === "cell") {
+      m.cells.push({ ...m.cells[0] });
+      want = "2 machines[0].cells[" + (m.cells.length - 1) + "]";
+    } else if (which === "config") {
+      m.model.runs.push({ ...m.model.runs[0] });
+      want = "2 machines[0].model.runs[" + (m.model.runs.length - 1) + "].config";
+    } else if (which === "event name") {
+      m.events.push({ ...m.events[0], id: "zz" });
+      want = "2 machines[0].events[" + (m.events.length - 1) + "].name";
+    } else if (which === "label") {
+      m.model.chartStates.push({ ...m.model.chartStates[0] });
+      want = "2 machines[0].model.chartStates[" + (m.model.chartStates.length - 1) + "].label";
+    } else if (which === "run.rule") {
+      m.model.runs[0].rule = "X";
+      want = "1 machines[0].model.runs[0].rule";
+    } else if (which === "question.machine") {
+      g.ledger.questions.push({ id: "Q5", leads: [], asks: "a", recommended: "r", because: "b", answer: null, machine: m.id });
+      want = "1 questions[" + (g.ledger.questions.length - 1) + "].machine";
+    } else {
+      m.cells[0].outcome = "moves";
+      want = "1 machines[0].cells[0].outcome";
+    }
+    const got = keys(validate(g.ledger, ctxOf(g)).errors);
+    if (!got.includes(want)) throw new Error(which + " want " + want + " got " + show(got));
+  }));
