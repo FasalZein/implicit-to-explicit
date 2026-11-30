@@ -66,6 +66,7 @@ test("gate: after runs, check fails for every run that runs could not establish,
         fs.writeFileSync(path.join(out, "tlc.out"), "TLC2 fake\n");
         return { status: 0, output: "" };
       },
+      simulate: async () => Promise.reject(new Error("simulate is not used here")),
       renderMermaid: realPele,
     };
     const rq = quiet();

@@ -118,3 +118,10 @@ test("references/ledger.md marks exactly the fields the validator requires", () 
         if (mark === "?" && hit) throw new Error(kind + "." + f + " is optional in ledger.md, but deleting it at " + fp + " is an error");
       }
   }, { testCases: 20 }));
+
+test("try runs the everystate version that statechart pins", async () => {
+  const skill = process.env.STATECHART_SKILL ?? path.join(os.homedir(), ".agents", "skills", "statechart");
+  const run = fs.readFileSync(path.join(skill, "scripts", "run.ts"), "utf8");
+  const { EVERYSTATE } = await import("../../skills/implicit-to-explicit/scripts/ledger.ts");
+  if (!run.includes('const EVERYSTATE = "' + EVERYSTATE + '"')) throw new Error("statechart pins another everystate than " + EVERYSTATE);
+});

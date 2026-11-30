@@ -166,3 +166,16 @@ test("changed --lines on the fixture: a change inside a cited range exits 3; a c
   if (r.status !== 3 || !r.out.includes("src/orders/cancel.ts:10-18")) throw new Error(r.out);
   fs.rmSync(s.dir, { recursive: true });
 });
+
+test("try on the fixture with the real checker and a fixed seed: the same output twice, a break with its path, the ledger untouched", () => {
+  const s = setup();
+  const before = fs.readFileSync(s.ledger, "utf8");
+  const run = () => zsh("cd " + q(s.shop) + " && " + q(s.tool) + " try docs/state-machines.json --runs 200 --seed 7");
+  const a = run();
+  const b = run();
+  if (a.status !== 0) throw new Error(a.out);
+  if (a.out !== b.out) throw new Error("a fixed seed gave two outputs");
+  if (!/order\/MC_finding_refunded_once.cfg: RefundedOnce breaks after \d+ steps, as the run expects:\n  0\. Waiting for payment\n/.test(a.out)) throw new Error(a.out);
+  if (fs.readFileSync(s.ledger, "utf8") !== before) throw new Error("try wrote the ledger");
+  fs.rmSync(s.dir, { recursive: true });
+});

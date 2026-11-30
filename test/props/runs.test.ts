@@ -59,6 +59,7 @@ function fake(ledger: J, root: string, t: Truth, failChart = false): Tools {
       if (t.chart) fs.writeFileSync(path.join(out, "chart.mmd"), "stateDiagram-v2\n  s0: chart\n");
       return { status: 0, output: "" };
     },
+    simulate: async () => Promise.reject(new Error("simulate is not used here")),
     renderMermaid: failChart ? async () => Promise.reject(new Error("PeleError: cannot draw")) : realPele,
   };
 }

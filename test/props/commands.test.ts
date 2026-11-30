@@ -63,6 +63,7 @@ function fakeTools(tc: TestCase | null, ledger: J, opts: { mismatch?: boolean; c
       if (opts.chart ?? (tc ? tc.draw(gs.booleans(), "chart") : true)) fs.writeFileSync(path.join(out, "chart.mmd"), "stateDiagram-v2\n  s0: " + mermaidText(label) + "\n");
       return { status: 0, output: "" };
     },
+    simulate: async () => Promise.reject(new Error("simulate is not used here")),
     renderMermaid: realPele,
   };
 }

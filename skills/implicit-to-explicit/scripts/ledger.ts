@@ -4,7 +4,7 @@ import { execFile, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildPage, machineMap, machineMermaid, parseStatechart, renderReport, splitStep, type PeleGraph } from "./build.ts";
 import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
 import { applyAnswers, changesSince, classify, outline } from "./agent.ts";
@@ -15,6 +15,8 @@ type J = Record<string, any>;
 export type Tools = {
   // runs /statechart on a spec; writes report.md, tlc.out and maybe chart.mmd into out
   statechart: (spec: string, config: string, view: string, out: string) => Promise<{ status: number; output: string }>;
+  // runs the checker's simulation mode on a config; returns its JSON result line (everystate -json)
+  simulate: (spec: string, config: string, opts: { runs: number; seed: number; deadlock: boolean }) => Promise<{ status: number; output: string }>;
   // renders Mermaid text with Pele: the SVG text and the graph Pele drew (node ids, edge ids)
   renderMermaid: (mermaid: string) => Promise<{ svg: string; graph: PeleGraph }>;
 };
@@ -33,6 +35,8 @@ function sh(cmd: string, args: string[], opts: { cwd?: string } = {}): Promise<{
 }
 
 const DEADLOCK = "NoDeadlock";
+// the checker that statechart runs (statechart/scripts/run.ts); a test ties the two
+export const EVERYSTATE = "everystate@0.4.3";
 const SIBLING = path.join(HERE, "..", "..", "statechart");
 
 // One Pele version for the tool, PELE_VERSION. It is installed once into a cache folder outside any
@@ -55,6 +59,8 @@ export const realTools: Tools = {
     if (!fs.existsSync(script)) throw new Error("no statechart skill at " + SIBLING + "; install the statechart skill beside this skill (in " + path.dirname(SIBLING) + ")");
     return sh(script, [spec, "--config", config, "--view", view, "--out", out], { cwd: path.dirname(spec) });
   },
+  simulate: (spec, config, o) =>
+    sh("npx", ["--yes", EVERYSTATE, "-config", config, "-simulate", "num=" + o.runs, "-seed", String(o.seed), "-depth", "100", ...(o.deadlock ? [] : ["-deadlock"]), "-json", spec], { cwd: path.dirname(spec) }),
   renderMermaid: async (mermaid) => {
     const pele = await peleModule();
     const graph = pele.parse(mermaid).graph;
@@ -383,6 +389,73 @@ function scaffoldCmd(l: Loaded, io: Io, id: string | undefined): number {
   return 0;
 }
 
+// a value as everystate prints it: a string, a number or a boolean, else the text as it is
+function tlaValue(s: string): unknown {
+  if (/^"([^"\\]|\\.)*"$/.test(s)) return JSON.parse(s);
+  if (/^-?[0-9]+$/.test(s)) return Number(s);
+  if (s === "TRUE" || s === "FALSE") return s === "TRUE";
+  return s;
+}
+
+// Random runs through the checker's simulation mode. Nothing is written: a simulation is not a verdict.
+async function tryCmd(l: Loaded, tools: Tools, io: Io, only: string | null, runs: number, seed: number): Promise<number> {
+  if (!guard(l, io, "try")) return 1;
+  if (only !== null && !l.ledger.machines.some((m: J) => m.id === only)) return io.err("try: no machine " + JSON.stringify(only) + "\n"), 1;
+  let status = 0;
+  for (const m of l.ledger.machines) {
+    if (!m.model || (only !== null && m.id !== only)) continue;
+    let view: J = {};
+    try {
+      view = await import(pathToFileURL(abs(l, m.model.view)).href);
+    } catch {
+      view = {};
+    }
+    const label = (vars: J) => {
+      try {
+        const v = Object.fromEntries(Object.entries(vars).map(([k, x]) => [k, tlaValue(String(x))]));
+        const s = view.state?.(v);
+        if (typeof s === "string") return s;
+      } catch {
+        // the raw values below
+      }
+      return Object.entries(vars).map(([k, x]) => k + " = " + x).join(", ");
+    };
+    const kinds = new Map<string, string>(m.model.rules.map((x: J) => [x.id, x.kind]));
+    for (const run of m.model.runs) {
+      const where = m.id + "/" + run.config;
+      const spec = abs(l, m.model.spec);
+      const deadlock = run.rules.some((x: J) => kinds.get(x.rule) === "deadlock");
+      const r = await tools.simulate(spec, path.join(path.dirname(spec), run.config), { runs, seed, deadlock });
+      const line = r.output.split("\n").find((x) => x.startsWith("{"));
+      let res: J;
+      try {
+        res = JSON.parse(line ?? "");
+      } catch {
+        io.err("try: " + where + ": the checker gave no result (exit " + r.status + "):\n" + r.output + "\n");
+        status = 1;
+        continue;
+      }
+      if (res.status === "ok") {
+        io.out(where + ": no break in " + runs + " runs\n");
+        continue;
+      }
+      if (!Array.isArray(res.trace)) {
+        io.err("try: " + where + ": the checker stopped: " + JSON.stringify(res) + "\n");
+        status = 1;
+        continue;
+      }
+      const rule = res.status === "deadlock" ? DEADLOCK : String(res.name);
+      const expect = run.rules.find((x: J) => x.rule === rule)?.expect;
+      io.out(where + ": " + rule + " breaks after " + (res.trace.length - 1) + " steps" + (expect === "breaks" ? ", as the run expects" : expect === "holds" ? "; the run expects it to hold" : "") + ":\n");
+      res.trace.forEach((s: J, i: number) => {
+        const step = s.action === null ? "" : (view.step?.(String(s.action)) ?? s.action) + ": ";
+        io.out("  " + i + ". " + step + label(s.state) + "\n");
+      });
+    }
+  }
+  return status;
+}
+
 function outlineCmd(l: Loaded, io: Io, ref: string | undefined): number {
   if (!guard(l, io, "outline")) return 1;
   try {
@@ -446,6 +519,20 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   if (cmd === "report") return report(l, io);
   if (cmd === "page") return page(l, io);
   if (cmd === "changed") return changed(l, io, flags.has("--lines"));
+  if (cmd === "try") {
+    const n = (flag: string, d: number) => {
+      const i = rest.indexOf(flag);
+      if (i < 0) return d;
+      const v = Number(rest[i + 1]);
+      if (!Number.isInteger(v) || v < (flag === "--seed" ? 0 : 1)) throw new Error("try: " + flag + " needs a whole number, got " + JSON.stringify(rest[i + 1]));
+      return v;
+    };
+    try {
+      return await tryCmd(l, tools, io, only ?? null, n("--runs", 1000), n("--seed", 0));
+    } catch (e) {
+      return io.err((e as Error).message + "\n"), 1;
+    }
+  }
   if (cmd === "scaffold") return scaffoldCmd(l, io, rest[0]);
   if (cmd === "outline") return outlineCmd(l, io, rest[0]);
   if (cmd === "answers") return answersCmd(l, io, rest[0]);
