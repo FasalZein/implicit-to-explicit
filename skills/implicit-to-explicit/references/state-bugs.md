@@ -27,6 +27,7 @@ A missing line does not show up when you read the lines that are there. Compare 
 - **Siblings.** List every writer of one value, and the calls that each makes beside the write: save, notify, invalidate, release. A writer that skips a call that its siblings make is a lead.
 - **Pairs.** Where the code has both sides of a pair, each path that runs one side must reach the other.
 - **Suspensions.** For each await whose continuation writes shared state, list what can run meanwhile: the same operation again, a close, a reset, a new attempt. Each one that the continuation does not detect is a lead of its own, and an action in the model.
+- **Overlaps.** For each pair of writers of one record that can run at the same time, a writer with itself included, ask what the later write erases. Each pair is a lead of its own.
 - **Cases.** For each status value, list every place that branches on its siblings.
 
 ## What clears a lead

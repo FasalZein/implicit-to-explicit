@@ -59,7 +59,7 @@ Rank the rows once, over the whole ledger: by harm, then by the points where oth
 
 For each machine:
 
-1. **Write its table**: a row for each state, also the combinations that the code does not mean to have, and a column for each event. Each cell holds what the code does there, with `file:line`: the next state, or `refused` where a check rejects the event. Mark a cell `unspecified` when no check in the handler reads this state, so that the outcome is whatever the unguarded code does. The table shows one event at a time. Orders of events belong to the leads.
+1. **Write its table**: a row for each state, also the combinations that the code does not mean to have, and a column for each event, also the event that creates the entity. Each cell holds what the code does there, with `file:line`: the next state, or `refused` where a check rejects the event. Mark a cell `unspecified` when no check in the handler reads this state, so that the outcome is whatever the unguarded code does. The table shows one event at a time. Orders of events belong to the leads.
 2. **Collect its leads.** Run every kind and every parity in [`references/state-bugs.md`](references/state-bugs.md) over the machine. Each hit, each `unspecified` cell, and each combination with no meaning is a lead.
 3. **Draw it** from the table, by [`references/pictures.md`](references/pictures.md).
 
