@@ -9,6 +9,8 @@ import * as hegel from "@hegeldev/hegel";
 import type { TestCase } from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import { scaffold, merge } from "../../skills/implicit-to-explicit/scripts/scaffold.ts";
+import { main, type Tools } from "../../skills/implicit-to-explicit/scripts/ledger.ts";
+import { drawLedger } from "./gen.ts";
 
 type J = Record<string, any>;
 const show = (x: unknown) => JSON.stringify(x);
@@ -128,3 +130,63 @@ test("scaffold: a second run replaces only the block, refuses a hand edit inside
     }
     if (!msg.includes("M1.tla") || !msg.includes("no scaffold markers")) throw new Error("no markers: " + show(msg));
   }));
+
+const b0spec = (a: J, mi: number) => a.machines[mi].model.view;
+const quiet = () => {
+  const o: string[] = [];
+  return { io: { out: (s: string) => void o.push(s), err: (s: string) => void o.push(s) }, o };
+};
+
+test("scaffold on a ledger: creates the model, adds only what is absent, changes nothing that exists", () =>
+  hegel.testAsync(async (tc) => {
+    const g = drawLedger(tc, { minMachines: 1 });
+    const mi = g.ledger.machines.findIndex((m: J) => m.cells?.length && m.treatment !== "verify skill");
+    tc.assume(mi >= 0);
+    const m = g.ledger.machines[mi];
+    m.treatment = "modelled";
+    delete m.why;
+    m.model = null;
+    // a lead's rule names the old model's rules, which are gone
+    for (const l of m.leads) delete l.rule;
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-scaffold-cmd-")));
+    fs.mkdirSync(path.join(root, ".git"));
+    // the files of the other machines; this machine's model is about to be generated
+    for (const f of g.files) {
+      if (f.startsWith("docs/state-machines/" + m.id + "/")) continue;
+      fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+      fs.writeFileSync(path.join(root, f), "x\n");
+    }
+    const file = path.join(root, "docs", "state-machines.json");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(g.ledger, null, 2) + "\n");
+    const q = quiet();
+    if ((await main(["scaffold", file, m.id], {} as Tools, q.io)) !== 0) throw new Error(q.o.join(""));
+    const a = JSON.parse(fs.readFileSync(file, "utf8"));
+    // nothing outside this machine's model changed
+    const strip = (l: J) => JSON.stringify({ ...l, machines: l.machines.map((x: J, i: number) => (i === mi ? { ...x, model: null } : x)) });
+    if (strip(a) !== strip(g.ledger)) throw new Error("scaffold changed something outside the model");
+    const c = quiet();
+    await main(["check", file, "--json"], {} as Tools, c.io);
+    const errs = JSON.parse(c.o.join("")).errors;
+    if (errs.length) throw new Error("the scaffolded ledger has errors: " + JSON.stringify(errs));
+    // a run of the agent's, and changed generated entries, survive a second scaffold
+    const model = a.machines[mi].model;
+    model.rules[0].says = "Mine.";
+    model.runs[0].rules.reverse();
+    model.runs.push({ config: "MC_mine.cfg", kind: "lead", differs: "d", rules: [{ rule: "TypeOK", expect: "holds" }] });
+    model.bounds = "Mine.";
+    fs.writeFileSync(path.join(root, model.spec.replace(/[^/]+$/, "MC_mine.cfg")), "x\n");
+    fs.writeFileSync(file, JSON.stringify(a, null, 2) + "\n");
+    const before = JSON.stringify(model);
+    const q2 = quiet();
+    if ((await main(["scaffold", file, m.id], {} as Tools, q2.io)) !== 0) throw new Error("second scaffold: " + q2.o.join("") + fs.readFileSync(path.join(root, b0spec(a, mi)), "utf8"));
+    const b = JSON.parse(fs.readFileSync(file, "utf8")).machines[mi].model;
+    if (JSON.stringify(b) !== before) throw new Error("a second scaffold changed the model: " + JSON.stringify(b));
+    // a spec with no markers is refused, naming the file, and the ledger is left as it was
+    fs.writeFileSync(path.join(root, b.spec), "---- MODULE X ----\n====\n");
+    const bytes = fs.readFileSync(file, "utf8");
+    const r = quiet();
+    if ((await main(["scaffold", file, m.id], {} as Tools, r.io)) !== 1 || !r.o.join("").includes(b.spec)) throw new Error("no refusal: " + r.o.join(""));
+    if (fs.readFileSync(file, "utf8") !== bytes) throw new Error("ledger changed on a refusal");
+    fs.rmSync(root, { recursive: true });
+  }, { testCases: 20 }));

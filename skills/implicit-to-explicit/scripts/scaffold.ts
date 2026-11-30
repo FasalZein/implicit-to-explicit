@@ -169,5 +169,7 @@ export function scaffold(m: J, specName: string): Scaffold {
     "export const step = (action) => steps[action.replace(/\\(.*$/, \"\")] ?? action;\n";
   files.push({ name: "view.mjs", comment: "//", body: view, head: "", tail: "" });
   const chartStates = [...labels].map(([state, label]) => ({ label, state }));
+  // a broken-only state is not in the generated model; its label is the agent's view to return
+  for (const b of m.states.filter((x: J) => x.kind === "broken only")) chartStates.push({ label: oneLine(b.name).trim() + " (" + b.id + ")", state: b.id });
   return { files, rules, runs, chartStates };
 }
