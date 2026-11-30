@@ -225,3 +225,37 @@ test("next: every kind of its table is reached by some ledger, and --json carrie
   const missing = NEXT.map((x) => x.kind).filter((k) => !seen.has(k));
   if (missing.length) throw new Error("kinds never reached: " + show(missing));
 });
+
+test("next: the item it names comes first by machine rank, then by the table's order", () =>
+  hegel.test((tc) => {
+    const g = drawOpen(tc);
+    const f = validate(g.ledger, ctxOf(g));
+    tc.assume(f.errors.length === 0);
+    const n = next(g.ledger, f, "L.json");
+    const items = f.open.map((i) => ({ k: kindOf(i, false), m: Number(/^machines\[(\d+)\]/.exec(i.path)?.[1] ?? 1e9) })).filter((x) => x.k !== "ready question");
+    tc.assume(items.length > 0);
+    const best = items.sort((a, b) => a.m - b.m || (ORDER.get(a.k) as number) - (ORDER.get(b.k) as number))[0];
+    const nm = Number(/^machines\[(\d+)\]/.exec(n.path as string)?.[1] ?? 1e9);
+    if (n.kind !== best.k || nm !== best.m) throw new Error("next " + n.kind + " of machine " + nm + ", want " + best.k + " of machine " + best.m);
+  }));
+
+test("next: a question no finding needs is not open work; next says nothing open and names it as optional", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    for (let k = 0; k < 30; k++) {
+      const f = validate(g.ledger, ctxOf(g));
+      const n = next(g.ledger, f, "L.json");
+      if (n.kind === "nothing open" || n.kind === "error") break;
+      if (n.kind === "area not read in full") {
+        const area = /in the area "([^"]+)"/.exec((f.open.find((x) => x.path === n.path) as J).message)?.[1];
+        const c = g.ledger.coverage.find((x: J) => x.area === area);
+        c.read = "in full";
+        delete c.note;
+      } else repair(g.ledger, n.kind, n.path as string);
+    }
+    g.ledger.questions.push({ id: "Q5", leads: [], asks: "a", recommended: "r", because: "b", answer: null });
+    const f = validate(g.ledger, ctxOf(g));
+    tc.assume(f.errors.length === 0 && f.open.length === 0);
+    const n = next(g.ledger, f, "L.json");
+    if (n.kind !== "nothing open" || !n.also.join(" ").includes("Q5")) throw new Error(show(n));
+  }));
