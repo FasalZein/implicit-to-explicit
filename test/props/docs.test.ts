@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { PELE_VERSION, PELE_OPTIONS, CHART_CSS } from "../../skills/implicit-to-explicit/scripts/render.ts";
 import { KINDS } from "../../skills/implicit-to-explicit/scripts/kinds.ts";
-import { KEYS, ENUMS, BY } from "../../skills/implicit-to-explicit/scripts/validate.ts";
+import { KEYS, ENUMS, BY, ID, LEAD_ID, QUESTION_ID, RULE_ID, CONFIG } from "../../skills/implicit-to-explicit/scripts/validate.ts";
 
 const ref = (f: string) => fs.readFileSync(new URL("../../skills/implicit-to-explicit/references/" + f, import.meta.url), "utf8");
 
@@ -47,4 +47,21 @@ test("the Pele version, options and chart colours equal statechart/references/re
   if (!css || css[1] !== CHART_CSS) throw new Error("the chart colours differ from render.md");
   const pkg = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
   if (pkg.devDependencies.pele !== PELE_VERSION) throw new Error("package.json pins pele " + pkg.devDependencies.pele);
+});
+
+// Review P1: a pasted copy of the document inside itself, or a cut pattern, must fail this test.
+test("references/ledger.md has each heading and each line once, and names every id pattern of the validator", () => {
+  const doc = ref("ledger.md");
+  const lines = doc.split("\n").filter((l) => l.trim() !== "" && !/^\|?[-| ]+\|?$/.test(l));
+  const seen = new Set<string>();
+  for (const l of lines) {
+    if (seen.has(l)) throw new Error("ledger.md repeats the line " + JSON.stringify(l.slice(0, 80)));
+    seen.add(l);
+  }
+  const heads = doc.split("\n").filter((l) => l.startsWith("#"));
+  if (new Set(heads).size !== heads.length) throw new Error("ledger.md repeats a heading");
+  for (const re of [ID, LEAD_ID, QUESTION_ID, RULE_ID, CONFIG]) {
+    const src = re.source;
+    if (!doc.includes("`" + src + "`")) throw new Error("ledger.md does not name the pattern `" + src + "`");
+  }
 });
