@@ -488,12 +488,14 @@ function answersCmd(l: Loaded, io: Io, file: string | undefined): number {
   return 0;
 }
 
+export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answers", "scaffold", "try"];
+
 export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
   const [cmd, file, ...rest] = argv;
   const flags = new Set(rest.filter((x) => x.startsWith("--")));
   const mi = rest.indexOf("--machine");
   const only = mi >= 0 ? rest[mi + 1] : null;
-  const known = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answers", "scaffold", "try"];
+  const known = COMMANDS;
   if (!known.includes(cmd) || !file) {
     io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answers FILE ANSWERS\n");
     return 1;

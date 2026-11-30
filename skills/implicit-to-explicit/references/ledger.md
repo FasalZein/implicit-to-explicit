@@ -2,6 +2,14 @@
 
 The ledger is the one data file of a run of this skill. You write it; `scripts/ledger` (a launcher for `scripts/ledger.ts`, run by Node 22.18 or later) checks it and generates everything else from it: the picture of each machine, the checker runs, the report `state-machines.md` and the page `state-machines/index.html`. Read this file before you write or change a ledger. The validator in `scripts/validate.ts` is the authority; a test keeps this file and the validator in step.
 
+## Order of work
+
+1. Fill the machine's table: states, events, and one cell for each pair.
+2. `scaffold FILE <machine id>`: the model, its configs and its view, generated from the table.
+3. Add outside the generated part what a table cannot hold: stored values, a second actor, a failure between two writes, the rules about them.
+4. `try FILE --machine <id>` while you edit: random runs, seconds, nothing written.
+5. `runs FILE` for the record: the full check, written into `checked`.
+
 ## Commands
 
 All take the path of the ledger. Paths inside the ledger are relative to the repository root: the nearest folder above the ledger that holds `.git`, as a folder or as a file (a linked worktree). Run `scripts/ledger check FILE` after every edit.
@@ -14,7 +22,9 @@ All take the path of the ledger. Paths inside the ledger are relative to the rep
 | `report FILE` | Writes `state-machines.md` beside the ledger, each machine drawn as a `mermaid` code block. | 0, or 1 |
 | `page FILE` | Writes `state-machines/index.html`: one file that loads nothing from the network, its data in `<script id="ledger-data" type="application/json">` as `{ ledger, maps, charts }`. | 0, or 1 on a missing picture, map or chart |
 | `changed FILE [--lines]` | The gate: for each machine that cites a line (`at`, `clearedBy`, `steps[].at`, `missing.at`) in a file that changed between the ledger's `commit` and the working tree, prints `<id>: cited lines changed: …` (a cited line lies in a changed hunk of `git diff <commit>`, or its file was deleted, renamed or is new; a note says which) or `<id>: file changed, cited lines not: …`. Citations are lines of the ledger's commit. An insert-only hunk touches the lines on both sides of the insertion. | 0 none; 3 some; with `--lines`, 3 only when cited lines changed |
-| `outline FILE MACHINE/LEAD` | Prints a test outline for a lead from the checked path of a run where its `rule` breaks: one numbered step per path step with the event, the state before and after and the cell's code lines; a step no cell takes, or an unspecified one, marked "ASSUMED: prove this in the real code first"; the lead's `assumes`; the rule that must break; the machine's `loss` to assert on. Writes nothing. | 0; 1 naming the bad value |
+| `scaffold FILE MACHINE` | Writes the model of a machine with cells, from its table, into the folder of `model.spec` (or `state-machines/<id>/`): the module, `MC_code.cfg`, a config of kind "reaches" for each "end" state, and `view.mjs`. Adds what is absent to the ledger: `model` (with plain `bounds` and `leavesOut` you should rewrite), `spec`, `view`, chart labels, the rules `TypeOK`, `CannotHappen`, `NoDeadlock` and one `NeverReaches…` for each end state, and the runs; it never changes or removes what exists. | 0; 1 naming the file or the error |
+| `try FILE [--machine ID] [--runs N] [--seed S]` | Random runs through the checker's simulation mode (everystate, the version statechart pins; default 1000 runs, seed 0). Prints for each config the first broken rule with its path, or "no break in N runs". Writes nothing: a simulation is not a verdict. | 0; 1 when the checker gives no result |
+| `outline FILE MACHINE/LEAD [--fast-check]` | Prints a test outline for a lead from the checked path of a run where its `rule` breaks: one numbered step per path step with the event, the state before and after and the cell's code lines; a step no cell takes, or an unspecified one, marked "ASSUMED: prove this in the real code first"; the lead's `assumes`; the rule that must break; the machine's `loss` to assert on. With `--fast-check`: a TypeScript test on fast-check's commands and scheduler (`scheduledModelRun`), one command per path step with the model side from the table, a `TODO(real code)` place for the project's code, the assumptions marked first, and a final assertion on the loss. Use it in a JavaScript or TypeScript project; ask the owner before adding fast-check to the project. The scheduler orders only the waits the test wraps with it, not another process. Writes nothing. | 0; 1 naming the bad value |
 | `answers FILE ANSWERS` | Writes the answers of an answers file into `questions[].answer` and prints, per answered question, the machines and leads it names. Refuses, naming the value, a file with another schema, for another ledger, with an unknown question, a question twice, an option the question lacks, or an unknown key; the ledger is then unchanged. | 0; 1 |
 | `all FILE` | check, pictures, runs, report, page; stops at the first failure. | the failing step's |
 
@@ -157,6 +167,12 @@ Open work: the file is right, the run is not done. `check --done` exits 2 while 
 12. **Rule 12, kinds and attempts.** A modelled machine has no `kinds` entry for a kind or parity; a checked lead of a high-harm machine has no `attempt`; a finding of a high-harm machine has `harmShown: false`.
 13. **Rule 13, runs done.** A run has no `checked` (also after a re-run that failed: `runs` removes the earlier result first); a "verify skill" machine's `verify.checked.result` is "fail".
 14. **Rule 14, read in full.** A modelled machine cites a line in an in-scope area not read "in full": one item for each machine and area. The longest area that contains the file decides; areas outside the scope are not reported.
+
+## The generated model
+
+`scaffold` keeps its part of each file between two marker lines; the first holds a hash of that part. Run again, it replaces only that part, and refuses, naming the file, when the part was edited by hand or the file has no markers. Everything outside the markers is yours; the module's tail (`Init`, `Next`, `Spec`, `TypeOK`) and the view's `state` and `step` are written once and then yours to change.
+
+Inside the part: one variable `state` holding the state id; one action `Ev_<event id>` per event (`-` becomes `_`), with one disjunct per result that "moves" or is "unspecified" (marked "nobody decided"), guarded by the cell's state; a result with `when` gets a guard constant `When_<event>__<state>__<k>`, set to `TRUE` in the generated configs, so that every branch is possible until you tie it to a stored value; "refused" and "not analysed" add nothing; `Done` lets an end state stay, so a deadlock is a state that is not an end and has no way out; `CannotHappen` says that the event of a cell whose every result "cannot happen" is never enabled in its state; `NeverReaches…` says an end state is never reached. A table cannot say what a stored value is, which branch a condition picks, two actors at once, a step that crashes half done, or a timer: add those outside the part.
 
 ## Pictures and the page
 

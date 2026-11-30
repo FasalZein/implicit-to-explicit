@@ -125,3 +125,10 @@ test("try runs the everystate version that statechart pins", async () => {
   const { EVERYSTATE } = await import("../../skills/implicit-to-explicit/scripts/ledger.ts");
   if (!run.includes('const EVERYSTATE = "' + EVERYSTATE + '"')) throw new Error("statechart pins another everystate than " + EVERYSTATE);
 });
+
+test("references/ledger.md has a row for every command the tool accepts, and the order of work first", async () => {
+  const { COMMANDS } = await import("../../skills/implicit-to-explicit/scripts/ledger.ts");
+  const doc = ref("ledger.md");
+  for (const c of COMMANDS) if (!new RegExp("^\\| `" + c + " FILE", "m").test(doc)) throw new Error("ledger.md has no row for " + c);
+  if (doc.indexOf("## Order of work") < 0 || doc.indexOf("## Order of work") > doc.indexOf("## Commands")) throw new Error("the order of work is not before the commands");
+});
