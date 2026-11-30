@@ -113,7 +113,7 @@ test("e2e 5 and 6: all in a git worktree (.git is a file) writes a report and a 
   const block = html.split('<script id="ledger-data" type="application/json">')[1].split("</script>")[0];
   const data = JSON.parse(block);
   if (JSON.stringify(data.ledger) !== JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8")))) throw new Error("page ledger differs");
-  if (!data.charts["order/MC_code"] || !data.charts["order/MC_finding_refunded_once"] || !data.charts["order/MC_reaches_ships"]) throw new Error("page charts " + Object.keys(data.charts));
+  if (!data.charts["order/MC_code"] || !data.charts["order/MC_finding_refunded_once"] || !data.charts["order/MC_reaches_shipped"] || !data.charts["order/MC_reaches_cancelled"]) throw new Error("page charts " + Object.keys(data.charts));
   if (Object.keys(data).join() !== "ledger,maps,charts" || Object.keys(data.maps).join() !== "order") throw new Error("page block keys " + Object.keys(data));
   const onDisk = JSON.parse(fs.readFileSync(path.join(shop, "docs/state-machines/order/order.map.json"), "utf8"));
   if (data.maps.order.svg !== fs.readFileSync(path.join(shop, "docs/state-machines/order/order.svg"), "utf8") || JSON.stringify({ nodes: data.maps.order.nodes, edges: data.maps.order.edges }) !== JSON.stringify(onDisk)) throw new Error("page map differs from the pictures");

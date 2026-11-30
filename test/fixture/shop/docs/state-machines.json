@@ -503,7 +503,7 @@
       "model": {
         "spec": "docs/state-machines/order/Order.tla",
         "view": "docs/state-machines/order/view.mjs",
-        "bounds": "One order, at most two refunds.",
+        "bounds": "One order; a late payment refunds at most twice.",
         "leavesOut": "Shipping costs and partial refunds.",
         "chartStates": [
           {
@@ -538,6 +538,11 @@
             "says": "Every value stays in its range."
           },
           {
+            "id": "CannotHappen",
+            "kind": "rule",
+            "says": "An event that cannot happen in a state never happens there."
+          },
+          {
             "id": "RefundedOnce",
             "kind": "rule",
             "says": "A customer is refunded at most once."
@@ -548,9 +553,14 @@
             "says": "Every state has a step out."
           },
           {
-            "id": "NeverShips",
+            "id": "NeverReachesShipped",
             "kind": "rule",
-            "says": "No order ever ships; the checker breaks it to show that an order can ship."
+            "says": "The machine never reaches the end state \"Shipped\"; the checker breaks it to show that it can."
+          },
+          {
+            "id": "NeverReachesCancelled",
+            "kind": "rule",
+            "says": "The machine never reaches the end state \"Cancelled\"; the checker breaks it to show that it can."
           }
         ],
         "runs": [
@@ -560,6 +570,10 @@
             "rules": [
               {
                 "rule": "TypeOK",
+                "expect": "holds"
+              },
+              {
+                "rule": "CannotHappen",
                 "expect": "holds"
               },
               {
@@ -581,6 +595,10 @@
                 "expect": "holds"
               },
               {
+                "rule": "CannotHappen",
+                "expect": "holds"
+              },
+              {
                 "rule": "RefundedOnce",
                 "expect": "breaks"
               },
@@ -591,12 +609,23 @@
             ]
           },
           {
-            "config": "MC_reaches_ships.cfg",
+            "config": "MC_reaches_shipped.cfg",
             "kind": "reaches",
-            "differs": "Shows that an order can be paid and shipped.",
+            "differs": "Shows that the machine can reach Shipped.",
             "rules": [
               {
-                "rule": "NeverShips",
+                "rule": "NeverReachesShipped",
+                "expect": "breaks"
+              }
+            ]
+          },
+          {
+            "config": "MC_reaches_cancelled.cfg",
+            "kind": "reaches",
+            "differs": "Shows that the machine can reach Cancelled.",
+            "rules": [
+              {
+                "rule": "NeverReachesCancelled",
                 "expect": "breaks"
               }
             ]

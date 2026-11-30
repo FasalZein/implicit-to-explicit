@@ -138,7 +138,7 @@ export function scaffold(m: J, specName: string): Scaffold {
   const reach = reachesRules(m);
   for (const [sid, rid] of reach) t.push(rid + " == state # " + tlaString(sid));
   const body = (guards.length ? "CONSTANTS " + guards.join(", ") + "\n\n" : "") + t.join("\n") + "\n";
-  const head = "---- MODULE " + mod + " ----\n\\* " + oneLine(m.name) + ": the table's part is generated; the rest is yours.\n";
+  const head = "---- MODULE " + mod + " ----\n\\* " + oneLine(m.name) + ": the table's part is generated; the rest is yours.\nEXTENDS Naturals\n";
   const tail = "\n\\* Yours: add variables, actions and rules here, and change Init, Next and Spec to use them.\nvars == <<state>>\nInit == TableInit\nNext == TableNext\nSpec == Init /\\ [][Next]_vars\nTypeOK == TableTypeOK\n====\n";
   const consts = guards.length ? "CONSTANTS\n" + guards.map((g) => "  " + g + " = TRUE").join("\n") + "\n" : "";
   const cfg = (rules: string[]) => consts + "SPECIFICATION Spec\nINVARIANTS\n" + rules.map((r) => "  " + r).join("\n") + "\n";
@@ -165,9 +165,10 @@ export function scaffold(m: J, specName: string): Scaffold {
     "// Plain words for the checker's charts: each state's name, each event's name.\n" +
     "const states = " + JSON.stringify(Object.fromEntries(labels)) + ";\n" +
     "const steps = " + JSON.stringify(Object.fromEntries([...m.events.map((e: J) => [actionName(e.id), oneLine(e.name)]), ["Done", "nothing more happens"]])) + ";\n" +
-    "export const state = (v) => states[v.state];\n" +
-    "export const step = (action) => steps[action.replace(/\\(.*$/, \"\")] ?? action;\n";
-  files.push({ name: "view.mjs", comment: "//", body: view, head: "", tail: "" });
+    "const tableState = (v) => states[v.state];\n" +
+    "const tableStep = (action) => steps[action.replace(/\\(.*$/, \"\")] ?? action;\n";
+  const viewTail = "\n// Yours: refine the labels when you add variables; keep each label in the ledger's chartStates.\nexport const state = (v) => tableState(v);\nexport const step = (action) => tableStep(action);\n";
+  files.push({ name: "view.mjs", comment: "//", body: view, head: "", tail: viewTail });
   const chartStates = [...labels].map(([state, label]) => ({ label, state }));
   // a broken-only state is not in the generated model; its label is the agent's view to return
   for (const b of m.states.filter((x: J) => x.kind === "broken only")) chartStates.push({ label: oneLine(b.name).trim() + " (" + b.id + ")", state: b.id });

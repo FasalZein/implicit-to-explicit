@@ -116,7 +116,10 @@ test("outline on the fixture after all: the path's steps, the assumed step, the 
     at = k + 1;
   }
   // the late payment on a cancelled order is the unspecified cell: its steps are assumed
-  if (!/a late payment arrives \(event: the customer pays\)[^\n]*ASSUMED: prove this in the real code first/.test(r.out)) throw new Error(r.out);
+  if (!/a payment arrives \(event: the customer pays\): from Cancelled[^\n]*ASSUMED: prove this in the real code first/.test(r.out)) throw new Error(r.out);
+  // outline --fast-check on the same lead: one command per step of that path
+  const fc = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " outline docs/state-machines.json order/L-double-cancel --fast-check");
+  if (fc.status !== 0 || (fc.out.match(/^class Step\d+ /gm) ?? []).length !== path0.length - 1) throw new Error(fc.out);
   if (!r.out.includes("The rule that must break: RefundedOnce") || !r.out.includes("The loss to assert on: " + m.loss)) throw new Error(r.out);
   const bad = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " outline docs/state-machines.json order/L-nope");
   if (bad.status !== 1 || !bad.out.includes('"L-nope"')) throw new Error(bad.out);

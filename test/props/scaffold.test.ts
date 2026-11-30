@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import * as hegel from "@hegeldev/hegel";
 import type { TestCase } from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
@@ -74,7 +75,7 @@ const checker = (dir: string, cfg: string, spec: string, extra: string[] = []) =
 };
 
 test("scaffold: the module checks with the real checker, and its states and steps are the table's", () =>
-  hegel.test((tc) => {
+  hegel.testAsync(async (tc) => {
     const m = drawMachine(tc);
     const sc = scaffold(m, "M1.tla");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-scaffold-"));
@@ -86,6 +87,13 @@ test("scaffold: the module checks with the real checker, and its states and step
     const want = table(m);
     if (show([...new Set(node.values())].sort()) !== show(want.states)) throw new Error("states " + show([...node.values()]) + " want " + show(want.states) + "\n" + dot);
     if (show([...new Set(steps)].sort()) !== show(want.steps)) throw new Error("steps " + show(steps) + " want " + show(want.steps));
+    // the view names each state and each event as the table does
+    const view = await import(pathToFileURL(path.join(dir, "view.mjs")).href);
+    for (const s of m.states) {
+      const want = s.name.replace(/[\r\n\u2028\u2029]+/g, " ").trim();
+      if (!String(view.state({ state: s.id })).startsWith(want)) throw new Error("view state " + s.id + ": " + view.state({ state: s.id }));
+    }
+    for (const e of m.events) if (view.step("Ev_" + e.id.replace(/-/g, "_")) !== e.name.replace(/[\r\n\u2028\u2029]+/g, " ")) throw new Error("view step " + e.id);
     // the code run checks clean, or reports exactly the deadlock that the table predicts
     const res = JSON.parse(checker(dir, "MC_code.cfg", "M1.tla", ["-json"]));
     const run = sc.runs.find((r) => r.config === "MC_code.cfg") as J;
