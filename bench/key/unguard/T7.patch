@@ -1,0 +1,11 @@
+--- a/src/invoices/desk.ts
++++ b/src/invoices/desk.ts
+@@ -6,7 +6,7 @@
+ 
+ /** Entry point for staff and the editor screen. */
+ export function issue(ctx: AppContext, invoiceId: string): Promise<Invoice> {
+-  return ctx.locks.withLock(NUMBERING, () => issueInvoice(ctx, invoiceId));
++  return issueInvoice(ctx, invoiceId);
+ }
+ 
+ /** Entry point for the subscription renewal job; its drafts come from the plan price list. */

@@ -1,0 +1,10 @@
+--- a/src/documents/cleanup.ts
++++ b/src/documents/cleanup.ts
+@@ -20,7 +20,6 @@
+     const info = ctx.blobs.stat(name);
+     if (referenced.has(name) || info === undefined) continue;
+     if (ctx.clock.now() - info.createdAt < ORPHAN_AGE) continue;
+-    ctx.blobs.delete(name);
+     removed.push(name);
+   }
+   return removed;

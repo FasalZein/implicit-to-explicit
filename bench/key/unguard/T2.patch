@@ -1,0 +1,11 @@
+--- a/src/refunds/worker.ts
++++ b/src/refunds/worker.ts
+@@ -3,7 +3,7 @@
+ import { refunds, type Refund } from "./refund";
+ 
+ export function runRefund(ctx: AppContext, id: string): Promise<Refund> {
+-  return ctx.locks.withLock(`refund:${id}`, () => executeRefund(ctx, id));
++  return executeRefund(ctx, id);
+ }
+ 
+ /** Periodic job: sends every approved refund that has not gone out yet. */

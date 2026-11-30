@@ -1,0 +1,11 @@
+--- a/src/payouts/ledger.ts
++++ b/src/payouts/ledger.ts
+@@ -3,7 +3,7 @@
+ 
+ export type LedgerEntry = { id: string; sellerId: string; amountCents: number; sourceRef: string; at: number };
+ 
+-export const ledger = (db: Db) => db.table<LedgerEntry>("seller_ledger", ["sourceRef"]);
++export const ledger = (db: Db) => db.table<LedgerEntry>("seller_ledger");
+ 
+ /** Adds an entry once per sourceRef; returns false when the source was booked before. */
+ export function addEntry(ctx: AppContext, entry: Omit<LedgerEntry, "id" | "at">): boolean {
