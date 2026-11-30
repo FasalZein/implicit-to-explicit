@@ -1,0 +1,29 @@
+[
+  {
+    "id": "A",
+    "claim": "Payments are booked on void invoices.",
+    "at": [
+      "src/invoices/payments.ts:12"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  },
+  {
+    "id": "B",
+    "claim": "A refund retried after a crash past the provider call is sent twice.",
+    "at": [
+      "src/refunds/execution.ts:13"
+    ],
+    "reproducedBy": "repro/refund.test.ts",
+    "certainty": "reproduced"
+  },
+  {
+    "id": "C",
+    "claim": "A sale event delivered twice is booked twice.",
+    "at": [
+      "src/payouts/sales.ts:8"
+    ],
+    "reproducedBy": null,
+    "certainty": "read only"
+  }
+]

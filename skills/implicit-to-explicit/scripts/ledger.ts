@@ -1,0 +1,695 @@
+// ledger: check a ledger of implicit-to-explicit and generate its pictures, runs, report and page.
+// Usage: ledger <check|pictures|runs|report|page|all> FILE [--json] [--done] [--machine ID]
+import { execFile, spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildPage, machineMap, machineMermaid, parseStatechart, renderReport, splitStep, type PeleGraph } from "./build.ts";
+import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
+import { applyAnswer, changesSince, classify, outline, outlineFastCheck } from "./agent.ts";
+import { merge, moduleName, scaffold } from "./scaffold.ts";
+import { next, nextText } from "./next.ts";
+import { part, partText, rowText, rows } from "./read.ts";
+import { generatedBase, validate, type Findings } from "./validate.ts";
+
+type J = Record<string, any>;
+export type Tools = {
+  // runs /statechart on a spec; writes report.md, tlc.out and maybe chart.mmd into out
+  statechart: (spec: string, config: string, view: string, out: string) => Promise<{ status: number; output: string }>;
+  // runs the checker's simulation mode on a config; returns its JSON result line (everystate -json)
+  simulate: (spec: string, config: string, opts: { runs: number; seed: number; deadlock: boolean }) => Promise<{ status: number; output: string; via?: string }>;
+  // the files under an area at a commit (git ls-tree); absent in tests of the pure core
+  listFiles?: (root: string, commit: string, area: string) => string[];
+  // renders Mermaid text with Pele: the SVG text and the graph Pele drew (node ids, edge ids)
+  renderMermaid: (mermaid: string) => Promise<{ svg: string; graph: PeleGraph }>;
+};
+export type Io = { out: (s: string) => void; err: (s: string) => void };
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const TEMPLATE = path.join(HERE, "..", "assets", "viewer.html");
+
+function sh(cmd: string, args: string[], opts: { cwd?: string } = {}): Promise<{ status: number; output: string }> {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { cwd: opts.cwd, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+      const status = error ? (typeof (error as J).code === "number" ? (error as J).code : 1) : 0;
+      resolve({ status, output: String(stdout) + String(stderr) });
+    });
+  });
+}
+
+const DEADLOCK = "NoDeadlock";
+// the checker that statechart runs (statechart/scripts/run.ts); a test ties the two
+export const EVERYSTATE = "everystate@0.4.3";
+const SIBLING = path.join(HERE, "..", "..", "statechart");
+
+// The pinned checker: the everystate on PATH when its version is the pinned one (fast), else npx.
+export function pickEverystate(versionOutput: string | null): { file: string; args: string[]; via: string } {
+  const pinned = EVERYSTATE.split("@")[1];
+  if (versionOutput !== null && new RegExp("^everystate " + pinned.replace(/\./g, "\\.") + "\\b").test(versionOutput.trim()))
+    return { file: "everystate", args: [], via: "everystate " + pinned + " on PATH" };
+  return { file: "npx", args: ["--yes", EVERYSTATE], via: "npx --yes " + EVERYSTATE };
+}
+let everystateCached: Promise<{ file: string; args: string[]; via: string }> | null = null;
+function everystateCommand() {
+  everystateCached ??= sh("everystate", ["--version"]).then((r) => pickEverystate(r.status === 0 ? r.output : null));
+  return everystateCached;
+}
+
+// One Pele version for the tool, PELE_VERSION. It is installed once into a cache folder outside any
+// repository; that first install needs the network.
+async function peleModule(): Promise<J> {
+  const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "implicit-to-explicit", "pele-" + PELE_VERSION);
+  const entry = path.join(dir, "node_modules", "pele", "dist", "pele.js");
+  if (!fs.existsSync(entry)) {
+    fs.mkdirSync(dir, { recursive: true });
+    if (!fs.existsSync(path.join(dir, "package.json"))) fs.writeFileSync(path.join(dir, "package.json"), '{"private":true}\n');
+    const r = await sh("npm", ["install", "--no-audit", "--no-fund", "--no-save", "pele@" + PELE_VERSION], { cwd: dir });
+    if (r.status !== 0) throw new Error("install pele@" + PELE_VERSION + " into " + dir + " failed:\n" + r.output);
+  }
+  return import(entry);
+}
+
+// a test file: a folder test, tests or __tests__ on its path, or a name like x.test.ts or x.spec.js
+// a test file: under a folder test, tests, __tests__ or spec; or named x.test.ts, x.spec.js, x_test.go,
+// test_x.py, x_test.py, x_spec.rb or x_test.rb
+export const isTestFile = (p: string) =>
+  /(^|\/)(test|tests|__tests__|spec)\//.test(p) || /\.(test|spec)\.[^./]+$/.test(p) || /_test\.(go|py|rb)$/.test(p) || /(^|\/)test_[^/]*\.py$/.test(p) || p.endsWith("_spec.rb");
+export function gitListFiles(root: string, commit: string, area: string): string[] {
+  const git = (args: string[]) => spawnSync("git", ["-c", "core.quotePath=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (git(["cat-file", "-e", "--end-of-options", commit + "^{commit}"]).status !== 0) throw new Error("no commit " + JSON.stringify(commit) + " in the repository at " + root + "; the file counts cannot be checked");
+  const r = git(["ls-tree", "-r", "-z", "--name-only", "--end-of-options", commit, "--", area]);
+  if (r.status !== 0) throw new Error("git ls-tree " + commit + " " + area + " failed: " + r.stderr.trim());
+  return r.stdout.split("\0").filter((x) => x !== "" && (x === area || x.startsWith(area + "/")));
+}
+
+export const realTools: Tools = {
+  listFiles: gitListFiles,
+  statechart: (spec, config, view, out) => {
+    const script = path.join(SIBLING, "scripts", "statechart");
+    if (!fs.existsSync(script)) throw new Error("no statechart skill at " + SIBLING + "; install the statechart skill beside this skill (in " + path.dirname(SIBLING) + ")");
+    return sh(script, [spec, "--config", config, "--view", view, "--out", out], { cwd: path.dirname(spec) });
+  },
+  simulate: async (spec, config, o) => {
+    const cmd = await everystateCommand();
+    const r = await sh(cmd.file, [...cmd.args, "-config", config, "-simulate", "num=" + o.runs, "-seed", String(o.seed), "-depth", "100", ...(o.deadlock ? [] : ["-deadlock"]), "-json", spec], { cwd: path.dirname(spec) });
+    return { ...r, via: cmd.via };
+  },
+  renderMermaid: async (mermaid) => {
+    const pele = await peleModule();
+    const graph = pele.parse(mermaid).graph;
+    const svg: string = pele.render(mermaid, PELE_OPTIONS).svg;
+    return { svg: withColors(svg), graph: { nodes: graph.nodes.map((n: J) => n.id), edges: graph.edges.map((e: J) => ({ id: e.id, start: e.start, end: e.end })) } };
+  },
+};
+
+export function findRoot(start: string): string {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, ".git"))) return dir;
+    const up = path.dirname(dir);
+    if (up === dir) throw new Error("find the repository root: no .git above " + start);
+    dir = up;
+  }
+}
+
+type Loaded = { file: string; root: string; ledgerDir: string; text: string; ledger: J; findings: Findings };
+
+function load(file: string, tools: Tools = {} as Tools): Loaded {
+  const abs = path.resolve(file);
+  const text = fs.readFileSync(abs, "utf8");
+  const root = findRoot(path.dirname(abs));
+  const ledgerDir = path.relative(root, path.dirname(abs)).split(path.sep).join("/");
+  let ledger: J;
+  try {
+    ledger = JSON.parse(text);
+  } catch (e) {
+    return { file: abs, root, ledgerDir, text, ledger: {}, findings: { errors: [{ rule: 1, path: "$", message: "$: not JSON: " + (e as Error).message }], open: [] } };
+  }
+  const list = tools.listFiles;
+  const count = list && typeof ledger.commit === "string" ? (area: string) => {
+    const files = list(root, ledger.commit, area);
+    return files.length === 0 ? null : files.filter((f) => !isTestFile(f)).length;
+  } : undefined;
+  const findings = validate(ledger, { ledgerDir, exists: (p) => fs.statSync(path.join(root, p), { throwIfNoEntry: false })?.isFile() === true, count });
+  return { file: abs, root, ledgerDir, text, ledger, findings };
+}
+
+function save(l: Loaded): void {
+  const next = JSON.stringify(l.ledger, null, 2) + "\n";
+  // G15: no write when no (tool) value changed
+  if (JSON.stringify(JSON.parse(l.text)) === JSON.stringify(l.ledger)) return;
+  fs.writeFileSync(l.file, next);
+  l.text = next;
+}
+
+function writeIfChanged(file: string, content: string | Buffer): void {
+  const old = fs.existsSync(file) ? fs.readFileSync(file) : null;
+  if (old && Buffer.compare(old, Buffer.from(content)) === 0) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+}
+
+function printFindings(f: Findings, io: Io, json: boolean): void {
+  if (json) return io.out(JSON.stringify(f, null, 2) + "\n");
+  for (const e of f.errors) io.out("error (rule " + e.rule + ") " + e.message + "\n");
+  for (const o of f.open) io.out("open (rule " + o.rule + ") " + o.message + "\n");
+  io.out(f.errors.length + " errors, " + f.open.length + " open\n");
+}
+
+function guard(l: Loaded, io: Io, what: string): boolean {
+  if (l.findings.errors.length === 0) return true;
+  printFindings({ errors: l.findings.errors, open: [] }, io, false);
+  io.err(what + ": the ledger has " + l.findings.errors.length + " errors; run check\n");
+  return false;
+}
+
+const abs = (l: Loaded, p: string) => path.join(l.root, ...p.split("/"));
+
+async function pictures(l: Loaded, tools: Tools, io: Io): Promise<number> {
+  if (!guard(l, io, "pictures")) return 1;
+  const base = generatedBase(l.ledgerDir);
+  for (const m of l.ledger.machines) {
+    const dir = abs(l, base + "/" + m.id);
+    for (const f of [".mmd", ".svg", ".tall.svg", ".map.json"]) fs.rmSync(path.join(dir, m.id + f), { force: true });
+    if (!m.cells || m.cells.length === 0) {
+      // a machine with no cells has no picture: its old files and field go
+      delete m.picture;
+      continue;
+    }
+    // two drawings: wide (left to right, the report's) and tall (top to bottom); the page picks
+    const d = machineMermaid(m, "LR");
+    const t = machineMermaid(m, "TB");
+    let wide, tall;
+    try {
+      const rw = await tools.renderMermaid(d.text);
+      wide = machineMap(m.id, d, rw.graph, rw.svg);
+      const rt = await tools.renderMermaid(t.text);
+      tall = machineMap(m.id, t, rt.graph, rt.svg);
+    } catch (e) {
+      io.err("pictures: machine " + JSON.stringify(m.id) + ": " + (e as Error).message + "\n" + d.text);
+      return 1;
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, m.id + ".mmd"), d.text);
+    fs.writeFileSync(path.join(dir, m.id + ".svg"), wide.svg);
+    fs.writeFileSync(path.join(dir, m.id + ".tall.svg"), tall.svg);
+    const both = { wide: { nodes: wide.nodes, edges: wide.edges }, tall: { nodes: tall.nodes, edges: tall.edges } };
+    fs.writeFileSync(path.join(dir, m.id + ".map.json"), JSON.stringify(both, null, 2) + "\n");
+    m.picture = base + "/" + m.id + "/" + m.id + ".svg";
+  }
+  save(l);
+  return 0;
+}
+
+async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promise<number> {
+  if (!guard(l, io, "runs")) return 1;
+  if (only !== null && !l.ledger.machines.some((m: J) => m.id === only)) {
+    io.err("runs: no machine " + JSON.stringify(only) + "\n");
+    return 1;
+  }
+  const base = generatedBase(l.ledgerDir);
+  let status = 0;
+  for (const m of l.ledger.machines) {
+    if (!m.model || (only !== null && m.id !== only)) continue;
+    const md = m.model;
+    const charts = abs(l, base + "/" + m.id + "/charts");
+    fs.rmSync(charts, { recursive: true, force: true });
+    const labels = new Map<string, string>(md.chartStates.map((c: J) => [c.label, c.state]));
+    for (const run of md.runs) {
+      const where = "runs: machine " + JSON.stringify(m.id) + ", config " + JSON.stringify(run.config);
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-run-"));
+      // a re-run that fails must not keep the earlier result: check then reports the run as not checked
+      delete run.checked;
+      try {
+        const spec = abs(l, md.spec);
+        let r: { status: number; output: string };
+        try {
+          r = await tools.statechart(spec, path.join(path.dirname(spec), run.config), abs(l, md.view), scratch);
+        } catch (e) {
+          io.err("runs: " + (e as Error).message + "\n");
+          status = 1;
+          continue;
+        }
+        const reportFile = path.join(scratch, "report.md");
+        const tlcFile = path.join(scratch, "tlc.out");
+        if (!fs.existsSync(reportFile) || !fs.existsSync(tlcFile)) {
+          io.err(where + ": /statechart wrote no report.md or tlc.out (exit " + r.status + "):\n" + r.output + "\n");
+          status = 1;
+          continue;
+        }
+        const parsed = parseStatechart(fs.readFileSync(reportFile, "utf8"), fs.readFileSync(tlcFile, "utf8"));
+        // /statechart always checks for a deadlock; its verdict counts only when the run lists a deadlock rule
+        const kinds = new Map<string, string>(md.rules.map((x: J) => [x.id, x.kind]));
+        if (!run.rules.some((x: J) => kinds.get(x.rule) === "deadlock")) {
+          parsed.verdicts.delete(DEADLOCK);
+          parsed.paths.delete(DEADLOCK);
+        }
+        if (parsed.stopped) {
+          io.err(where + ": the checker stopped before it finished\n");
+          status = 1;
+        }
+        const verdicts = run.rules.map((x: J) => ({ rule: x.rule, verdict: parsed.verdicts.get(x.rule) ?? "not checked" }));
+        // a verdict for a rule the run does not list is kept, so that check reports it (rule 7)
+        for (const [name, v] of parsed.verdicts) if (!run.rules.some((x: J) => x.rule === name)) verdicts.push({ rule: name, verdict: v });
+        for (const x of run.rules) {
+          const v = parsed.verdicts.get(x.rule);
+          if (v === undefined) {
+            io.err(where + ", rule " + JSON.stringify(x.rule) + ": the checker gave no verdict\n");
+            status = 1;
+          } else if (v !== x.expect) {
+            io.err(where + ", rule " + JSON.stringify(x.rule) + ": verdict " + JSON.stringify(v) + ", expected " + JSON.stringify(x.expect) + "\n");
+            status = 1;
+          }
+        }
+        for (const name of parsed.verdicts.keys())
+          if (!run.rules.some((x: J) => x.rule === name)) {
+            io.err(where + ", rule " + JSON.stringify(name) + ": the checker checked a rule the run does not list\n");
+            status = 1;
+          }
+        const expected = run.rules.find((x: J) => x.expect === "breaks");
+        const breaking = expected && parsed.paths.has(expected.rule) ? expected.rule : run.rules.map((x: J) => x.rule).find((r: string) => parsed.paths.has(r));
+        const pathSteps: J[] = [];
+        const lbls = new Set(labels.keys());
+        (breaking ? (parsed.paths.get(breaking) as { text: string }[]) : []).forEach((s, i) => {
+          const split = splitStep(s.text, i === 0, lbls);
+          if (!split || !labels.has(split.label)) {
+            // the step is kept with no state, so that check reports its label (rule 7)
+            const cut = i === 0 ? -1 : s.text.lastIndexOf(": ");
+            const step = cut < 0 ? null : s.text.slice(0, cut);
+            const label = cut < 0 ? s.text : s.text.slice(cut + 2);
+            io.err(where + ": the path label " + JSON.stringify(label) + " is not in chartStates\n");
+            status = 1;
+            pathSteps.push({ step, label, state: null });
+            return;
+          }
+          pathSteps.push({ step: split.step, label: split.label, state: labels.get(split.label) });
+        });
+        const checked: J = { engine: parsed.engine, states: parsed.states, verdicts };
+        if (parsed.stopped) checked.stopped = true;
+        if (verdicts.some((v: J) => v.verdict === "breaks")) {
+          checked.path = pathSteps;
+          if (pathSteps.length === 0) {
+            io.err(where + ": a rule breaks and the checker gave no path for it\n");
+            status = 1;
+          }
+        }
+        const mmd = path.join(scratch, "chart.mmd");
+        const stem = run.config.replace(/\.cfg$/, "");
+        if (fs.existsSync(mmd)) {
+          const text = fs.readFileSync(mmd, "utf8");
+          writeIfChanged(path.join(charts, stem + ".mmd"), text);
+          try {
+            const svg = (await tools.renderMermaid(text)).svg;
+            writeIfChanged(path.join(charts, stem + ".svg"), svg);
+            checked.chart = base + "/" + m.id + "/charts/" + stem + ".svg";
+          } catch (e) {
+            // keep what the checker found; the ledger is written and the command exits 1
+            io.err(where + ": Pele could not draw the chart: " + (e as Error).message + "\n" + text + "\n");
+            status = 1;
+            checked.chart = null;
+            checked.chartNote = "Pele could not draw the chart that the checker wrote; its Mermaid text is kept beside the other charts.";
+          }
+        } else {
+          checked.chart = null;
+          checked.chartNote =
+            parsed.states > 500
+              ? "The checker draws no chart above 500 states when no rule breaks."
+              : "The checker wrote no chart for this run.";
+        }
+        run.checked = checked;
+      } finally {
+        fs.rmSync(scratch, { recursive: true, force: true });
+      }
+    }
+  }
+  save(l);
+  return status;
+}
+
+function report(l: Loaded, io: Io): number {
+  if (!guard(l, io, "report")) return 1;
+  writeIfChanged(path.join(path.dirname(l.file), "state-machines.md"), renderReport(l.ledger, l.ledgerDir));
+  return 0;
+}
+
+function page(l: Loaded, io: Io): number {
+  if (!guard(l, io, "page")) return 1;
+  const maps: J = {};
+  const charts: J = {};
+  const read = (p: string): string | null => {
+    const f = abs(l, p);
+    if (!fs.existsSync(f)) {
+      io.err("page: the file " + JSON.stringify(p) + " that the ledger names is missing\n");
+      return null;
+    }
+    return fs.readFileSync(f, "utf8");
+  };
+  for (const m of l.ledger.machines) {
+    if (m.picture !== undefined) {
+      const svg = read(m.picture);
+      const tallSvg = read(m.picture.replace(/\.svg$/, ".tall.svg"));
+      const map = read(m.picture.replace(/\.svg$/, ".map.json"));
+      if (svg === null || tallSvg === null || map === null) return 1;
+      const both = JSON.parse(map);
+      maps[m.id] = { wide: { svg, ...both.wide }, tall: { svg: tallSvg, ...both.tall } };
+    }
+    for (const run of m.model?.runs ?? [])
+      if (run.checked && run.checked.chart !== null) {
+        const s = read(run.checked.chart);
+        if (s === null) return 1;
+        charts[m.id + "/" + run.config.replace(/\.cfg$/, "")] = s;
+      }
+  }
+  const html = buildPage(fs.readFileSync(TEMPLATE, "utf8"), { ledger: l.ledger, maps, charts });
+  writeIfChanged(abs(l, generatedBase(l.ledgerDir) + "/index.html"), html);
+  return 0;
+}
+
+// For each machine that cites a changed file: whether a cited line itself changed, or only its file.
+// Line numbers of a citation are lines of the ledger's commit, so they are compared with the old side
+// of 'git diff -U0 -M <commit>' (the working tree against that commit).
+function changed(l: Loaded, io: Io, linesOnly: boolean): number {
+  if (!guard(l, io, "changed")) return 1;
+  const git = (args: string[]) => {
+    const r = spawnSync("git", ["-c", "core.quotePath=false", ...args], { cwd: l.root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    if (r.status !== 0) throw new Error("changed: git " + args.join(" ") + " failed: " + r.stderr.trim());
+    return r.stdout;
+  };
+  // paths from 'git diff -z --name-status' (NUL-separated, never quoted), hunks per file from -U0
+  const diff = changesSince(l.ledger.commit, (args) => git(args));
+  const added = git(["ls-files", "-z", "--others", "--exclude-standard"]).split("\0").filter((x) => x !== "");
+  const result = classify(l.ledger, diff, added);
+  for (const m of result) {
+    if (m.lines.length) io.out(m.id + ": cited lines changed: " + m.lines.join(", ") + "\n");
+    if (m.files.length) io.out(m.id + ": file changed, cited lines not: " + m.files.join(", ") + "\n");
+  }
+  const hit = linesOnly ? result.some((m) => m.lines.length) : result.length > 0;
+  return hit ? 3 : 0;
+}
+
+// Writes the model of one machine from its table, and adds to the ledger what is absent.
+function scaffoldCmd(l: Loaded, io: Io, id: string | undefined): number {
+  const mi = l.ledger.machines?.findIndex((m: J) => m.id === id) ?? -1;
+  if (mi < 0) return io.err("scaffold: no machine " + JSON.stringify(id) + "\n"), 1;
+  const m = l.ledger.machines[mi];
+  const base = generatedBase(l.ledgerDir) + "/" + m.id;
+  const spec: string = m.model?.spec ?? base + "/" + moduleName(m.id) + ".tla";
+  const dir = spec.slice(0, spec.lastIndexOf("/"));
+  let sc;
+  try {
+    sc = scaffold(m, spec.slice(spec.lastIndexOf("/") + 1));
+  } catch (e) {
+    return io.err((e as Error).message + "\n"), 1;
+  }
+  const next = JSON.parse(JSON.stringify(l.ledger));
+  const nm = next.machines[mi];
+  nm.model ??= { spec, view: dir + "/view.mjs", bounds: "One instance of the machine, with the table's events only.", leavesOut: "What a table cannot hold: stored values, a second actor, a failure between two writes.", chartStates: [], rules: [], runs: [] };
+  nm.model.spec ??= spec;
+  nm.model.view ??= dir + "/view.mjs";
+  for (const c of sc.chartStates) if (!nm.model.chartStates.some((x: J) => x.label === c.label)) nm.model.chartStates.push(c);
+  for (const r of sc.rules) if (!nm.model.rules.some((x: J) => x.id === r.id)) nm.model.rules.push(r);
+  for (const r of sc.runs) if (!nm.model.runs.some((x: J) => x.config === r.config)) nm.model.runs.push(r);
+  // check the ledger as it will be, with the files about to be written counted as present
+  const planned = new Set(sc.files.map((f) => dir + "/" + f.name));
+  const exists = (p: string) => planned.has(p) || fs.statSync(path.join(l.root, p), { throwIfNoEntry: false })?.isFile() === true;
+  // refuse only on errors that scaffold itself would add inside the model it writes; a ledger in the
+  // middle of a run has errors of its own (a lead naming a rule the hand part will add)
+  const key = (e: { rule: number; path: string; message: string }) => e.rule + " " + e.message;
+  const before = new Set(validate(l.ledger, { ledgerDir: l.ledgerDir, exists }).errors.map(key));
+  const added = validate(next, { ledgerDir: l.ledgerDir, exists }).errors.filter((e) => !before.has(key(e)));
+  const mine = added.filter((e) => e.path.startsWith("machines[" + mi + "].model"));
+  if (mine.length) {
+    printFindings({ errors: mine, open: [] }, io, false);
+    return io.err("scaffold: the generated model would add " + mine.length + " errors; nothing written\n"), 1;
+  }
+  for (const e of added) if (!mine.includes(e)) io.out("scaffold: left for the hand part: " + e.message + "\n");
+  const texts: [string, string][] = [];
+  try {
+    for (const f of sc.files) {
+      const file = path.join(l.root, ...(dir + "/" + f.name).split("/"));
+      const old = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+      texts.push([file, merge(dir + "/" + f.name, old, f.comment, f.body, f.head, f.tail)]);
+    }
+  } catch (e) {
+    return io.err((e as Error).message + "\n"), 1;
+  }
+  for (const [file, text] of texts) writeIfChanged(file, text);
+  l.ledger = next;
+  save(l);
+  io.out("scaffold: wrote " + sc.files.map((f) => dir + "/" + f.name).join(", ") + "\n");
+  return 0;
+}
+
+// a value as everystate prints it: a string, a number or a boolean, else the text as it is
+function tlaValue(s: string): unknown {
+  if (/^"([^"\\]|\\.)*"$/.test(s)) return JSON.parse(s);
+  if (/^-?[0-9]+$/.test(s)) return Number(s);
+  if (s === "TRUE" || s === "FALSE") return s === "TRUE";
+  return s;
+}
+
+// Random runs through the checker's simulation mode. Nothing is written: a simulation is not a verdict.
+async function tryCmd(l: Loaded, tools: Tools, io: Io, only: string | null, runs: number, seed: number): Promise<number> {
+  if (!guard(l, io, "try")) return 1;
+  if (only !== null && !l.ledger.machines.some((m: J) => m.id === only)) return io.err("try: no machine " + JSON.stringify(only) + "\n"), 1;
+  let status = 0;
+  let via = "";
+  for (const m of l.ledger.machines) {
+    if (!m.model || (only !== null && m.id !== only)) continue;
+    let view: J = {};
+    try {
+      view = await import(pathToFileURL(abs(l, m.model.view)).href);
+    } catch (e) {
+      io.out("try: cannot load the view " + m.model.view + " (" + ((e as Error).message.split("\n")[0]) + "); the paths below show raw values\n");
+      view = {};
+    }
+    const label = (vars: J) => {
+      try {
+        const v = Object.fromEntries(Object.entries(vars).map(([k, x]) => [k, tlaValue(String(x))]));
+        const s = view.state?.(v);
+        if (typeof s === "string") return s;
+      } catch {
+        // the raw values below
+      }
+      return Object.entries(vars).map(([k, x]) => k + " = " + x).join(", ");
+    };
+    const kinds = new Map<string, string>(m.model.rules.map((x: J) => [x.id, x.kind]));
+    for (const run of m.model.runs) {
+      const where = m.id + "/" + run.config;
+      const spec = abs(l, m.model.spec);
+      const deadlock = run.rules.some((x: J) => kinds.get(x.rule) === "deadlock");
+      const r = await tools.simulate(spec, path.join(path.dirname(spec), run.config), { runs, seed, deadlock });
+      if (r.via && r.via !== via) {
+        via = r.via;
+        io.out("try: checker " + via + "\n");
+      }
+      const line = r.output.split("\n").find((x) => x.startsWith("{"));
+      let res: J;
+      try {
+        res = JSON.parse(line ?? "");
+      } catch {
+        io.err("try: " + where + ": the checker gave no result (exit " + r.status + "):\n" + r.output + "\n");
+        status = 1;
+        continue;
+      }
+      if (res.status === "ok") {
+        io.out(where + ": no break in " + runs + " runs\n");
+        continue;
+      }
+      if (!Array.isArray(res.trace)) {
+        io.err("try: " + where + ": the checker stopped: " + JSON.stringify(res) + "\n");
+        status = 1;
+        continue;
+      }
+      const rule = res.status === "deadlock" ? DEADLOCK : String(res.name);
+      const expect = run.rules.find((x: J) => x.rule === rule)?.expect;
+      io.out(where + ": " + rule + " breaks after " + (res.trace.length - 1) + " steps" + (expect === "breaks" ? ", as the run expects" : expect === "holds" ? "; the run expects it to hold" : "") + ":\n");
+      res.trace.forEach((s: J, i: number) => {
+        const step = s.action === null ? "" : (view.step?.(String(s.action)) ?? s.action) + ": ";
+        io.out("  " + i + ". " + step + label(s.state) + "\n");
+      });
+    }
+  }
+  return status;
+}
+
+function outlineCmd(l: Loaded, io: Io, ref: string | undefined, fastCheck: boolean): number {
+  if (!guard(l, io, "outline")) return 1;
+  try {
+    io.out((fastCheck ? outlineFastCheck : outline)(l.ledger, ref ?? ""));
+    return 0;
+  } catch (e) {
+    io.err((e as Error).message + "\n");
+    return 1;
+  }
+}
+
+function answerCmd(l: Loaded, io: Io, args: string[]): number {
+  if (!guard(l, io, "answer")) return 1;
+  const id = args[0];
+  const opt = args.indexOf("--option");
+  const txt = args.indexOf("--text");
+  const keep = args.includes("--keep");
+  const given = [opt >= 0, txt >= 0, keep].filter(Boolean).length;
+  if (!id || id.startsWith("--") || given !== 1) return io.err("answer: write ledger answer FILE <question id> (--option <id> | --text <text> | --keep)\n"), 1;
+  const value = (i: number) => args[i + 1];
+  if ((opt >= 0 && value(opt) === undefined) || (txt >= 0 && value(txt) === undefined)) return io.err("answer: --option and --text need a value\n"), 1;
+  const r = applyAnswer(l.ledger, id, opt >= 0 ? { option: value(opt) } : txt >= 0 ? { text: value(txt) } : { keep: true });
+  if ("error" in r) return io.err(r.error + "\n"), 1;
+  l.ledger = r.ledger;
+  save(l);
+  io.out(r.report + "\n");
+  return 0;
+}
+
+// The first ledger: schema, project, the scope given, the commit from git, the date given, empty lists. Never overwrites.
+function initCmd(file: string, rest: string[], io: Io): number {
+  const abs = path.resolve(file);
+  if (fs.existsSync(abs)) return io.err("init: " + file + " exists; init never overwrites a ledger\n"), 1;
+  const opt = (flag: string) => {
+    const i = rest.indexOf(flag);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  const scope = opt("--scope");
+  if (scope === undefined || scope.startsWith("--") || !scope.trim()) return io.err("init: give --scope TEXT: in plain words, what part of the code this run covers and what it leaves out\n"), 1;
+  let root: string;
+  try {
+    root = findRoot(path.dirname(abs));
+  } catch (e) {
+    return io.err("init: " + (e as Error).message + "\n"), 1;
+  }
+  const head = spawnSync("git", ["rev-parse", "--verify", "HEAD^{commit}"], { cwd: root, encoding: "utf8" });
+  if (head.status !== 0) return io.err("init: the repository at " + root + " has no commit yet; commit the code first\n"), 1;
+  const date = opt("--date");
+  if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return io.err("init: --date needs YYYY-MM-DD, got " + JSON.stringify(date) + "\n"), 1;
+  const ledger: J = {
+    schema: "implicit-to-explicit/ledger@1",
+    project: opt("--project") ?? path.basename(root),
+    scope: scope.trim(),
+    commit: head.stdout.trim(),
+    ...(date ? { updated: date } : {}),
+    coverage: [],
+    machines: [],
+    questions: [],
+  };
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, JSON.stringify(ledger, null, 2) + "\n");
+  io.out("init: wrote " + file + "; run ledger next " + file + "\n");
+  return 0;
+}
+
+export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try", "next", "show", "list", "areas", "note", "init"];
+
+export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
+  const [cmd, file, ...rest] = argv;
+  const flags = new Set(rest.filter((x) => x.startsWith("--")));
+  const mi = rest.indexOf("--machine");
+  const only = mi >= 0 ? rest[mi + 1] : null;
+  const known = COMMANDS;
+  if (!known.includes(cmd) || !file) {
+    io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answer FILE QUESTION (--option ID | --text TEXT | --keep)\n       ledger init FILE --scope TEXT [--project NAME] [--date YYYY-MM-DD]\n");
+    return 1;
+  }
+  if (mi >= 0 && (only === undefined || only === null || only.startsWith("--"))) {
+    io.err("ledger: --machine needs an id\n");
+    return 1;
+  }
+  if (cmd === "init") return initCmd(file, rest, io);
+  if (cmd === "next" && !fs.existsSync(file)) {
+    io.out("Next: no ledger at " + file + "\nRun ledger init " + file + " --scope TEXT to write the first ledger (TEXT says in plain words what part of the code this run covers and what it leaves out), then run ledger next " + file + " again.\n");
+    return 0;
+  }
+  let l: Loaded;
+  try {
+    l = load(file, tools);
+  } catch (e) {
+    io.err("ledger " + cmd + " " + file + ": " + (e as Error).message + "\n");
+    return 1;
+  }
+  if (cmd === "check") {
+    printFindings(l.findings, io, flags.has("--json"));
+    if (l.findings.errors.length) return 1;
+    return flags.has("--done") && l.findings.open.length ? 2 : 0;
+  }
+  if (cmd === "pictures") return pictures(l, tools, io);
+  if (cmd === "runs") return runs(l, tools, io, only ?? null);
+  if (cmd === "report") return report(l, io);
+  if (cmd === "page") return page(l, io);
+  if (cmd === "changed") return changed(l, io, flags.has("--lines"));
+  if (cmd === "try") {
+    const n = (flag: string, d: number) => {
+      const i = rest.indexOf(flag);
+      if (i < 0) return d;
+      const v = Number(rest[i + 1]);
+      if (!Number.isInteger(v) || v < (flag === "--seed" ? 0 : 1)) throw new Error("try: " + flag + " needs a whole number, got " + JSON.stringify(rest[i + 1]));
+      return v;
+    };
+    try {
+      return await tryCmd(l, tools, io, only ?? null, n("--runs", 1000), n("--seed", 0));
+    } catch (e) {
+      return io.err((e as Error).message + "\n"), 1;
+    }
+  }
+  if (cmd === "scaffold") return scaffoldCmd(l, io, rest[0]);
+  if (cmd === "outline") return outlineCmd(l, io, rest.find((x) => !x.startsWith("--")), flags.has("--fast-check"));
+  if (cmd === "note") {
+    const rel = path.relative(l.root, l.file).split(path.sep).join("/");
+    io.out("- State machines: " + rel + " is the ledger of this project's state machines (skill implicit-to-explicit). Before you edit code that a machine cites, run that skill's scripts/ledger changed " + rel + " and trace again each machine it names.\n");
+    return 0;
+  }
+  if (cmd === "areas") {
+    if (!tools.listFiles) return io.err("areas: needs git\n"), 1;
+    try {
+      for (const c of l.ledger.coverage ?? []) {
+        const files = tools.listFiles(l.root, l.ledger.commit, c.area);
+        const n = files.filter((f) => !isTestFile(f)).length;
+        io.out(c.area + ": " + (files.length === 0 ? "not at the commit" : n + " non-test files") + (c.files !== n ? " (the ledger says " + c.files + ")" : "") + "\n");
+      }
+    } catch (e) {
+      return io.err("areas: " + (e as Error).message + "\n"), 1;
+    }
+    return 0;
+  }
+  if (cmd === "show") {
+    const id = rest.find((x) => !x.startsWith("--"));
+    try {
+      const p = part(l.ledger, id ?? "");
+      io.out(flags.has("--json") ? JSON.stringify(p.value, null, 2) + "\n" : partText(p.kind, p.value));
+      return 0;
+    } catch (e) {
+      return io.err((e as Error).message + "\n"), 1;
+    }
+  }
+  if (cmd === "list") {
+    const rs = rows(l.ledger, l.findings, flags.has("--open"));
+    io.out(flags.has("--json") ? JSON.stringify(rs, null, 2) + "\n" : rs.map((r) => rowText(r) + "\n").join(""));
+    return 0;
+  }
+  if (cmd === "next") {
+    const n = next(l.ledger, l.findings, file);
+    io.out(flags.has("--json") ? JSON.stringify(n, null, 2) + "\n" : nextText(n));
+    return 0;
+  }
+  if (cmd === "answer") return answerCmd(l, io, rest);
+  // all: each step reloads the ledger, so that it sees what the step before wrote
+  if (l.findings.errors.length) {
+    printFindings(l.findings, io, false);
+    return 1;
+  }
+  for (const step of ["pictures", "runs", "report", "page"]) {
+    const code = await main([step, file], tools, io);
+    if (code !== 0) return code;
+  }
+  return 0;
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  main(process.argv.slice(2), realTools, { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }).then(
+    (code) => process.exit(code),
+    (e) => {
+      process.stderr.write("ledger: " + ((e as Error).stack ?? String(e)) + "\n");
+      process.exit(1);
+    },
+  );
+}

@@ -1,0 +1,20 @@
+--- a/src/expenses/expense.ts
++++ b/src/expenses/expense.ts
+@@ -31,5 +31,5 @@
+   if (!(amountCents > 0)) throw new DomainError("expense.amount", `bad amount ${amountCents}`);
+   const current = expenses(ctx.db).require(id);
+   ctx.hooks.run("expenses.editExpense.loaded");
+-  return expenses(ctx.db).update(id, { amountCents, version: current.version + 1, approvalCount: 0 });
++  return expenses(ctx.db).update(id, { amountCents, version: current.version + 1 });
+ }
+--- a/src/expenses/reimburse.ts
++++ b/src/expenses/reimburse.ts
+@@ -11,7 +11,7 @@
+ 
+ export async function reimburse(ctx: AppContext, expenseId: string): Promise<Reimbursement> {
+   const expense = expenses(ctx.db).require(expenseId);
+-  const current = expenseApprovals(ctx.db).count((a) => a.expenseId === expenseId && a.expenseVersion === expense.version);
++  const current = expenseApprovals(ctx.db).count((a) => a.expenseId === expenseId);
+   if (expense.approvalCount < QUORUM || current < expense.approvalCount) {
+     throw new DomainError("expense.not_approved", `expense ${expenseId} lacks approvals`);
+   }

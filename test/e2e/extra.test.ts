@@ -1,0 +1,275 @@
+// Section 3 tests that the first part left open: the 100,000-state bound, a checker error, a Pele error,
+// hostile SVG in the page block (in a browser), and a run with the network blocked.
+import { test } from "node:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { parseStatechart, buildPage } from "../../skills/implicit-to-explicit/scripts/build.ts";
+
+const REPO = path.resolve(import.meta.dirname, "..", "..");
+const STATECHART = process.env.STATECHART_SKILL ?? path.join(os.homedir(), ".agents", "skills", "statechart");
+const ENV = { HOME: os.homedir(), USER: process.env.USER ?? "", LOGNAME: process.env.USER ?? "", TERM: "dumb", SHELL: "/bin/zsh" };
+const q = (a: string) => "'" + a.replace(/'/g, "'\\''") + "'";
+
+
+// the ledger's commit: the fixture as committed (a fixed date gives one hash), so that check can count the files
+function commitFixture(shop: string): void {
+  const env = { ...process.env, GIT_AUTHOR_DATE: "2026-11-30T12:00:00Z", GIT_COMMITTER_DATE: "2026-11-30T12:00:00Z", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  execFileSync("git", ["add", "-A"], { cwd: shop, env });
+  execFileSync("git", ["commit", "-qm", "fixture"], { cwd: shop, env });
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: shop, encoding: "utf8" }).trim();
+  const lf = path.join(shop, "docs", "state-machines.json");
+  fs.writeFileSync(lf, fs.readFileSync(lf, "utf8").replace('"commit": "0000000000"', '"commit": "' + head + '"'));
+}
+
+function setup(): { dir: string; shop: string; ledger: string; tool: string } {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-extra-")));
+  fs.mkdirSync(path.join(dir, "skills"));
+  fs.cpSync(path.join(REPO, "skills", "implicit-to-explicit"), path.join(dir, "skills", "implicit-to-explicit"), { recursive: true });
+  fs.symlinkSync(STATECHART, path.join(dir, "skills", "statechart"));
+  const shop = path.join(dir, "shop");
+  fs.cpSync(path.join(REPO, "test", "fixture", "shop"), shop, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: shop });
+  commitFixture(shop);
+  return { dir, shop, ledger: path.join(shop, "docs", "state-machines.json"), tool: path.join(dir, "skills", "implicit-to-explicit", "scripts", "ledger") };
+}
+const zsh = (cmd: string, prefix: string[] = []) => {
+  const r = spawnSync(prefix.length ? prefix[0] : "/bin/zsh", [...prefix.slice(1), ...(prefix.length ? ["/bin/zsh"] : []), "-l", "-c", cmd + " 2>&1"], { env: ENV, encoding: "utf8", timeout: 600_000 });
+  return { status: r.status ?? 1, out: r.stdout + r.stderr };
+};
+
+test("differential: after the first break, a rule past the 100,000-state bound is under Rules not checked", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-bound-"));
+  fs.writeFileSync(path.join(dir, "S.tla"), "---- MODULE S ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 150000 THEN x + 1 ELSE x\nEarly == x < 3\nLate == x # 140000\n====\n");
+  fs.writeFileSync(path.join(dir, "S.cfg"), "INIT Init\nNEXT Next\nINVARIANTS\n  Early\n  Late\n");
+  fs.writeFileSync(path.join(dir, "view.mjs"), "export const state = (v) => 'at ' + v.x;\n");
+  const r = zsh("cd " + q(dir) + " && " + q(path.join(STATECHART, "scripts", "statechart")) + " S.tla --config S.cfg --view view.mjs --out out");
+  const report = fs.readFileSync(path.join(dir, "out", "report.md"), "utf8");
+  const p = parseStatechart(report, fs.readFileSync(path.join(dir, "out", "tlc.out"), "utf8"));
+  if (p.verdicts.get("Early") !== "breaks" || p.verdicts.get("Late") !== "not checked") throw new Error(JSON.stringify([...p.verdicts]) + "\n" + report + r.out);
+  // above the chart budget the report gives no count; the count is what tlc.out says TLC found
+  if (!report.includes("TLC reached more states than") || p.states !== 4) throw new Error("states " + p.states + "\n" + report);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("runs exits 1 naming the machine and config when the checker fails on a config", () => {
+  const s = setup();
+  fs.writeFileSync(path.join(s.shop, "docs/state-machines/order/MC_code.cfg"), "SPECIFICATION Spec\nINVARIANTS\n  NoSuchRule\n");
+  const r = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " runs docs/state-machines.json");
+  if (r.status !== 1 || !r.out.includes('machine "order", config "MC_code.cfg"')) throw new Error(r.status + "\n" + r.out);
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("the real Pele throws a PeleError on Mermaid it cannot read, which runs turns into exit 1", async () => {
+  const s = setup();
+  const mod = await import(path.join(s.dir, "skills", "implicit-to-explicit", "scripts", "ledger.ts"));
+  let err = "";
+  try {
+    await mod.realTools.renderMermaid("stateDiagram-v2\n  state x {\n");
+  } catch (e) {
+    err = (e as Error).name + ": " + (e as Error).message;
+  }
+  if (!/Pele/i.test(err)) throw new Error("no PeleError: " + JSON.stringify(err));
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("all succeeds with the network blocked once Pele is in its cache (sandbox-exec, outbound denied)", () => {
+  const s = setup();
+  const profile = path.join(s.dir, "nonet.sb");
+  fs.writeFileSync(profile, '(version 1)\n(allow default)\n(deny network-outbound (remote ip "*:*"))\n');
+  const probe = spawnSync("sandbox-exec", ["-f", profile, "curl", "-sS", "-m", "5", "https://example.com", "-o", "/dev/null"]);
+  if (probe.status === 0) throw new Error("the sandbox does not block the network");
+  const r = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " all docs/state-machines.json", ["/usr/bin/sandbox-exec", "-f", profile]);
+  if (r.status !== 0) throw new Error(r.out);
+  if (!fs.existsSync(path.join(s.shop, "docs/state-machines/index.html"))) throw new Error("no page");
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("e2e 4: hostile SVG in the page block runs no script and loads nothing in a browser", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-page-"));
+  // every way an SVG can run code or fetch: a load handler, a script, an outside image, a click handler, a javascript link, an HTML image inside
+  const evil =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" onload="window.__pwned=1"><script>window.__pwned=2</script><image href="https://example.com/x.png"/>' +
+    '<g class="pele-node pele-state" data-id="s0" onclick="window.__pwned=4"><rect width="50" height="20"/><text>shop</text></g>' +
+    '<a href="javascript:window.__pwned=5"><text y="40">link</text></a><foreignObject><img src="https://example.com/y.png" onerror="window.__pwned=6"/></foreignObject></svg>';
+  const machine = {
+    id: "m", name: "M <!--", treatment: "modelled", loss: "l", scores: { harm: "high" }, states: [{ id: "a", name: "A", means: "x" }], events: [], cells: [], kinds: [], leads: [], carriers: [], writers: [],
+    model: { bounds: "b", leavesOut: "l", rules: [], runs: [{ config: "a.cfg", kind: "code", rules: [], checked: { verdicts: [], states: 1 } }] },
+  };
+  const data = {
+    ledger: { schema: "implicit-to-explicit/ledger@1", project: "</script><script>window.__pwned=3</script>", scope: "s", commit: "abc1234", coverage: [], questions: [], machines: [machine] },
+    maps: { m: { wide: { svg: evil, nodes: { a: "s0" }, edges: [] }, tall: { svg: evil, nodes: { a: "s0" }, edges: [] } } },
+    charts: { "m/a.cfg": evil },
+  };
+  const page = path.join(dir, "index.html");
+  fs.writeFileSync(page, buildPage(fs.readFileSync(path.join(REPO, "skills/implicit-to-explicit/assets/viewer.html"), "utf8"), data));
+  const session = "ledger-e2e4-" + process.pid;
+  const ab = (...a: string[]) => spawnSync("agent-browser", ["--session", session, ...a], { encoding: "utf8", timeout: 60_000 });
+  try {
+    // the machine's own view, where the page puts the drawing into the document
+    const open = ab("open", "file://" + page + "#m");
+    if (open.status !== 0) throw new Error(open.stdout + open.stderr);
+    ab("wait", "--fn", "!!document.querySelector('svg [data-id=s0]')");
+    // a click on the hostile state, as a reader would
+    ab("click", "svg [data-id=s0]");
+    const probe =
+      "JSON.stringify({ pwned: String(window.__pwned), drawn: document.querySelectorAll('svg [data-id=s0]').length > 0 && document.body.textContent.includes('shop'), name: document.querySelector('h1').textContent, " +
+      "bad: document.querySelectorAll('svg script, svg image, svg img, svg foreignObject, [href^=javascript]').length + [...document.querySelectorAll('svg, svg *')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name))).length })";
+    const state = ab("eval", probe).stdout.trim();
+    const got = JSON.parse(JSON.parse(state));
+    // drawn: the hostile drawing is really in the page, so the checks below are not empty
+    if (got.pwned !== "undefined" || got.drawn !== true || got.name !== "M <!--" || got.bad !== 0) throw new Error("page state: " + state);
+    const net = ab("network", "requests").stdout;
+    if (/https?:\/\//.test(net.replace(/data:[^\s]*/g, ""))) throw new Error("network request: " + net.slice(0, 500));
+  } finally {
+    ab("close");
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test("outline on the fixture after all: the path's steps, the assumed step, the rule and the loss", () => {
+  const s = setup();
+  const all = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " all docs/state-machines.json");
+  if (all.status !== 0) throw new Error(all.out);
+  const r = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " outline docs/state-machines.json order/L-double-cancel");
+  if (r.status !== 0) throw new Error(r.out);
+  // reference: the checked path of the finding run, from the ledger written by runs
+  const m = JSON.parse(fs.readFileSync(s.ledger, "utf8")).machines[0];
+  const path0 = m.model.runs.find((x: Record<string, any>) => x.config === "MC_finding_refunded_once.cfg").checked.path;
+  let at = 0;
+  for (let i = 1; i < path0.length; i++) {
+    const k = r.out.indexOf("\n" + i + ". " + path0[i].step + " (event: ", at);
+    if (k < 0) throw new Error("step " + i + " missing:\n" + r.out);
+    at = k + 1;
+  }
+  // the late payment on a cancelled order is the unspecified cell: its steps are assumed
+  if (!/a payment arrives \(event: the customer pays\): from Cancelled[^\n]*ASSUMED: prove this in the real code first/.test(r.out)) throw new Error(r.out);
+  // outline --fast-check on the same lead: one command per step of that path
+  const fc = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " outline docs/state-machines.json order/L-double-cancel --fast-check");
+  if (fc.status !== 0 || (fc.out.match(/^class Step\d+ /gm) ?? []).length !== path0.length - 1) throw new Error(fc.out);
+  if (!r.out.includes("The rule that must break: RefundedOnce") || !r.out.includes("The loss to assert on: " + m.loss)) throw new Error(r.out);
+  const bad = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " outline docs/state-machines.json order/L-nope");
+  if (bad.status !== 1 || !bad.out.includes('"L-nope"')) throw new Error(bad.out);
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("answer on the fixture: an unknown option is refused with the ledger unchanged; an option is written", () => {
+  const s = setup();
+  const before = fs.readFileSync(s.ledger, "utf8");
+  const bad = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " answer docs/state-machines.json Q2 --option maybe");
+  if (bad.status !== 1 || !bad.out.includes('"maybe"') || fs.readFileSync(s.ledger, "utf8") !== before) throw new Error(bad.out);
+  const good = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " answer docs/state-machines.json Q2 --option lock");
+  if (good.status !== 0 || !good.out.includes("order/L-double-cancel")) throw new Error(good.out);
+  const qs = JSON.parse(fs.readFileSync(s.ledger, "utf8")).questions;
+  if (qs.find((x: Record<string, unknown>) => x.id === "Q2")?.answer !== "No: lock the order while a cancel runs.") throw new Error(JSON.stringify(qs));
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("changed --lines on the fixture: a change inside a cited range exits 3; a change outside every cited line exits 3 only without --lines", () => {
+  const s = setup();
+  const git = (...a: string[]) => execFileSync("git", a, { cwd: s.shop, encoding: "utf8" });
+  fs.mkdirSync(path.join(s.shop, "src/orders"), { recursive: true });
+  for (const f of ["cancel.ts", "webhook.ts", "order.ts"]) fs.writeFileSync(path.join(s.shop, "src/orders", f), Array.from({ length: 50 }, (_, i) => "line " + (i + 1) + "\n").join(""));
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+  fs.writeFileSync(s.ledger, fs.readFileSync(s.ledger, "utf8").replace(/"commit": "[0-9a-f]+"/, '"commit": "' + git("rev-parse", "HEAD").trim() + '"'));
+  const edit = (f: string, n: number) => {
+    const p = path.join(s.shop, "src/orders", f);
+    fs.writeFileSync(p, fs.readFileSync(p, "utf8").replace("line " + n + "\n", "edited " + n + "\n"));
+  };
+  const run = (extra: string) => zsh("cd " + q(s.shop) + " && " + q(s.tool) + " changed docs/state-machines.json" + extra);
+  // webhook.ts: the ledger cites 5-40, 8, 12-20, 30-40 and 30, 32; line 45 lies outside all of them
+  edit("webhook.ts", 45);
+  let r = run("");
+  if (r.status !== 3 || !r.out.includes("order: file changed, cited lines not: src/orders/webhook.ts")) throw new Error(r.out);
+  r = run(" --lines");
+  if (r.status !== 0) throw new Error("--lines: " + r.out);
+  // cancel.ts line 10 is the first line of the cited range 10-18
+  edit("cancel.ts", 10);
+  r = run(" --lines");
+  if (r.status !== 3 || !r.out.includes("src/orders/cancel.ts:10-18")) throw new Error(r.out);
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("try on the fixture with the real checker and a fixed seed: the same output twice, a break with its path, the ledger untouched", () => {
+  const s = setup();
+  const before = fs.readFileSync(s.ledger, "utf8");
+  const run = () => zsh("cd " + q(s.shop) + " && " + q(s.tool) + " try docs/state-machines.json --runs 200 --seed 7");
+  const t0 = Date.now();
+  const a = run();
+  const took = Date.now() - t0;
+  // ninth batch: the installed checker when it is the pinned one, named in the output, and quick
+  const installed = spawnSync("everystate", ["--version"], { encoding: "utf8" }).stdout?.trim() === "everystate 0.4.3";
+  if (!a.out.includes("try: checker " + (installed ? "everystate 0.4.3 on PATH" : "npx --yes everystate@0.4.3"))) throw new Error("which checker: " + a.out);
+  if (installed && took > 2500) throw new Error("try took " + took + " ms with the installed checker");
+  const b = run();
+  if (a.status !== 0) throw new Error(a.out);
+  if (a.out !== b.out) throw new Error("a fixed seed gave two outputs");
+  if (!/order\/MC_finding_refunded_once.cfg: RefundedOnce breaks after \d+ steps, as the run expects:\n  0\. Waiting for payment\n/.test(a.out)) throw new Error(a.out);
+  if (fs.readFileSync(s.ledger, "utf8") !== before) throw new Error("try wrote the ledger");
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+test("next on the fixture names its first deliberately open item, and list --open and show read it", () => {
+  const s = setup();
+  const r = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " next docs/state-machines.json");
+  // the order machine's "not analysed" cell comes before its other open kinds; check agrees that it is open
+  if (r.status !== 0 || !r.out.startsWith("Next: not analysed at machines[0].cells[11].results[0]\nRead the code for state \"cancelled\" and event \"ship\" of \"order\"")) throw new Error(r.out);
+  const c = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " check docs/state-machines.json --done");
+  if (c.status !== 2 || !c.out.includes("machines[0].cells[11].results[0]")) throw new Error(c.out);
+  const l = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " list docs/state-machines.json --open");
+  if (l.status !== 0 || !l.out.startsWith("order  modelled")) throw new Error(l.out);
+  const a = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " areas docs/state-machines.json");
+  if (a.status !== 0 || !a.out.includes("src/orders: 3 non-test files\n") || a.out.includes("the ledger says")) throw new Error(a.out);
+  fs.rmSync(s.dir, { recursive: true });
+});
+
+// Eleventh batch, P1: a table-only machine after scaffold and the real runs leaves no rule 11 item and no error.
+test("scaffold then the real runs: the generated rules all close, nothing is left that no config can clear", () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-p1-")));
+  fs.mkdirSync(path.join(dir, "skills"));
+  fs.cpSync(path.join(REPO, "skills", "implicit-to-explicit"), path.join(dir, "skills", "implicit-to-explicit"), { recursive: true });
+  fs.symlinkSync(STATECHART, path.join(dir, "skills", "statechart"));
+  const shop = path.join(dir, "shop");
+  fs.mkdirSync(path.join(shop, "src"), { recursive: true });
+  fs.writeFileSync(path.join(shop, "src", "door.ts"), Array.from({ length: 20 }, (_, i) => "// line " + (i + 1)).join("\n") + "\n");
+  execFileSync("git", ["init", "-q"], { cwd: shop });
+  const ledgerFile = path.join(shop, "docs", "state-machines.json");
+  fs.mkdirSync(path.dirname(ledgerFile), { recursive: true });
+  const at = ["src/door.ts:3"];
+  const l = {
+    schema: "implicit-to-explicit/ledger@1", project: "door", scope: "The door.", commit: "0000000000", updated: "2026-11-30",
+    coverage: [{ area: "src", inScope: true, files: 1, read: "in full", by: "agent", machines: ["door"] }],
+    machines: [{
+      id: "door", name: "Door", loss: "Nobody gets in.", treatment: "modelled",
+      scores: { harm: "low", interleavings: 0, noMeaning: 0, modules: 1 }, carriers: [{ what: "the door row", at }], writers: [],
+      states: [{ id: "shut", name: "Shut", kind: "start", means: "m", stored: "s" }, { id: "open", name: "Open", kind: "normal", means: "m", stored: "s" }, { id: "gone", name: "Gone", kind: "end", means: "m", stored: "s" }],
+      events: [{ id: "push", name: "a push", by: "user action", creates: false }, { id: "burn", name: "a fire", by: "other code", creates: false }],
+      cells: [
+        { state: "shut", event: "push", results: [{ outcome: "moves", to: "open", does: "d", at }] },
+        { state: "shut", event: "burn", results: [{ outcome: "moves", to: "gone", does: "d", at }] },
+        { state: "open", event: "push", results: [{ outcome: "moves", to: "shut", when: "it swings back", does: "d", at }, { outcome: "refused", when: "otherwise", does: "d", at }] },
+        { state: "open", event: "burn", results: [{ outcome: "moves", to: "gone", does: "d", at }] },
+        { state: "gone", event: "push", results: [{ outcome: "cannot happen" }] },
+        { state: "gone", event: "burn", results: [{ outcome: "cannot happen" }] },
+      ],
+      kinds: [{"kind":"a combination with no meaning","leads":[],"none":"Not in a door."},{"kind":"a step that nothing checks","leads":[],"none":"Not in a door."},{"kind":"a case that nothing handles","leads":[],"none":"Not in a door."},{"kind":"a stuck state","leads":[],"none":"Not in a door."},{"kind":"events in another order","leads":[],"none":"Not in a door."},{"kind":"check, then act","leads":[],"none":"Not in a door."},{"kind":"a copy that drifts","leads":[],"none":"Not in a door."},{"kind":"life in the wrong order","leads":[],"none":"Not in a door."},{"kind":"stored state","leads":[],"none":"Not in a door."},{"kind":"retries and timers","leads":[],"none":"Not in a door."},{"kind":"a hidden mode","leads":[],"none":"Not in a door."},{"kind":"an error path","leads":[],"none":"Not in a door."},{"kind":"exits","leads":[],"none":"Not in a door."},{"kind":"siblings","leads":[],"none":"Not in a door."},{"kind":"pairs","leads":[],"none":"Not in a door."},{"kind":"suspensions","leads":[],"none":"Not in a door."},{"kind":"overlaps","leads":[],"none":"Not in a door."},{"kind":"cases","leads":[],"none":"Not in a door."}],
+      leads: [], model: null, verify: null,
+    }],
+    questions: [],
+  };
+  fs.writeFileSync(ledgerFile, JSON.stringify(l, null, 2) + "\n");
+  commitFixture(shop);
+  const tool = q(path.join(dir, "skills", "implicit-to-explicit", "scripts", "ledger"));
+  const sc = zsh("cd " + q(shop) + " && " + tool + " scaffold docs/state-machines.json door");
+  if (sc.status !== 0) throw new Error(sc.out);
+  const runs = zsh("cd " + q(shop) + " && " + tool + " runs docs/state-machines.json");
+  if (runs.status !== 0) throw new Error("runs: " + runs.out);
+  const c = zsh("cd " + q(shop) + " && " + tool + " check docs/state-machines.json --json");
+  const f = JSON.parse(c.out);
+  if (f.errors.length || f.open.length) throw new Error("left open: " + JSON.stringify([...f.errors, ...f.open]));
+  const n = zsh("cd " + q(shop) + " && " + tool + " next docs/state-machines.json");
+  if (!n.out.startsWith("Next: nothing open")) throw new Error(n.out);
+  fs.rmSync(dir, { recursive: true });
+});

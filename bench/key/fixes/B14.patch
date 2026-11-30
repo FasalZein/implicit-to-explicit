@@ -1,0 +1,13 @@
+--- a/src/expenses/approvals.ts
++++ b/src/expenses/approvals.ts
+@@ -13,6 +13,10 @@
+     const expense = expenses(ctx.db).require(expenseId);
+     ctx.hooks.run("expenses.approveExpense.loaded");
+     if (expense.submittedBy === approverId) throw new DomainError("expense.own", "cannot approve your own expense");
++    const earlier = expenseApprovals(ctx.db).count(
++      (a) => a.expenseId === expenseId && a.approverId === approverId && a.expenseVersion === expense.version,
++    );
++    if (earlier > 0) throw new DomainError("expense.approved_twice", `${approverId} already approved ${expenseId}`);
+     expenseApprovals(ctx.db).insert({
+       id: ctx.ids.next("eap"),
+       expenseId,

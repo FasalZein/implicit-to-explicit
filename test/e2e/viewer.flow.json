@@ -1,0 +1,1 @@
+[["open","file://__PAGE__"],["wait","--text","State machines: made-up-shop"],["wait","--fn","document.querySelectorAll('img').length === 4 && [...document.images].every(i => i.complete && i.naturalWidth > 0)"]]

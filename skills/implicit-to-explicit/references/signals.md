@@ -30,6 +30,9 @@ Each form below is a sign, not a proof. The test is whether the right answer to 
 - Retries, timeouts, idempotency keys, and counters that gate behavior: `attempts`, `version`.
 - A generation, epoch, or request id that is compared after an await, and the places that should compare it and do not.
 - A phase that one module stores and another module rebuilds from events or timestamps. The two can disagree.
+- A value the client holds between two requests and sends back, or fails to send back: a fingerprint, a digest, a version, an ETag. The server's state moves between the two requests.
+- A record in an outside store paired with a database row: a file in object storage, a message in a queue, a charge at a payment provider. A write to one and a failure before the other leaves them apart.
+- A stored flag read against configuration that a deploy changes. Old rows meet new code.
 
 ## State in a user interface
 

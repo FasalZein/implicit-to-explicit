@@ -1,0 +1,5 @@
+#!/bin/sh
+# Usage: bench/score [--json] <key.json> <run folder>...   (bun, or node >= 22.18)
+dir="$(cd "$(dirname "$0")" && pwd)"
+if command -v bun >/dev/null 2>&1; then exec bun "$dir/scorer/score.ts" "$@"; fi
+exec node "$dir/scorer/score.ts" "$@"

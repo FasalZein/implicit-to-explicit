@@ -1,0 +1,10 @@
+--- a/src/refunds/approval.ts
++++ b/src/refunds/approval.ts
+@@ -23,6 +23,7 @@
+   const refund = table.require(item.refundId);
+   ctx.hooks.run("refunds.approveRefund.loaded");
+   if (refund.approvedAt !== null || refund.rejectedAt !== null) throw new DomainError("refund.decided", `refund ${refund.id} is decided`);
++  if (refund.amountCents !== item.amountCents) throw new DomainError("refund.changed", `refund ${refund.id} changed since it was shown`);
+   if (refund.requestedBy === approverId) throw new DomainError("refund.same_person", "requester cannot approve");
+   ctx.log.info("refund.approved", { refundId: refund.id, approverId, amountCents: item.amountCents });
+   return table.update(refund.id, { approvedBy: approverId, approvedAt: ctx.clock.now() });

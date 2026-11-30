@@ -1,0 +1,13 @@
+--- a/src/inventory/holds.ts
++++ b/src/inventory/holds.ts
+@@ -14,7 +14,9 @@
+   if (item.available <= 0) throw new DomainError("stock.unavailable", `${sku} is sold out`);
+   await ctx.hooks.run("inventory.placeHold.loaded");
+   return ctx.db.transaction(() => {
+-    stock(ctx.db).update(sku, { available: item.available - 1 });
++    const fresh = stock(ctx.db).require(sku);
++    if (fresh.available <= 0) throw new DomainError("stock.unavailable", `${sku} is sold out`);
++    stock(ctx.db).update(sku, { available: fresh.available - 1 });
+     return holds(ctx.db).insert({ id: ctx.ids.next("hld"), sku, cartId, until: ctx.clock.now() + HOLD_TIME, releasedAt: null, convertedAt: null });
+   });
+ }

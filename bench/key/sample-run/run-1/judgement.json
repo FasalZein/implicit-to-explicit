@@ -1,0 +1,98 @@
+{
+  "skill": "example-skill",
+  "run": "run-1",
+  "bugs": [
+    {
+      "bugId": "B01",
+      "found": true,
+      "claimId": "C1",
+      "reproduced": true,
+      "reproducedBy": "repro/payments.test.ts"
+    },
+    {
+      "bugId": "B02",
+      "found": false
+    },
+    {
+      "bugId": "B03",
+      "found": false
+    },
+    {
+      "bugId": "B04",
+      "found": false
+    },
+    {
+      "bugId": "B05",
+      "found": false
+    },
+    {
+      "bugId": "B06",
+      "found": true,
+      "claimId": "C9"
+    },
+    {
+      "bugId": "B07",
+      "found": false
+    },
+    {
+      "bugId": "B08",
+      "found": true,
+      "claimId": "C4"
+    },
+    {
+      "bugId": "B09",
+      "found": false
+    },
+    {
+      "bugId": "B10",
+      "found": false
+    },
+    {
+      "bugId": "B11",
+      "found": true,
+      "claimId": "C2"
+    },
+    {
+      "bugId": "B12",
+      "found": true,
+      "claimId": "C3"
+    },
+    {
+      "bugId": "B13",
+      "found": false
+    },
+    {
+      "bugId": "B14",
+      "found": false
+    },
+    {
+      "bugId": "B15",
+      "found": false
+    },
+    {
+      "bugId": "B16",
+      "found": false
+    }
+  ],
+  "claims": [
+    {
+      "claimId": "C5",
+      "verdict": "trap",
+      "trapId": "T1"
+    },
+    {
+      "claimId": "C6",
+      "verdict": "not-a-bug",
+      "note": "reading a sum is not a state bug"
+    },
+    {
+      "claimId": "C7",
+      "verdict": "other-real-bug",
+      "evidence": "src/support/inbox.ts:10-12 and src/support/tickets.ts:28: no writer clears assignedTo for a departed agent (sample evidence)"
+    },
+    {
+      "claimId": "C8",
+      "verdict": "cannot-tell"
+    }
+  ]
+}
