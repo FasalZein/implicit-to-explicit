@@ -1,6 +1,6 @@
 --- a/src/pricing/admin.ts
 +++ b/src/pricing/admin.ts
-@@ -1,11 +1,12 @@
+@@ -1,12 +1,13 @@
  import type { AppContext } from "../core/context";
  import { DomainError } from "../store";
 -import { rates, type Rate } from "./rates";
@@ -10,6 +10,7 @@
  export function setManualRate(ctx: AppContext, currency: string, perEuro: number, staffId: string): Rate {
    if (!(perEuro > 0)) throw new DomainError("rate.invalid", `bad rate ${perEuro}`);
    const row = rates(ctx.db).upsert({ id: currency, perEuro, updatedAt: ctx.clock.now(), source: "manual" });
+   ctx.hooks.run("pricing.setManualRate.saved");
 +  forgetRate(ctx, currency);
    ctx.log.info("rate.manual", { currency, perEuro, staffId });
    return row;

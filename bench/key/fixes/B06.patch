@@ -1,8 +1,8 @@
 --- a/src/subscriptions/renewal.ts
 +++ b/src/subscriptions/renewal.ts
-@@ -9,14 +9,14 @@
-   const table = subscriptions(ctx.db);
+@@ -10,14 +10,14 @@
    const due = table.where((s) => s.endedAt === null && s.periodEnd <= ctx.clock.now());
+   await ctx.hooks.run("subscriptions.renewDue.loaded");
    for (const sub of due) {
 -    if (sub.paused) {
 -      table.update(sub.id, { periodEnd: sub.periodEnd + PERIOD });

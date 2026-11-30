@@ -30,5 +30,6 @@ export function submitExpense(ctx: AppContext, submittedBy: string, description:
 export function editExpense(ctx: AppContext, id: string, amountCents: number): Expense {
   if (!(amountCents > 0)) throw new DomainError("expense.amount", `bad amount ${amountCents}`);
   const current = expenses(ctx.db).require(id);
+  ctx.hooks.run("expenses.editExpense.loaded");
   return expenses(ctx.db).update(id, { amountCents, version: current.version + 1, approvalCount: 0 });
 }

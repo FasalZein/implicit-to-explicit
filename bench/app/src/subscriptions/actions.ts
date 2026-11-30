@@ -5,12 +5,14 @@ import { PERIOD, subscriptions, type Subscription } from "./subscription";
 
 function live(ctx: AppContext, id: string): Subscription {
   const sub = subscriptions(ctx.db).require(id);
+  ctx.hooks.run("subscriptions.live.loaded");
   if (sub.endedAt !== null) throw new DomainError("subscription.ended", `subscription ${id} has ended`);
   return sub;
 }
 
 export function subscribe(ctx: AppContext, customerId: string, planId: string): Subscription {
   planById(planId);
+  ctx.hooks.run("subscriptions.subscribe.loaded");
   return subscriptions(ctx.db).insert({
     id: ctx.ids.next("sub"),
     customerId,

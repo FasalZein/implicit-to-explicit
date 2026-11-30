@@ -21,6 +21,7 @@ export function rateFor(ctx: AppContext, currency: string): number {
   const hit = m.get(currency);
   if (hit !== undefined) return hit;
   const value = rates(ctx.db).require(currency).perEuro;
+  ctx.hooks.run("pricing.rateFor.loaded");
   m.set(currency, value);
   return value;
 }
@@ -36,5 +37,6 @@ export function importRates(ctx: AppContext, feed: Record<string, number>): void
       rates(ctx.db).upsert({ id: currency, perEuro, updatedAt: ctx.clock.now(), source: "feed" });
     }
   });
+  ctx.hooks.run("pricing.importRates.saved");
   for (const currency of Object.keys(feed)) forgetRate(ctx, currency);
 }

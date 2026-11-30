@@ -20,6 +20,7 @@ export class CustomerImporter {
 
   begin(fileName: string): void {
     const open = importBatches(this.ctx.db).count((b) => b.fileName === fileName && b.finishedAt === null);
+    this.ctx.hooks.run("imports.begin.loaded");
     if (open > 0) throw new DomainError("import.in_progress", `${fileName} is being imported`);
     const batch = importBatches(this.ctx.db).insert({
       id: this.ctx.ids.next("imp"),
@@ -35,12 +36,14 @@ export class CustomerImporter {
   add(row: CustomerRow): void {
     const batchId = this.current();
     createCustomer(this.ctx, { ...row, importBatchId: batchId });
+    this.ctx.hooks.run("imports.add.saved");
     this.rows++;
   }
 
   finish(): void {
     const batchId = this.current();
     importBatches(this.ctx.db).update(batchId, { finishedAt: this.ctx.clock.now(), rowCount: this.rows });
+    this.ctx.hooks.run("imports.finish.saved");
     this.batchId = null;
   }
 

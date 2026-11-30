@@ -12,6 +12,7 @@ export function openCart(ctx: AppContext, customerEmail: string): Cart {
 
 export async function addToCart(ctx: AppContext, cartId: string, sku: string): Promise<void> {
   carts(ctx.db).require(cartId);
+  await ctx.hooks.run("checkout.addToCart.loaded");
   await placeHold(ctx, sku, cartId);
 }
 

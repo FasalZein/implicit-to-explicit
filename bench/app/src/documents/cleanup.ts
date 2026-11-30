@@ -6,6 +6,7 @@ export const ORPHAN_AGE = HOUR;
 
 export function deleteAttachment(ctx: AppContext, id: string): void {
   const row = attachments(ctx.db).require(id);
+  ctx.hooks.run("documents.deleteAttachment.loaded");
   attachments(ctx.db).delete(id);
   ctx.blobs.delete(row.storageName);
 }
@@ -13,6 +14,7 @@ export function deleteAttachment(ctx: AppContext, id: string): void {
 /** Hourly job: removes stored content that no attachment row refers to. */
 export function sweepStorage(ctx: AppContext): string[] {
   const referenced = new Set(attachments(ctx.db).all().map((a) => a.storageName));
+  ctx.hooks.run("documents.sweepStorage.loaded");
   const removed: string[] = [];
   for (const name of ctx.blobs.list(STORAGE_PREFIX)) {
     const info = ctx.blobs.stat(name);

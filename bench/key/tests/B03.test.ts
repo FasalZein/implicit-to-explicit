@@ -18,7 +18,7 @@ test("B03: a worker that stops after the provider call and is retried refunds th
   const inv = await paidInvoice(ctx, 10_000);
   const r = requestRefund(ctx, { invoiceId: inv.id, amountCents: 3_000, reason: "late", requestedBy: "stf_a" });
   approveRefund(ctx, approvalQueue(ctx)[0]!, "stf_b");
-  ctx.hooks.once("refunds.gateway.done", () => {
+  ctx.hooks.once("refunds.executeRefund.called", () => {
     throw new Error("worker stopped");
   });
   await runRefund(ctx, r.id).catch(() => undefined);

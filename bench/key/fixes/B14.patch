@@ -1,8 +1,8 @@
 --- a/src/expenses/approvals.ts
 +++ b/src/expenses/approvals.ts
-@@ -12,6 +12,10 @@
-   return ctx.db.transaction(() => {
+@@ -13,6 +13,10 @@
      const expense = expenses(ctx.db).require(expenseId);
+     ctx.hooks.run("expenses.approveExpense.loaded");
      if (expense.submittedBy === approverId) throw new DomainError("expense.own", "cannot approve your own expense");
 +    const earlier = expenseApprovals(ctx.db).count(
 +      (a) => a.expenseId === expenseId && a.approverId === approverId && a.expenseVersion === expense.version,

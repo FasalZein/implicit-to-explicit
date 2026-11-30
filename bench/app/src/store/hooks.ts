@@ -1,8 +1,14 @@
 export type Hook = () => void | Promise<void>;
 
-/** Named extension points. Plugins and tests attach handlers; services await run(point). */
+/**
+ * Trace points. Every service step that reads or writes the store or calls an outside service
+ * reports here as "<module>.<function>.<phase>"; the counts feed the metrics endpoint, and
+ * plugins may attach handlers. A point with only synchronous handlers runs synchronously, so
+ * steps inside a transaction can report too; async steps await the result.
+ */
 export class Hooks {
   private handlers = new Map<string, Hook[]>();
+  readonly counts = new Map<string, number>();
 
   on(point: string, hook: Hook): () => void {
     const list = this.handlers.get(point) ?? [];
@@ -15,16 +21,27 @@ export class Hooks {
   }
 
   once(point: string, hook: Hook): () => void {
-    const off = this.on(point, async () => {
+    const off = this.on(point, () => {
       off();
-      await hook();
+      return hook();
     });
     return off;
   }
 
-  async run(point: string): Promise<void> {
+  run(point: string): void | Promise<void> {
+    this.counts.set(point, (this.counts.get(point) ?? 0) + 1);
     const list = this.handlers.get(point);
-    if (list === undefined) return;
-    for (const hook of [...list]) await hook();
+    if (list === undefined || list.length === 0) return;
+    return runFrom([...list], 0);
+  }
+}
+
+function runFrom(list: readonly Hook[], start: number): void | Promise<void> {
+  for (let i = start; i < list.length; i++) {
+    const result = list[i]!();
+    if (result instanceof Promise) {
+      const next = i + 1;
+      return result.then(() => runFrom(list, next));
+    }
   }
 }

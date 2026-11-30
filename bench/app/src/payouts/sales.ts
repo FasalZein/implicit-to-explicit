@@ -10,5 +10,6 @@ export function recordSale(ctx: AppContext, event: SaleEvent): void {
     amountCents: event.grossCents - event.feeCents,
     sourceRef: `sale:${event.orderId}`,
   });
+  ctx.hooks.run("payouts.recordSale.saved");
   ctx.log.info(booked ? "sale.booked" : "sale.seen", { orderId: event.orderId });
 }

@@ -9,6 +9,7 @@ export function updateProfile(ctx: AppContext, id: string, changes: ProfileChang
   return ctx.db.transaction(() => {
     const table = customers(ctx.db);
     const current = table.require(id);
+    ctx.hooks.run("customers.updateProfile.loaded");
     if (current.version !== expectedVersion) {
       throw new DomainError("customer.changed", `customer ${id} is at version ${current.version}, not ${expectedVersion}`);
     }

@@ -13,7 +13,7 @@ export async function uploadAttachment(
   const id = ctx.ids.next("att");
   const storageName = `${STORAGE_PREFIX}${id}/${ctx.ids.next("v")}`;
   ctx.blobs.put(storageName, input.content);
-  await ctx.hooks.run("documents.content.written");
+  await ctx.hooks.run("documents.uploadAttachment.called");
   return attachments(ctx.db).insert({
     id,
     ownerId: input.ownerId,

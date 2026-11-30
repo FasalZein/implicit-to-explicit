@@ -7,6 +7,7 @@ export type RefundRequest = { invoiceId: string; amountCents: number; reason: st
 
 function checkAmount(ctx: AppContext, invoiceId: string, amountCents: number): void {
   const invoice = invoices(ctx.db).require(invoiceId);
+  ctx.hooks.run("refunds.checkAmount.loaded");
   if (invoice.status !== "paid") throw new DomainError("refund.invoice_not_paid", `invoice ${invoiceId} is ${invoice.status}`);
   if (!(amountCents > 0) || amountCents > invoice.paidCents) throw new DomainError("refund.amount", `bad amount ${amountCents}`);
 }
@@ -29,6 +30,7 @@ export function requestRefund(ctx: AppContext, input: RefundRequest): Refund {
 export function editRefund(ctx: AppContext, id: string, changes: { amountCents?: number; reason?: string }): Refund {
   const table = refunds(ctx.db);
   const refund = table.require(id);
+  ctx.hooks.run("refunds.editRefund.loaded");
   if (refund.approvedAt !== null || refund.rejectedAt !== null) throw new DomainError("refund.decided", `refund ${id} is decided`);
   const amountCents = changes.amountCents ?? refund.amountCents;
   checkAmount(ctx, refund.invoiceId, amountCents);
@@ -38,6 +40,7 @@ export function editRefund(ctx: AppContext, id: string, changes: { amountCents?:
 export function rejectRefund(ctx: AppContext, id: string, staffId: string): Refund {
   const table = refunds(ctx.db);
   const refund = table.require(id);
+  ctx.hooks.run("refunds.rejectRefund.loaded");
   if (refund.approvedAt !== null || refund.rejectedAt !== null) throw new DomainError("refund.decided", `refund ${id} is decided`);
   ctx.log.info("refund.rejected", { refundId: id, staffId });
   return table.update(id, { rejectedAt: ctx.clock.now() });

@@ -11,7 +11,7 @@ test("T1: two invoices issued at the same moment get different numbers", async (
   const d1 = createDraft(ctx, c.id, [{ description: "A", quantity: 1, unitCents: 100 }]);
   const d2 = createDraft(ctx, c.id, [{ description: "B", quantity: 1, unitCents: 100 }]);
   let second: Promise<Invoice> | undefined;
-  ctx.hooks.once("invoices.number.read", () => {
+  ctx.hooks.once("invoices.nextInvoiceNumber.loaded", () => {
     second = issue(ctx, d2.id);
   });
   const a = await issue(ctx, d1.id);

@@ -9,8 +9,9 @@ export async function payOutSeller(ctx: AppContext, sellerId: string, period: st
   if (claimed) return null;
   const amountCents = balanceOf(ctx, sellerId);
   if (amountCents <= 0) return null;
-  await ctx.hooks.run("payouts.amount.ready");
+  await ctx.hooks.run("payouts.payOutSeller.loaded");
   const transferRef = await ctx.gateway.transfer({ payee: sellerId, amountCents });
+  await ctx.hooks.run("payouts.payOutSeller.called");
   return ctx.db.transaction(() => {
     payoutClaims(ctx.db).insert({ id: ctx.ids.next("pcl"), sellerId, period });
     addEntry(ctx, { sellerId, amountCents: -amountCents, sourceRef: `payout:${period}:${sellerId}` });

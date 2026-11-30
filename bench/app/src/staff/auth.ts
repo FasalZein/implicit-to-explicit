@@ -16,9 +16,10 @@ function byEmail(ctx: AppContext, email: string): StaffUser {
 
 export async function signInWithPassword(ctx: AppContext, email: string, password: string): Promise<Session> {
   const user = byEmail(ctx, email);
+  await ctx.hooks.run("staff.signInWithPassword.loaded");
   if (user.lockedUntil !== null && user.lockedUntil > ctx.clock.now()) throw new DomainError("signin.locked", "account locked");
   const ok = await verifyPassword(user.passwordDigest, password);
-  await ctx.hooks.run("staff.password.checked");
+  await ctx.hooks.run("staff.signInWithPassword.called");
   if (!ok) {
     const failedAttempts = user.failedAttempts + 1;
     staffUsers(ctx.db).update(user.id, {
@@ -33,6 +34,7 @@ export async function signInWithPassword(ctx: AppContext, email: string, passwor
 
 export function signInWithCode(ctx: AppContext, email: string, code: string): Session {
   const user = byEmail(ctx, email);
+  ctx.hooks.run("staff.signInWithCode.loaded");
   if (user.codeDigest === null || user.codeExpiresAt === null || user.codeExpiresAt < ctx.clock.now()) {
     throw new DomainError("signin.invalid", "invalid code");
   }

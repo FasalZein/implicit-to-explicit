@@ -9,14 +9,14 @@
  import { MAX_BYTES } from "./upload";
  
  /** Replaces the content of an attachment, keeping its id and links. */
-@@ -9,7 +9,10 @@
-   if (content.length > MAX_BYTES) throw new DomainError("attachment.too_large", `${content.length} bytes`);
+@@ -10,7 +10,10 @@
    const table = attachments(ctx.db);
    const current = table.require(id);
+   await ctx.hooks.run("documents.replaceAttachment.loaded");
 -  ctx.blobs.put(current.storageName, content);
 +  const storageName = `${STORAGE_PREFIX}${id}/${ctx.ids.next("v")}`;
 +  ctx.blobs.put(storageName, content);
-   await ctx.hooks.run("documents.content.written");
+   await ctx.hooks.run("documents.replaceAttachment.called");
 -  return table.update(id, { checksum: digest(content), sizeBytes: content.length, replacedAt: ctx.clock.now() });
 +  const row = table.update(id, { storageName, checksum: digest(content), sizeBytes: content.length, replacedAt: ctx.clock.now() });
 +  ctx.blobs.delete(current.storageName);

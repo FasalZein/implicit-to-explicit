@@ -10,7 +10,7 @@ test("T8: two reimbursements of one expense at the same moment pay once", async 
   approveExpense(ctx, e.id, "stf_2");
   approveExpense(ctx, e.id, "stf_3");
   let second: Promise<unknown> = Promise.resolve();
-  ctx.hooks.once("expenses.reimburse.checked", () => {
+  ctx.hooks.once("expenses.reimburse.loaded", () => {
     second = reimburse(ctx, e.id).catch((x) => x);
   });
   await reimburse(ctx, e.id).catch((x) => x);

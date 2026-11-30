@@ -24,6 +24,7 @@ export function assignTicket(ctx: AppContext, id: string, agentId: string): Tick
 
 export function agentReply(ctx: AppContext, id: string): Ticket {
   const t = tickets(ctx.db).require(id);
+  ctx.hooks.run("support.agentReply.loaded");
   if (t.closedAt !== null) throw new DomainError("ticket.closed", `ticket ${id} is closed`);
   return tickets(ctx.db).update(id, { awaitingCustomerSince: ctx.clock.now(), lastReminderAt: null });
 }
@@ -42,8 +43,10 @@ export function sendReminders(ctx: AppContext): number {
   const due = tickets(ctx.db).where(
     (t) => t.awaitingCustomerSince !== null && now - t.awaitingCustomerSince >= REMIND_AFTER && t.lastReminderAt === null,
   );
+  ctx.hooks.run("support.sendReminders.loaded");
   for (const t of due) {
     ctx.outbox.send(t.customerEmail, "ticket-reminder", { subject: t.subject, ticket: t.id });
+    ctx.hooks.run("support.sendReminders.called");
     tickets(ctx.db).update(t.id, { lastReminderAt: now });
   }
   return due.length;

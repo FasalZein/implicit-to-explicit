@@ -19,7 +19,7 @@ test("T2: two workers running the same refund at once send it once", async () =>
   const r = requestRefund(ctx, { invoiceId: inv.id, amountCents: 3_000, reason: "late", requestedBy: "stf_a" });
   approveRefund(ctx, approvalQueue(ctx)[0]!, "stf_b");
   let second: Promise<unknown> = Promise.resolve();
-  ctx.hooks.once("refunds.gateway.done", () => {
+  ctx.hooks.once("refunds.executeRefund.called", () => {
     second = runRefund(ctx, r.id);
   });
   await runRefund(ctx, r.id);

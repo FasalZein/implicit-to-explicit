@@ -1,6 +1,6 @@
 --- a/src/shipping/carrierEvents.ts
 +++ b/src/shipping/carrierEvents.ts
-@@ -13,6 +13,7 @@
+@@ -14,6 +14,7 @@
    const table = shipments(ctx.db);
    switch (event.kind) {
      case "picked_up":

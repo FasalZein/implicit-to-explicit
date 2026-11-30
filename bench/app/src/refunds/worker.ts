@@ -10,6 +10,7 @@ export function runRefund(ctx: AppContext, id: string): Promise<Refund> {
 export async function sendPendingRefunds(ctx: AppContext): Promise<number> {
   let sent = 0;
   const due = refunds(ctx.db).where((r) => r.approvedAt !== null && r.executedAt === null && r.rejectedAt === null);
+  await ctx.hooks.run("refunds.sendPendingRefunds.loaded");
   for (const refund of due) {
     try {
       await runRefund(ctx, refund.id);

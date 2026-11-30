@@ -7,7 +7,7 @@ import { uploadAttachment } from "../../app/src/documents/upload";
 test("B05: a replace that fails after writing the content leaves the attachment readable", async () => {
   const ctx = createContext();
   const a = await uploadAttachment(ctx, { ownerId: "cus_1", fileName: "lease.txt", content: "first version" });
-  ctx.hooks.once("documents.content.written", () => {
+  ctx.hooks.once("documents.replaceAttachment.called", () => {
     throw new Error("node restarted");
   });
   await replaceAttachment(ctx, a.id, "second version").catch(() => undefined);

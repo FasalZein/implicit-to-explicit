@@ -10,6 +10,7 @@ export function normalizeEmail(email: string): string {
 }
 
 export function createCustomer(ctx: AppContext, input: NewCustomer): Customer {
+  ctx.hooks.run("customers.createCustomer.start");
   return customers(ctx.db).insert({
     id: ctx.ids.next("cus"),
     name: input.name.trim(),

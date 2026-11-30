@@ -147,7 +147,7 @@
       "what": "A payment that arrives for a voided invoice is accepted: it is booked and the void invoice turns to paid.",
       "harm": "A voided invoice reappears as paid and the customer's balance goes negative, so money is booked against a cancelled sale.",
       "locations": [
-        "app/src/invoices/payments.ts:11-20"
+        "app/src/invoices/payments.ts:11-21"
       ],
       "test": "key/tests/B01.test.ts",
       "testName": "B01: a payment that arrives for a voided invoice is refused and the invoice stays void",
@@ -161,8 +161,8 @@
       "what": "The approver approves the queue item they saw, but the approval is written to the refund row as it is now, so an amount raised after they looked is approved.",
       "harm": "A refund larger than anyone approved is paid out.",
       "locations": [
-        "app/src/refunds/approval.ts:21-27",
-        "app/src/refunds/requests.ts:29-35"
+        "app/src/refunds/approval.ts:21-28",
+        "app/src/refunds/requests.ts:30-37"
       ],
       "test": "key/tests/B02.test.ts",
       "testName": "B02: approving what the approver saw does not approve an amount changed after they looked",
@@ -176,8 +176,8 @@
       "what": "If the worker stops after the provider accepted the refund but before executedAt is written, the next run sends the refund again; the provider call has no idempotency token.",
       "harm": "The customer is refunded twice.",
       "locations": [
-        "app/src/refunds/execution.ts:12-15",
-        "app/src/refunds/worker.ts:10-15"
+        "app/src/refunds/execution.ts:13-16",
+        "app/src/refunds/worker.ts:10-16"
       ],
       "test": "key/tests/B03.test.ts",
       "testName": "B03: a worker that stops after the provider call and is retried refunds the customer once",
@@ -191,7 +191,7 @@
       "what": "Two scheduler nodes both see no claim row, both transfer the balance, and only then write the claim.",
       "harm": "A seller is paid the same week twice.",
       "locations": [
-        "app/src/payouts/scheduler.ts:8-15"
+        "app/src/payouts/scheduler.ts:8-16"
       ],
       "test": "key/tests/B04.test.ts",
       "testName": "B04: two scheduler nodes paying the same seller and week transfer the money once",
@@ -205,8 +205,8 @@
       "what": "Replace overwrites the stored content in place before the row's checksum is updated; a failure between the two leaves content that no longer matches the row.",
       "harm": "The attachment can no longer be downloaded: neither the old nor the new version is readable.",
       "locations": [
-        "app/src/documents/replace.ts:11-14",
-        "app/src/documents/download.ts:10-10"
+        "app/src/documents/replace.ts:11-15",
+        "app/src/documents/download.ts:12-12"
       ],
       "test": "key/tests/B05.test.ts",
       "testName": "B05: a replace that fails after writing the content leaves the attachment readable",
@@ -220,8 +220,8 @@
       "what": "A subscription that is cancelled at period end and paused is extended every period, because renewal looks at paused before cancelAtPeriodEnd; it never ends.",
       "harm": "A customer who cancelled can never end the subscription by waiting; it stays on the books and resumes billing when unpaused.",
       "locations": [
-        "app/src/subscriptions/renewal.ts:12-17",
-        "app/src/subscriptions/actions.ts:25-40"
+        "app/src/subscriptions/renewal.ts:13-18",
+        "app/src/subscriptions/actions.ts:27-42"
       ],
       "test": "key/tests/B06.test.ts",
       "testName": "B06: a subscription cancelled at period end and then paused still ends",
@@ -235,7 +235,7 @@
       "what": "Sign-in with a code neither checks lockedUntil nor counts wrong codes, while password sign-in does both.",
       "harm": "An attacker can guess sign-in codes without limit and signs in to a locked account.",
       "locations": [
-        "app/src/staff/auth.ts:34-40"
+        "app/src/staff/auth.ts:35-42"
       ],
       "test": "key/tests/B07.test.ts",
       "testName": "B07: wrong sign-in codes count towards the lockout",
@@ -249,8 +249,8 @@
       "what": "A manual rate set by finance is written to the table, but the in-memory rate cache is not cleared, so quotes keep the old rate.",
       "harm": "Customers are quoted with the wrong exchange rate after finance corrected it.",
       "locations": [
-        "app/src/pricing/admin.ts:6-10",
-        "app/src/pricing/rates.ts:19-39"
+        "app/src/pricing/admin.ts:6-11",
+        "app/src/pricing/rates.ts:19-41"
       ],
       "test": "key/tests/B08.test.ts",
       "testName": "B08: a manual rate is used by the next quote",
@@ -265,7 +265,7 @@
       "harm": "A corrected customer file can never be imported again under its name, and half a file of customers stays in the system.",
       "locations": [
         "app/src/imports/runner.ts:12-20",
-        "app/src/imports/importer.ts:21-47"
+        "app/src/imports/importer.ts:21-50"
       ],
       "test": "key/tests/B09.test.ts",
       "testName": "B09: after a file fails on a bad row, the corrected file imports",
@@ -293,7 +293,7 @@
       "what": "A pick-up event that arrives after the delivery event moves a delivered parcel back to in transit.",
       "harm": "Delivered parcels show as in transit and the customer later gets a late-delivery mail.",
       "locations": [
-        "app/src/shipping/carrierEvents.ts:15-16"
+        "app/src/shipping/carrierEvents.ts:16-17"
       ],
       "test": "key/tests/B11.test.ts",
       "testName": "B11: a late pick-up event does not put a delivered parcel back in transit",
@@ -321,8 +321,8 @@
       "what": "Expiring a hold sets releasedAt but does not add the unit back to available, as releaseHold does.",
       "harm": "Stock that is on the shelf shows as sold out for ever.",
       "locations": [
-        "app/src/inventory/expiry.ts:5-9",
-        "app/src/inventory/holds.ts:22-28"
+        "app/src/inventory/expiry.ts:5-10",
+        "app/src/inventory/holds.ts:22-29"
       ],
       "test": "key/tests/B13.test.ts",
       "testName": "B13: an expired hold makes the unit available again",
@@ -336,7 +336,7 @@
       "what": "The same approver can approve an expense twice; each approval raises approvalCount and adds a row, so one person reaches the quorum of two.",
       "harm": "An expense is paid with one approver instead of two.",
       "locations": [
-        "app/src/expenses/approvals.ts:11-22",
+        "app/src/expenses/approvals.ts:11-23",
         "app/src/expenses/reimburse.ts:14-16"
       ],
       "test": "key/tests/B14.test.ts",
@@ -352,8 +352,8 @@
       "harm": "Customers over their credit limit keep getting invoiced, and their debt grows past the limit.",
       "locations": [
         "app/src/invoices/desk.ts:13-14",
-        "app/src/invoices/service.ts:35-40",
-        "app/src/subscriptions/renewal.ts:23-23"
+        "app/src/invoices/service.ts:37-43",
+        "app/src/subscriptions/renewal.ts:24-24"
       ],
       "test": "key/tests/B15.test.ts",
       "testName": "B15: renewal invoices respect the customer's credit limit",
@@ -367,7 +367,7 @@
       "what": "closeTicket leaves awaitingCustomerSince set, and sendReminders does not look at closedAt, so a closed ticket that waited on the customer sends a reminder.",
       "harm": "Customers get chased about tickets that are already closed.",
       "locations": [
-        "app/src/support/tickets.ts:35-47"
+        "app/src/support/tickets.ts:36-50"
       ],
       "test": "key/tests/B16.test.ts",
       "testName": "B16: a closed ticket sends no reminder to the customer",
@@ -403,7 +403,7 @@
       "looksLike": "A sale event delivered twice would be booked twice.",
       "preventedBy": "The ledger's sourceRef column is unique and addEntry ignores the duplicate.",
       "locations": [
-        "app/src/payouts/ledger.ts:6-14"
+        "app/src/payouts/ledger.ts:6-15"
       ],
       "test": "key/tests/T3.test.ts",
       "testName": "T3: a sale event delivered twice is booked once"
@@ -414,7 +414,7 @@
       "looksLike": "Upload writes the blob before the row: a failure in between leaves content without a row.",
       "preventedBy": "No row exists without content, and the hourly sweep removes unreferenced content older than an hour.",
       "locations": [
-        "app/src/documents/cleanup.ts:14-24"
+        "app/src/documents/cleanup.ts:15-26"
       ],
       "test": "key/tests/T4.test.ts",
       "testName": "T4: an upload that stops after storing content leaves no row without content, and the content is swept"
@@ -436,7 +436,7 @@
       "looksLike": "editExpense changes the amount after approvals: the raised amount would be paid on old approvals.",
       "preventedBy": "editExpense resets approvalCount and bumps version; reimburse counts only approvals of the current version.",
       "locations": [
-        "app/src/expenses/expense.ts:30-33",
+        "app/src/expenses/expense.ts:30-34",
         "app/src/expenses/reimburse.ts:14-16"
       ],
       "test": "key/tests/T6.test.ts",
@@ -448,7 +448,7 @@
       "looksLike": "The editor's issue() has no in-flight guard: a double click would issue twice.",
       "preventedBy": "The numbering lock serialises both calls and issueInvoice returns the already issued invoice.",
       "locations": [
-        "app/src/invoices/service.ts:35-37",
+        "app/src/invoices/service.ts:37-40",
         "app/src/invoices/desk.ts:8-9"
       ],
       "test": "key/tests/T7.test.ts",

@@ -1,11 +1,11 @@
 --- a/src/support/tickets.ts
 +++ b/src/support/tickets.ts
-@@ -40,7 +40,7 @@
+@@ -41,7 +41,7 @@
  export function sendReminders(ctx: AppContext): number {
    const now = ctx.clock.now();
    const due = tickets(ctx.db).where(
 -    (t) => t.awaitingCustomerSince !== null && now - t.awaitingCustomerSince >= REMIND_AFTER && t.lastReminderAt === null,
 +    (t) => t.closedAt === null && t.awaitingCustomerSince !== null && now - t.awaitingCustomerSince >= REMIND_AFTER && t.lastReminderAt === null,
    );
+   ctx.hooks.run("support.sendReminders.loaded");
    for (const t of due) {
-     ctx.outbox.send(t.customerEmail, "ticket-reminder", { subject: t.subject, ticket: t.id });

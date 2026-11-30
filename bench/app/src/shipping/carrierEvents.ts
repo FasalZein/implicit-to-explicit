@@ -6,6 +6,7 @@ export type CarrierEvent = { trackingCode: string; kind: "picked_up" | "delivere
 /** Webhook from the carrier. Events are sent in the order the carrier's systems process them. */
 export function applyCarrierEvent(ctx: AppContext, event: CarrierEvent): Shipment | null {
   const s = shipments(ctx.db).where((x) => x.trackingCode === event.trackingCode)[0];
+  ctx.hooks.run("shipping.applyCarrierEvent.loaded");
   if (s === undefined) {
     ctx.log.warn("carrier.unknown_tracking", { trackingCode: event.trackingCode });
     return null;

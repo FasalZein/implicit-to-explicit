@@ -13,8 +13,9 @@ export function formatInvoiceNumber(value: number): string {
 export async function nextInvoiceNumber(ctx: AppContext): Promise<string> {
   const table = sequences(ctx.db);
   const current = table.get("invoice") ?? { id: "invoice", value: 0 };
-  await ctx.hooks.run("invoices.number.read");
+  await ctx.hooks.run("invoices.nextInvoiceNumber.loaded");
   const value = current.value + 1;
   table.upsert({ id: "invoice", value });
+  await ctx.hooks.run("invoices.nextInvoiceNumber.saved");
   return formatInvoiceNumber(value);
 }

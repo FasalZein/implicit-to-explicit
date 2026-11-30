@@ -7,6 +7,7 @@ import { cartHolds, carts } from "./cart";
 export function checkoutCart(ctx: AppContext, cartId: string): number {
   return ctx.db.transaction(() => {
     const cart = carts(ctx.db).require(cartId);
+    ctx.hooks.run("checkout.checkoutCart.loaded");
     if (cart.checkedOutAt !== null) throw new DomainError("cart.done", `cart ${cartId} is checked out`);
     const open = cartHolds(ctx, cartId);
     if (open.length === 0) throw new DomainError("cart.empty", `cart ${cartId} has no items`);

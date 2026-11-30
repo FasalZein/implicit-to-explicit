@@ -1,9 +1,9 @@
 --- a/src/staff/auth.ts
 +++ b/src/staff/auth.ts
-@@ -33,10 +33,17 @@
- 
+@@ -35,10 +35,17 @@
  export function signInWithCode(ctx: AppContext, email: string, code: string): Session {
    const user = byEmail(ctx, email);
+   ctx.hooks.run("staff.signInWithCode.loaded");
 -  if (user.codeDigest === null || user.codeExpiresAt === null || user.codeExpiresAt < ctx.clock.now()) {
 +  if (user.lockedUntil !== null && user.lockedUntil > ctx.clock.now()) throw new DomainError("signin.locked", "account locked");
 +  const valid =

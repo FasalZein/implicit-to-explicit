@@ -8,7 +8,7 @@ test("T5: two wrong passwords at the same moment both count", async () => {
   const ctx = createContext();
   const u = createStaffUser(ctx, "kai@fernhill.example", "correct horse");
   let second: Promise<unknown> = Promise.resolve();
-  ctx.hooks.once("staff.password.checked", () => {
+  ctx.hooks.once("staff.signInWithPassword.called", () => {
     second = login(ctx, u.email, "wrong 2").catch((e) => e);
   });
   await login(ctx, u.email, "wrong 1").catch((e) => e);

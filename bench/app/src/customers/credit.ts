@@ -11,5 +11,6 @@ export function assertWithinCredit(customer: Customer, amountCents: number): voi
 export function adjustBalance(ctx: AppContext, customerId: string, deltaCents: number): Customer {
   const table = customers(ctx.db);
   const customer = table.require(customerId);
+  ctx.hooks.run("customers.adjustBalance.loaded");
   return table.update(customerId, { balanceCents: customer.balanceCents + deltaCents });
 }

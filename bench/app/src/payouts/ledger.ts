@@ -9,6 +9,7 @@ export const ledger = (db: Db) => db.table<LedgerEntry>("seller_ledger", ["sourc
 export function addEntry(ctx: AppContext, entry: Omit<LedgerEntry, "id" | "at">): boolean {
   try {
     ledger(ctx.db).insert({ id: ctx.ids.next("led"), at: ctx.clock.now(), ...entry });
+    ctx.hooks.run("payouts.addEntry.saved");
     return true;
   } catch (error) {
     if (error instanceof UniqueViolation) return false;

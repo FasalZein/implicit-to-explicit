@@ -14,10 +14,12 @@ export function inProcessApi(ctx: AppContext): InvoiceApi {
   return {
     async saveDraft(invoiceId, lines) {
       const saved = updateDraft(ctx, invoiceId, lines);
+      await ctx.hooks.run("ui.saveDraft.saved");
       return { lines: saved.lines, totalCents: saved.totalCents };
     },
     async issue(invoiceId) {
       const issued = await issue(ctx, invoiceId);
+      await ctx.hooks.run("ui.issue.called");
       if (issued.number === null) throw new Error(`invoice ${invoiceId} has no number after issue`);
       return { number: issued.number };
     },

@@ -9,6 +9,7 @@ export function recordPayment(ctx: AppContext, invoiceId: string, amountCents: n
   return ctx.db.transaction(() => {
     const table = invoices(ctx.db);
     const invoice = table.require(invoiceId);
+    ctx.hooks.run("invoices.recordPayment.loaded");
     if (invoice.status === "draft") throw new DomainError("invoice.not_issued", `invoice ${invoiceId} is a draft`);
     if (invoice.status === "paid") throw new DomainError("invoice.already_paid", `invoice ${invoiceId} is paid`);
     payments(ctx.db).insert({ id: ctx.ids.next("pay"), invoiceId, amountCents, reference, receivedAt: ctx.clock.now() });

@@ -8,6 +8,7 @@ import { PERIOD, subscriptions } from "./subscription";
 export async function renewDue(ctx: AppContext): Promise<void> {
   const table = subscriptions(ctx.db);
   const due = table.where((s) => s.endedAt === null && s.periodEnd <= ctx.clock.now());
+  await ctx.hooks.run("subscriptions.renewDue.loaded");
   for (const sub of due) {
     if (sub.paused) {
       table.update(sub.id, { periodEnd: sub.periodEnd + PERIOD });
@@ -21,6 +22,7 @@ export async function renewDue(ctx: AppContext): Promise<void> {
     try {
       const draft = createDraft(ctx, sub.customerId, [{ description: `${plan.name} plan`, quantity: 1, unitCents: plan.priceCents }]);
       await issueRenewal(ctx, draft.id);
+      await ctx.hooks.run("subscriptions.renewDue.called");
       table.update(sub.id, { periodEnd: sub.periodEnd + PERIOD });
     } catch (error) {
       ctx.log.warn("renewal.failed", { subscriptionId: sub.id, message: String(error) });

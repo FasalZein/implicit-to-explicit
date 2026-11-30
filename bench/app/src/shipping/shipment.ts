@@ -29,6 +29,7 @@ export function createShipment(ctx: AppContext, orderId: string, customerEmail: 
 
 export function markPacked(ctx: AppContext, id: string): Shipment {
   const s = shipments(ctx.db).require(id);
+  ctx.hooks.run("shipping.markPacked.loaded");
   if (s.state !== "pending") throw new DomainError("shipment.state", `shipment ${id} is ${s.state}`);
   return shipments(ctx.db).update(id, { state: "packed", updatedAt: ctx.clock.now() });
 }

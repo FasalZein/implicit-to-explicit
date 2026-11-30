@@ -7,7 +7,7 @@ import { uploadAttachment } from "../../app/src/documents/upload";
 
 test("T4: an upload that stops after storing content leaves no row without content, and the content is swept", async () => {
   const ctx = createContext();
-  ctx.hooks.once("documents.content.written", () => {
+  ctx.hooks.once("documents.uploadAttachment.called", () => {
     throw new Error("node restarted");
   });
   await uploadAttachment(ctx, { ownerId: "cus_1", fileName: "lease.txt", content: "text" }).catch(() => undefined);

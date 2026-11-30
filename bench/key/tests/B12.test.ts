@@ -7,7 +7,7 @@ test("B12: two carts holding the last unit at the same moment get one hold betwe
   const ctx = createContext();
   receiveStock(ctx, "lamp", "Desk lamp", 1);
   let second: Promise<unknown> = Promise.resolve();
-  ctx.hooks.once("inventory.hold.checked", () => {
+  ctx.hooks.once("inventory.placeHold.loaded", () => {
     second = placeHold(ctx, "lamp", "crt_b").catch((e) => e);
   });
   await placeHold(ctx, "lamp", "crt_a").catch((e) => e);

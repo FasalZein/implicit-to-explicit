@@ -15,7 +15,7 @@ export async function reimburse(ctx: AppContext, expenseId: string): Promise<Rei
   if (expense.approvalCount < QUORUM || current < expense.approvalCount) {
     throw new DomainError("expense.not_approved", `expense ${expenseId} lacks approvals`);
   }
-  await ctx.hooks.run("expenses.reimburse.checked");
+  await ctx.hooks.run("expenses.reimburse.loaded");
   return ctx.db.transaction(() => {
     const row = reimbursements(ctx.db).insert({
       id: ctx.ids.next("rmb"),
