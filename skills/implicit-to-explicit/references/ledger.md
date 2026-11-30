@@ -4,9 +4,11 @@ The ledger is the one data file of a run of this skill. You write it; `scripts/l
 
 ## Start here
 
-Run `scripts/ledger next FILE`. Do what it says. Run it again, until it says that nothing is open. It names the most important open item and the command or the instruction for it, then how many items of each kind remain; `--json` gives the same as data. Read one part of the ledger with `show` and the state of every machine with `list --open` instead of loading the whole file.
+With no ledger yet, run `scripts/ledger init FILE` (FILE is usually `docs/state-machines.json`). Then run `scripts/ledger next FILE`. Do what it says. Run it again, until it says that nothing is open. It names the most important open item and the command or the instruction for it, then how many items of each kind remain; `--json` gives the same as data. Read one part of the ledger with `show` and the state of every machine with `list --open` instead of loading the whole file.
 
 While you write a model: fill the table, `scaffold`, add outside the generated part what a table cannot hold, `try` while you edit, `runs` for the record.
+
+To break a rule on purpose, copy the config and switch one guard off: a guard is a named constant of the model (`When_…` for a branch of the table, `DoneOn` for the end states, or one you add to the hand part), and the copy sets it to `FALSE`. Record the copy as a run of kind "broken on purpose" with `differs` saying what it switched off, and the rule expected to break.
 
 Ask the owner the questions `next` names, in the session, in rounds: only ready questions, each with one recommendation and its reason; find facts yourself instead of asking; stop when none is ready. When a skill called `grilling` is installed, run them through it. Write each answer with `answer`. With nobody there, never write an answer: go on with work that hangs on no question.
 
@@ -42,10 +44,10 @@ All take the path of the ledger. Paths inside the ledger are relative to the rep
 | `next FILE [--json]` | The next thing to do, from the table above, and the count of what remains. Writes nothing. | 0 |
 | `show FILE ID [--json]` | One part: a machine (`m`), a lead (`m/L…`), a run (`m/MC_….cfg`), a state (`m/state/<id>`) or a question (`Q…`), as compact text or its JSON. Writes nothing. | 0; 1 naming an unknown id |
 | `list FILE [--open] [--json]` | One line per machine with its counts and how many errors and open items it has; `--open` only those with any. Writes nothing. | 0 |
-| `areas FILE` | The non-test files under each coverage area at the ledger's commit (`git ls-tree`), for the `files` field; `check` compares them (rule 1). A test file has a folder `test`, `tests` or `__tests__` on its path, or a name like `x.test.ts`. | 0; 1 when git cannot read the commit |
+| `areas FILE` | The non-test files under each coverage area at the ledger's commit (`git ls-tree`), for the `files` field; `check` compares them (rule 1). A test file has a folder `test`, `tests`, `__tests__` or `spec` on its path, or a name like `x.test.ts`, `x.spec.js`, `x_test.go`, `test_x.py`, `x_test.py`, `x_spec.rb` or `x_test.rb`. | 0; 1 when git cannot read the commit |
 | `note FILE` | Prints the one line to offer the owner for the project's `AGENTS.md`: where the ledger is, and to run `changed` before editing code a machine cites. Add it only on the owner's yes. Writes nothing. | 0 |
 | `check FILE [--json] [--done]` | Lists every error (rules 1 to 8) and every item of open work (rules 9 to 14). `--json` prints `{ "errors": [{ "rule", "path", "message" }], "open": [...] }`. | 0 no error; 1 an error; with `--done`, 2 when there is open work and no error |
-| `pictures FILE` | Writes `state-machines/<id>/<id>.mmd` (Mermaid), `<id>.svg` and `<id>.map.json` for each machine with cells, and sets `picture`. | 0; 1 when Pele fails or loses a state or an arrow, naming the machine |
+| `pictures FILE` | Draws each machine with cells twice: `<id>.mmd` and `<id>.svg` left to right (the report and GitHub show this one), `<id>.tall.svg` top to bottom, and `<id>.map.json` with both mappings (`{ wide, tall }`). Sets `picture`. | 0; 1 when Pele fails or loses a state or an arrow, naming the machine |
 | `runs FILE [--machine ID]` | Runs `/statechart` on each run's config with the model's view, fills `checked`, copies the chart to `state-machines/<id>/charts/<config without .cfg>.mmd` and draws its `.svg`. | 0 when every verdict equals its `expect` and every chart is drawn; else 1, with `checked` still written |
 | `report FILE` | Writes `state-machines.md` beside the ledger, each machine drawn as a `mermaid` code block. | 0, or 1 |
 | `page FILE` | Writes `state-machines/index.html`: one file that loads nothing from the network, its data in `<script id="ledger-data" type="application/json">` as `{ ledger, maps, charts }`. | 0, or 1 on a missing picture, map or chart |
@@ -114,6 +116,8 @@ Values of outcome: `moves`, `refused`, `unspecified`, `cannot happen`, `not anal
 
 Fields of kind: `kind`, `leads`, `none*`.
 One entry for each kind and parity of `references/state-bugs.md`, named by its bold name in lower case ("a combination with no meaning", …, "cases"). `leads` lists lead ids; when it is `[]`, `none` says why this kind cannot occur here.
+
+`kind` is one of the kinds of `references/state-bugs.md`, as in `kinds` (rule 1).
 
 Fields of lead: `id`, `kind`, `text`, `states?`, `cells?`, `result*`, `mark`, `assumes*`, `steps*`, `missing*`, `harm*`, `clearedBy*`, `replay*`, `rule?`, `question*`, `attempt*`, `gap*`.
 - `states` and `cells` (each `{ state, event }`) name what the lead is about. Every "no meaning" state is in the `states` of a lead of its machine.
@@ -202,10 +206,12 @@ Open work: the file is right, the run is not done. `check --done` exits 2 while 
 
 `scaffold` keeps its part of each file between two marker lines; the first holds a hash of that part. Run again, it replaces only that part, and refuses, naming the file, when the part was edited by hand or the file has no markers. Everything outside the markers is yours; the module's tail (`Init`, `Next`, `Spec`, `TypeOK`) and the view's `state` and `step` are written once and then yours to change.
 
+A table cannot break `CannotHappen` (kind "type": it guards that the model agrees with its own table) and `TypeOK`, so neither needs a broken run. `Done`, which lets an end state stay, is guarded by `DoneOn`; `MC_break_stuck.cfg` sets it to `FALSE` and expects `NoDeadlock` to break. When no end state of the machine is reached with no way out, `scaffold` lists no deadlock rule: add `NoDeadlock` by hand with a broken run of your own (a guard that, switched off, leaves a reachable state with no step out), or leave the deadlock check out.
+
 Inside the part: one variable `state` holding the state id; one action `Ev_<event id>` per event (`-` becomes `_`), with one disjunct per result that "moves" or is "unspecified" (marked "nobody decided"), guarded by the cell's state; a result with `when` gets a guard constant `When_<event>__<state>__<k>`, set to `TRUE` in the generated configs, so that every branch is possible until you tie it to a stored value; "refused" and "not analysed" add nothing; `Done` lets an end state stay, so a deadlock is a state that is not an end and has no way out; `CannotHappen` says that the event of a cell whose every result "cannot happen" is never enabled in its state; `NeverReaches…` says an end state is never reached. A table cannot say what a stored value is, which branch a condition picks, two actors at once, a step that crashes half done, or a timer: add those outside the part.
 
 ## Pictures and the page
 
 `pictures` writes each machine with cells as a Mermaid `stateDiagram-v2`, left to right: one node per state except "broken only" ones, labelled with the state's name; a start arrow to the "start" state; one arrow for each pair of different states that a "moves" or "unspecified" result joins, labelled with the names of its events, one per line, an unspecified one followed by "(nobody decided)"; the class `nomeaning` on a "no meaning" state and `end` on an "end" state. A result that stays in its state draws no arrow: the table and the page list it. Every character other than a letter, a digit or a space is written as a Mermaid entity code, so no name breaks the diagram.
 
-The page's data block holds `{ ledger, maps, charts }`. `maps["<machine id>"]` is `{ svg, nodes, edges }`: `nodes` maps each SVG node's `data-id` to a state id, and each edge is `{ id, from, to, events, undecided }` with `id` the SVG edge's `data-id`, as Pele reports them for the diagram. `charts["<machine id>/<config without .cfg>"]` is the chart's SVG.
+The page's data block holds `{ ledger, maps, charts }`. `maps["<machine id>"]` is `{ wide, tall }`, one for each drawing, each `{ svg, nodes, edges }`: `nodes` maps each SVG node's `data-id` to a state id, and each edge is `{ id, from, to, events, undecided }` with `id` the SVG edge's `data-id`, as Pele reports them for the diagram. `charts["<machine id>/<config without .cfg>"]` is the chart's SVG.

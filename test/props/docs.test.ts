@@ -130,7 +130,7 @@ test("references/ledger.md has a row for every command the tool accepts, and the
   const { COMMANDS } = await import("../../skills/implicit-to-explicit/scripts/ledger.ts");
   const doc = ref("ledger.md");
   for (const c of COMMANDS) if (!new RegExp("^\\| `" + c + " FILE", "m").test(doc)) throw new Error("ledger.md has no row for " + c);
-  if (doc.indexOf("## Start here") !== doc.indexOf("\n## ") + 1 || !/Run `scripts\/ledger next FILE`/.test(doc)) throw new Error("the document does not open with next");
+  if (doc.indexOf("## Start here") !== doc.indexOf("\n## ") + 1 || !/run `scripts\/ledger init FILE`[^\n]*Then run `scripts\/ledger next FILE`/.test(doc)) throw new Error("the document does not open with next");
 });
 
 test("references/ledger.md cites every instruction of the next table", async () => {
