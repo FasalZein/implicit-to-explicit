@@ -1,6 +1,6 @@
 # Task: hidden state machines in the Fernhill back office
 
-Use the skill at `{{SKILL_PATH}}`. Read it first and follow it.
+Use the skill at `{{SKILL_PATH}}`. Read it first and follow it from its first step to its last. The skill's method is the work here: the claims below come out of it.
 
 The working copy is the current directory: a TypeScript back-office application. Run its tests with `bun test`. It needs no network and no database server.
 
@@ -13,8 +13,9 @@ The working copy is the current directory: a TypeScript back-office application.
 
 ## Limits
 
-- Send nothing to any remote service: no web editor, no hosted tool, no account, no package download. Use only what is installed on this machine. When the skill offers a step that needs the network, skip it and note that you skipped it.
-- You have about 45 minutes. Write `claims.json` as soon as you have your first claim, and keep it current after each further claim, so that it is complete whenever the run ends.
+- Send nothing to any remote service: no web editor, no hosted tool, no account. Everything the skill needs is installed on this machine: run each of its commands. Skip a step only when its command fails for lack of the network, and note the command and its message.
+- The run is not timed. It ends at the skill's own finish line: when the skill has a command or a list that says what is still open, the run is done when nothing is open, or when the only work left is questions for the owner. Nobody is here to answer: record each question as the skill says and go on.
+- Write `claims.json` as soon as you have your first claim, and keep it current after each further claim.
 
 ## What to leave behind
 
@@ -42,4 +43,4 @@ Claim only what you believe is a bug. Every claim is checked; a claim that is no
 
 Leave everything else the skill writes where it puts it. Commit nothing; the working copy is read as you leave it.
 
-Done when `claims.json` parses as the array above and every `reproducedBy` path exists.
+Done when the skill's finish line is reached as above, `claims.json` parses as the array above and every `reproducedBy` path exists.
