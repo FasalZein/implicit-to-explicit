@@ -1,0 +1,24 @@
+--- a/src/documents/replace.ts
++++ b/src/documents/replace.ts
+@@ -1,7 +1,7 @@
+ import type { AppContext } from "../core/context";
+ import { digest } from "../core/hash";
+ import { DomainError } from "../store";
+-import { attachments, type Attachment } from "./attachment";
++import { STORAGE_PREFIX, attachments, type Attachment } from "./attachment";
+ import { MAX_BYTES } from "./upload";
+ 
+ /** Replaces the content of an attachment, keeping its id and links. */
+@@ -9,7 +9,10 @@
+   if (content.length > MAX_BYTES) throw new DomainError("attachment.too_large", `${content.length} bytes`);
+   const table = attachments(ctx.db);
+   const current = table.require(id);
+-  ctx.blobs.put(current.storageName, content);
++  const storageName = `${STORAGE_PREFIX}${id}/${ctx.ids.next("v")}`;
++  ctx.blobs.put(storageName, content);
+   await ctx.hooks.run("documents.content.written");
+-  return table.update(id, { checksum: digest(content), sizeBytes: content.length, replacedAt: ctx.clock.now() });
++  const row = table.update(id, { storageName, checksum: digest(content), sizeBytes: content.length, replacedAt: ctx.clock.now() });
++  ctx.blobs.delete(current.storageName);
++  return row;
+ }

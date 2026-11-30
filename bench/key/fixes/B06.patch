@@ -1,0 +1,21 @@
+--- a/src/subscriptions/renewal.ts
++++ b/src/subscriptions/renewal.ts
+@@ -9,14 +9,14 @@
+   const table = subscriptions(ctx.db);
+   const due = table.where((s) => s.endedAt === null && s.periodEnd <= ctx.clock.now());
+   for (const sub of due) {
+-    if (sub.paused) {
+-      table.update(sub.id, { periodEnd: sub.periodEnd + PERIOD });
+-      continue;
+-    }
+     if (sub.cancelAtPeriodEnd) {
+       table.update(sub.id, { endedAt: ctx.clock.now() });
+       continue;
+     }
++    if (sub.paused) {
++      table.update(sub.id, { periodEnd: sub.periodEnd + PERIOD });
++      continue;
++    }
+     const plan = planById(sub.planId);
+     try {
+       const draft = createDraft(ctx, sub.customerId, [{ description: `${plan.name} plan`, quantity: 1, unitCents: plan.priceCents }]);

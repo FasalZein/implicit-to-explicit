@@ -1,0 +1,18 @@
+--- a/src/ui/invoiceEditor.ts
++++ b/src/ui/invoiceEditor.ts
+@@ -41,9 +41,12 @@
+     this.saving = true;
+     this.error = null;
+     try {
+-      const saved = await this.api.saveDraft(this.invoiceId, this.lines);
+-      this.lines = saved.lines;
+-      this.dirty = false;
++      const sent = this.lines;
++      const saved = await this.api.saveDraft(this.invoiceId, sent);
++      if (this.lines === sent) {
++        this.lines = saved.lines;
++        this.dirty = false;
++      }
+     } catch (error) {
+       this.error = error instanceof Error ? error.message : String(error);
+     } finally {

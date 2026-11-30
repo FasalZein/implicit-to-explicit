@@ -1,0 +1,10 @@
+--- a/src/imports/runner.ts
++++ b/src/imports/runner.ts
+@@ -15,6 +15,7 @@
+     importer.finish();
+     return { ok: true, imported: records.length };
+   } catch (error) {
++    importer.abort();
+     if (!(error instanceof DomainError) && !(error instanceof UniqueViolation)) throw error;
+     ctx.log.warn("import.failed", { fileName, message: error.message });
+     return { ok: false, error: error.message };

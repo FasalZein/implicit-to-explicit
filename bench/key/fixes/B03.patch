@@ -1,0 +1,15 @@
+--- a/src/refunds/execution.ts
++++ b/src/refunds/execution.ts
+@@ -10,7 +10,11 @@
+   if (refund.executedAt !== null) return refund;
+   if (refund.approvedAt === null) throw new DomainError("refund.not_approved", `refund ${id} is not approved`);
+   table.update(id, { attempts: refund.attempts + 1 });
+-  const gatewayRef = await ctx.gateway.refund({ invoiceId: refund.invoiceId, amountCents: refund.amountCents });
++  const gatewayRef = await ctx.gateway.refund({
++    invoiceId: refund.invoiceId,
++    amountCents: refund.amountCents,
++    idempotencyToken: `refund:${id}`,
++  });
+   await ctx.hooks.run("refunds.gateway.done");
+   const done = table.update(id, { executedAt: ctx.clock.now(), gatewayRef });
+   const invoice = invoices(ctx.db).require(refund.invoiceId);
