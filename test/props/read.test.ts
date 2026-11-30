@@ -103,16 +103,22 @@ test("init writes the first ledger once, with the commit from git, and next says
   const file = path.join(root, "docs", "state-machines.json");
   const n0 = quiet();
   await main(["next", file], {} as Tools, n0.io);
-  if (!n0.o.join("").includes("ledger init " + file)) throw new Error("next on no file: " + n0.o.join(""));
+  if (!n0.o.join("").includes("ledger init " + file + " --scope ")) throw new Error("next on no file: " + n0.o.join(""));
   const q0 = quiet();
-  if ((await main(["init", file], {} as Tools, q0.io)) !== 1 || !q0.o.join("").includes("no commit")) throw new Error("init without a commit: " + q0.o.join(""));
+  if ((await main(["init", file, "--scope", "the orders of the shop"], {} as Tools, q0.io)) !== 1 || !q0.o.join("").includes("no commit")) throw new Error("init without a commit: " + q0.o.join(""));
   git("commit", "-q", "--allow-empty", "-m", "c");
-  if ((await main(["init", file, "--date", "2026-12-01"], {} as Tools, quiet().io)) !== 0) throw new Error("init");
+  // the scope is the one thing only the agent knows: init asks for it and writes no ledger without it
+  for (const args of [["init", file], ["init", file, "--scope", " "], ["init", file, "--scope"]]) {
+    const q1 = quiet();
+    if ((await main(args, {} as Tools, q1.io)) !== 1 || !q1.o.join("").includes("--scope") || fs.existsSync(file)) throw new Error("init without a scope: " + q1.o.join(""));
+  }
+  if ((await main(["init", file, "--scope", "the orders of the shop", "--date", "2026-12-01"], {} as Tools, quiet().io)) !== 0) throw new Error("init");
   const l = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (l.scope !== "the orders of the shop") throw new Error("scope: " + l.scope);
   if (l.commit !== git("rev-parse", "HEAD").trim() || l.project !== path.basename(root) || l.updated !== "2026-12-01" || l.machines.length || l.coverage.length) throw new Error(JSON.stringify(l));
   const before = fs.readFileSync(file, "utf8");
   const q2 = quiet();
-  if ((await main(["init", file, "--project", "x"], {} as Tools, q2.io)) !== 1 || fs.readFileSync(file, "utf8") !== before) throw new Error("init overwrote");
+  if ((await main(["init", file, "--scope", "other", "--project", "x"], {} as Tools, q2.io)) !== 1 || fs.readFileSync(file, "utf8") !== before) throw new Error("init overwrote");
   const c = quiet();
   await main(["check", file, "--json"], {} as Tools, c.io);
   const f = JSON.parse(c.o.join(""));

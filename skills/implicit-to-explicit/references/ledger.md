@@ -4,7 +4,7 @@ The ledger is the one data file of a run of this skill. You write it; `scripts/l
 
 ## Start here
 
-With no ledger yet, run `scripts/ledger init FILE` (FILE is usually `docs/state-machines.json`). Then run `scripts/ledger next FILE`. Do what it says. Run it again, until it says that nothing is open. It names the most important open item and the command or the instruction for it, then how many items of each kind remain; `--json` gives the same as data. Read one part of the ledger with `show` and the state of every machine with `list --open` instead of loading the whole file.
+With no ledger yet, run `scripts/ledger init FILE --scope TEXT` (FILE is usually `docs/state-machines.json`; TEXT says in plain words what part of the code this run covers and what it leaves out). Then run `scripts/ledger next FILE`. Do what it says. Run it again, until it says that nothing is open. It names the most important open item and the command or the instruction for it, then how many items of each kind remain; `--json` gives the same as data. Read one part of the ledger with `show` and the state of every machine with `list --open` instead of loading the whole file.
 
 While you write a model: fill the table, `scaffold`, add outside the generated part what a table cannot hold, `try` while you edit, `runs` for the record.
 
@@ -40,7 +40,7 @@ All take the path of the ledger. Paths inside the ledger are relative to the rep
 
 | Command | Does | Exit |
 |---|---|---|
-| `init FILE [--project NAME] [--date YYYY-MM-DD]` | Writes the first ledger: the schema, the project (the repository folder's name, or `--project`), the commit of `HEAD`, the date given or none, an unwritten scope and empty lists. Refuses to overwrite a file, and a repository with no commit. | 0; 1 |
+| `init FILE --scope TEXT [--project NAME] [--date YYYY-MM-DD]` | Writes the first ledger: the schema, the project (the repository folder's name, or `--project`), the scope given, the commit of `HEAD`, the date given or none, and empty lists. Refuses to overwrite a file, a missing or blank `--scope`, and a repository with no commit. | 0; 1 |
 | `next FILE [--json]` | The next thing to do, from the table above, and the count of what remains. Writes nothing. | 0 |
 | `show FILE ID [--json]` | One part: a machine (`m`), a lead (`m/L…`), a run (`m/MC_….cfg`), a state (`m/state/<id>`) or a question (`Q…`), as compact text or its JSON. Writes nothing. | 0; 1 naming an unknown id |
 | `list FILE [--open] [--json]` | One line per machine with its counts and how many errors and open items it has; `--open` only those with any. Writes nothing. | 0 |
@@ -200,7 +200,7 @@ Open work: the file is right, the run is not done. `check --done` exits 2 while 
 11. **Rule 11, rules checked.** A rule of kind "rule" has no "code" run; a rule of kind "rule" or "deadlock" holds on the code with no "broken on purpose" run that expects it to break; a modelled machine has no "reaches" run. A "type" rule is exempt.
 12. **Rule 12, kinds and attempts.** A modelled machine has no `kinds` entry for a kind or parity; a checked lead of a high-harm machine has no `attempt`; a finding of a high-harm machine has `harmShown: false`.
 13. **Rule 13, runs done.** A run has no `checked` (also after a re-run that failed: `runs` removes the earlier result first); a "verify skill" machine's `verify.checked.result` is "fail".
-14. **Rule 14, read in full.** A modelled machine cites a line in an in-scope area not read "in full": one item for each machine and area. The longest area that contains the file decides; areas outside the scope are not reported.
+14. **Rule 14, read in full.** A modelled machine cites a line in an in-scope area not read "in full": one item for each machine and area. The longest area that contains the file decides; areas outside the scope are not reported. A ledger with no machine and no coverage entry is one item of this rule too: nothing was read yet.
 
 ## The generated model
 

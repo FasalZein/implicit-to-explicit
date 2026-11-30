@@ -14,7 +14,7 @@ The tool `scripts/ledger` in this skill's folder is the path through the run. It
 
 ```sh
 L=<the folder of this SKILL.md>/scripts/ledger
-$L init docs/state-machines.json   # once; another folder where the project keeps design documents
+$L init docs/state-machines.json --scope "<what this run covers and leaves out>"   # once
 $L next docs/state-machines.json   # do what it says, then run it again
 $L all docs/state-machines.json    # when next says that nothing is open
 ```
@@ -22,7 +22,7 @@ $L all docs/state-machines.json    # when next says that nothing is open
 - Run `next` after each piece of work and do what it names, until it says that nothing is open. The rules live in `check`, and `next` reads them for you.
 - Run `check` after each edit, and read the ledger in small parts, through `show FILE <id>` and `list FILE --open`.
 - Read [`references/ledger.md`](references/ledger.md) before you write the first field: the format, every command, the rules by number.
-- Replace the `scope` that `init` leaves unwritten: the area the user named, or else the whole repository, and what the run leaves out.
+- The `--scope` of `init` is the area the user named, or else the whole repository, and what the run leaves out, in plain words. Put the ledger in `docs/`, or where the project keeps its design documents.
 
 ## Sweep
 

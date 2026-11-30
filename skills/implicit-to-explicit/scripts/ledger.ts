@@ -543,7 +543,7 @@ function answerCmd(l: Loaded, io: Io, args: string[]): number {
   return 0;
 }
 
-// The first ledger: schema, project, the commit from git, the date given, empty lists. Never overwrites.
+// The first ledger: schema, project, the scope given, the commit from git, the date given, empty lists. Never overwrites.
 function initCmd(file: string, rest: string[], io: Io): number {
   const abs = path.resolve(file);
   if (fs.existsSync(abs)) return io.err("init: " + file + " exists; init never overwrites a ledger\n"), 1;
@@ -551,6 +551,8 @@ function initCmd(file: string, rest: string[], io: Io): number {
     const i = rest.indexOf(flag);
     return i >= 0 ? rest[i + 1] : undefined;
   };
+  const scope = opt("--scope");
+  if (scope === undefined || scope.startsWith("--") || !scope.trim()) return io.err("init: give --scope TEXT: in plain words, what part of the code this run covers and what it leaves out\n"), 1;
   let root: string;
   try {
     root = findRoot(path.dirname(abs));
@@ -564,7 +566,7 @@ function initCmd(file: string, rest: string[], io: Io): number {
   const ledger: J = {
     schema: "implicit-to-explicit/ledger@1",
     project: opt("--project") ?? path.basename(root),
-    scope: "Not written yet: say what part of the code this run covers, and what it leaves out.",
+    scope: scope.trim(),
     commit: head.stdout.trim(),
     ...(date ? { updated: date } : {}),
     coverage: [],
@@ -586,7 +588,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   const only = mi >= 0 ? rest[mi + 1] : null;
   const known = COMMANDS;
   if (!known.includes(cmd) || !file) {
-    io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answer FILE QUESTION (--option ID | --text TEXT | --keep)\n");
+    io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answer FILE QUESTION (--option ID | --text TEXT | --keep)\n       ledger init FILE --scope TEXT [--project NAME] [--date YYYY-MM-DD]\n");
     return 1;
   }
   if (mi >= 0 && (only === undefined || only === null || only.startsWith("--"))) {
@@ -595,7 +597,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   }
   if (cmd === "init") return initCmd(file, rest, io);
   if (cmd === "next" && !fs.existsSync(file)) {
-    io.out("Next: no ledger at " + file + "\nRun ledger init " + file + " to write the first ledger, then run ledger next " + file + " again.\n");
+    io.out("Next: no ledger at " + file + "\nRun ledger init " + file + " --scope TEXT to write the first ledger (TEXT says in plain words what part of the code this run covers and what it leaves out), then run ledger next " + file + " again.\n");
     return 0;
   }
   let l: Loaded;
@@ -633,7 +635,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   if (cmd === "outline") return outlineCmd(l, io, rest.find((x) => !x.startsWith("--")), flags.has("--fast-check"));
   if (cmd === "note") {
     const rel = path.relative(l.root, l.file).split(path.sep).join("/");
-    io.out("- State machines: " + rel + " is the ledger of this project's state machines (skill implicit-to-explicit). Before you edit code that a machine cites, run its ledger changed " + rel + " and trace again each machine it names.\n");
+    io.out("- State machines: " + rel + " is the ledger of this project's state machines (skill implicit-to-explicit). Before you edit code that a machine cites, run that skill's scripts/ledger changed " + rel + " and trace again each machine it names.\n");
     return 0;
   }
   if (cmd === "areas") {
