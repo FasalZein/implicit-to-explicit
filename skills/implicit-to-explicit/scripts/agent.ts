@@ -124,43 +124,32 @@ export function outlineFastCheck(l: J, ref: string): string {
   return o.join("\n") + "\n";
 }
 
-// ---------- answers ----------
-export const ANSWERS_SCHEMA = "implicit-to-explicit/answers@1";
-export type Applied = { errors: string[]; ledger: J; report: string[] };
+// ---------- questions ----------
+// A question is ready when it has no answer and every question in its after has one.
+export function ready(l: J): string[] {
+  const answered = new Set(l.questions.filter((q: J) => q.answer !== null).map((q: J) => q.id));
+  return l.questions.filter((q: J) => q.answer === null && (q.after ?? []).every((x: string) => answered.has(x))).map((q: J) => q.id);
+}
 
-// Checks an answers file against the ledger and returns the ledger with the answers written in.
-export function applyAnswers(l: J, a: unknown): Applied {
-  const errors: string[] = [];
-  const isObj = (v: unknown): v is J => typeof v === "object" && v !== null && !Array.isArray(v);
-  if (!isObj(a)) return { errors: ["answers: expected an object, got " + show(a)], ledger: l, report: [] };
-  for (const k of Object.keys(a)) if (!["schema", "ledger", "answers"].includes(k)) errors.push("answers." + k + ": unknown key " + show(k));
-  if (a.schema !== ANSWERS_SCHEMA) errors.push("answers.schema: expected " + show(ANSWERS_SCHEMA) + ", got " + show(a.schema));
-  const mine = l.project + " " + l.commit;
-  if (a.ledger !== mine) errors.push("answers.ledger: the file is for " + show(a.ledger) + ", this ledger is " + show(mine));
-  if (!Array.isArray(a.answers)) {
-    errors.push("answers.answers: expected a list, got " + show(a.answers));
-    return { errors, ledger: l, report: [] };
-  }
+export type Choice = { option: string } | { text: string } | { keep: true };
+// One answer, checked. Returns the next ledger (the input is not changed) and the machines and leads it names.
+export function applyAnswer(l: J, id: string, c: Choice): { error: string } | { ledger: J; report: string } {
+  const qi = l.questions.findIndex((q: J) => q.id === id);
+  if (qi < 0) return { error: "answer: no question " + show(id) + " in the ledger" };
+  const q = l.questions[qi];
+  let text: string;
+  if ("option" in c) {
+    const o = (q.options ?? []).find((x: J) => x.id === c.option);
+    if (!o) return { error: "answer: question " + show(id) + " has no option " + show(c.option) };
+    text = o.text;
+  } else if ("text" in c) {
+    if (c.text.trim() === "") return { error: "answer: the text of the answer to " + show(id) + " is empty" };
+    text = c.text;
+  } else text = "keep";
   const next = JSON.parse(JSON.stringify(l));
-  const seen = new Set<string>();
-  const report: string[] = [];
-  a.answers.forEach((x: unknown, i: number) => {
-    const p = "answers.answers[" + i + "]";
-    if (!isObj(x)) return void errors.push(p + ": expected an object, got " + show(x));
-    for (const k of Object.keys(x)) if (!["question", "answer", "option"].includes(k)) errors.push(p + "." + k + ": unknown key " + show(k));
-    const q = next.questions.find((y: J) => y.id === x.question);
-    if (!q) return void errors.push(p + ".question: no question " + show(x.question) + " in the ledger");
-    if (seen.has(x.question)) return void errors.push(p + ".question: question " + show(x.question) + " answered twice");
-    seen.add(x.question);
-    if (typeof x.answer !== "string" || x.answer.trim() === "") return void errors.push(p + ".answer: expected a non-empty text, got " + show(x.answer));
-    if (x.option !== null && x.option !== undefined && !(q.options ?? []).some((o: J) => o.id === x.option))
-      return void errors.push(p + ".option: question " + show(q.id) + " has no option " + show(x.option));
-    if (!("option" in x)) return void errors.push(p + ".option: missing: an option id or null");
-    q.answer = x.answer;
-    const machines = [...new Set(q.leads.map((r: string) => r.split("/")[0]))];
-    report.push(q.id + " (" + x.answer + "): machines " + machines.join(", ") + "; leads " + q.leads.join(", "));
-  });
-  return { errors, ledger: errors.length ? l : next, report };
+  next.questions[qi].answer = text;
+  const machines = [...new Set(q.leads.map((r: string) => r.split("/")[0]))];
+  return { ledger: next, report: q.id + " (" + text + "): machines " + machines.join(", ") + "; leads " + q.leads.join(", ") };
 }
 
 // ---------- changed ----------

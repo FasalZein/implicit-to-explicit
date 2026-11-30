@@ -59,7 +59,7 @@ export const KEYS: Record<string, string[]> = {
   pathStep: ["step", "label", "state"],
   verify: ["skill", "command", "inSync", "checked", "notCovered"],
   verifyChecked: ["result", "engine", "states", "summary"],
-  question: ["id", "leads", "asks", "options", "recommended", "because", "at", "answer"],
+  question: ["id", "leads", "after", "asks", "options", "recommended", "because", "at", "answer"],
 };
 
 export const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -813,6 +813,36 @@ export function validate(input: unknown, ctx: Context): Findings {
       if (o.answer === null && findingQuestions.has(id)) todo(10, q + ".answer", "a finding names the question " + show(id) + " and it has no answer");
     }
   });
+  // after: the questions answered first; each resolves, and the order has no cycle
+  const qids = new Set(qList.flatMap((x) => (isObj(x) && typeof x.id === "string" ? [x.id] : [])));
+  const afterOf = new Map<string, string[]>();
+  qList.forEach((x, i) => {
+    if (!isObj(x)) return;
+    const af = arr(x, "after", "questions[" + i + "]", false) ?? [];
+    af.forEach((a, j) => {
+      if (typeof a !== "string" || !qids.has(a)) err(2, "questions[" + i + "].after[" + j + "]", "no question " + show(a));
+    });
+    if (typeof x.id === "string") afterOf.set(x.id, af.filter((a): a is string => typeof a === "string" && qids.has(a)));
+  });
+  const state = new Map<string, number>(); // 1 visiting, 2 done
+  const visit = (id: string, trail: string[]): string[] | null => {
+    if (state.get(id) === 2) return null;
+    if (state.get(id) === 1) return [...trail.slice(trail.indexOf(id)), id];
+    state.set(id, 1);
+    for (const a of afterOf.get(id) ?? []) {
+      const c = visit(a, [...trail, id]);
+      if (c) return c;
+    }
+    state.set(id, 2);
+    return null;
+  };
+  for (const id of afterOf.keys()) {
+    const c = visit(id, []);
+    if (c) {
+      err(2, "questions[" + qList.findIndex((x) => isObj(x) && x.id === c[0]) + "].after", "the questions wait on each other in a cycle: " + c.join(" after "));
+      break;
+    }
+  }
   for (const [mid, ix] of leadIndex)
     for (const [lid, l] of ix) {
       if (typeof l.question !== "string" || !QUESTION_ID.test(l.question)) continue;

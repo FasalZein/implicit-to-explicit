@@ -806,6 +806,9 @@
       "leads": [
         "order/L-double-cancel"
       ],
+      "after": [
+        "Q1"
+      ],
       "asks": "May a customer send two cancels for one order at the same time?",
       "options": [
         {

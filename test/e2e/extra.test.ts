@@ -126,21 +126,15 @@ test("outline on the fixture after all: the path's steps, the assumed step, the 
   fs.rmSync(s.dir, { recursive: true });
 });
 
-test("answers on the fixture: a file for another ledger is refused with the ledger unchanged; the fixture's file is written", () => {
+test("answer on the fixture: an unknown option is refused with the ledger unchanged; an option is written", () => {
   const s = setup();
-  const answers = path.join(s.shop, "docs/state-machines.answers.json");
   const before = fs.readFileSync(s.ledger, "utf8");
-  const other = path.join(s.dir, "other.json");
-  fs.writeFileSync(other, fs.readFileSync(answers, "utf8").replace("made-up-shop 0000000000", "made-up-shop 1111111111"));
-  const bad = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " answers docs/state-machines.json " + q(other));
-  if (bad.status !== 1 || !bad.out.includes('"made-up-shop 1111111111"') || fs.readFileSync(s.ledger, "utf8") !== before) throw new Error(bad.out);
-  const good = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " answers docs/state-machines.json docs/state-machines.answers.json");
-  if (good.status !== 0) throw new Error(good.out);
+  const bad = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " answer docs/state-machines.json Q2 --option maybe");
+  if (bad.status !== 1 || !bad.out.includes('"maybe"') || fs.readFileSync(s.ledger, "utf8") !== before) throw new Error(bad.out);
+  const good = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " answer docs/state-machines.json Q2 --option lock");
+  if (good.status !== 0 || !good.out.includes("order/L-double-cancel")) throw new Error(good.out);
   const qs = JSON.parse(fs.readFileSync(s.ledger, "utf8")).questions;
-  if (qs[0].answer !== "keep" || qs[1].answer !== "No: lock the order while a cancel runs.") throw new Error(JSON.stringify(qs));
-  if (!good.out.includes("Q2 (") || !good.out.includes("order/L-double-cancel")) throw new Error(good.out);
-  const check = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " check docs/state-machines.json");
-  if (check.status !== 0) throw new Error(check.out);
+  if (qs.find((x: Record<string, unknown>) => x.id === "Q2")?.answer !== "No: lock the order while a cancel runs.") throw new Error(JSON.stringify(qs));
   fs.rmSync(s.dir, { recursive: true });
 });
 

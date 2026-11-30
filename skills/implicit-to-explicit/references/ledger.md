@@ -25,7 +25,7 @@ All take the path of the ledger. Paths inside the ledger are relative to the rep
 | `scaffold FILE MACHINE` | Writes the model of a machine with cells, from its table, into the folder of `model.spec` (or `state-machines/<id>/`): the module, `MC_code.cfg`, a config of kind "reaches" for each "end" state, and `view.mjs`. Adds what is absent to the ledger: `model` (with plain `bounds` and `leavesOut` you should rewrite), `spec`, `view`, chart labels, the rules `TypeOK`, `CannotHappen`, `NoDeadlock` and one `NeverReaches…` for each end state, and the runs; it never changes or removes what exists. | 0; 1 naming the file or the error |
 | `try FILE [--machine ID] [--runs N] [--seed S]` | Random runs through the checker's simulation mode (everystate, the version statechart pins; default 1000 runs, seed 0). Prints for each config the first broken rule with its path, or "no break in N runs". Writes nothing: a simulation is not a verdict. | 0; 1 when the checker gives no result |
 | `outline FILE MACHINE/LEAD [--fast-check]` | Prints a test outline for a lead from the checked path of a run where its `rule` breaks: one numbered step per path step with the event, the state before and after and the cell's code lines; a step no cell takes, or an unspecified one, marked "ASSUMED: prove this in the real code first"; the lead's `assumes`; the rule that must break; the machine's `loss` to assert on. With `--fast-check`: a TypeScript test on fast-check's commands and scheduler (`scheduledModelRun`), one command per path step with the model side from the table, a `TODO(real code)` place for the project's code, the assumptions marked first, and a final assertion on the loss. Use it in a JavaScript or TypeScript project; ask the owner before adding fast-check to the project. The scheduler orders only the waits the test wraps with it, not another process. Writes nothing. | 0; 1 naming the bad value |
-| `answers FILE ANSWERS` | Writes the answers of an answers file into `questions[].answer` and prints, per answered question, the machines and leads it names. Refuses, naming the value, a file with another schema, for another ledger, with an unknown question, a question twice, an option the question lacks, or an unknown key; the ledger is then unchanged. | 0; 1 |
+| `answer FILE QUESTION (--option ID \| --text TEXT \| --keep)` | Writes one answer of the owner into `questions[].answer` (an option's text, the text given, or "keep") and prints the machines and leads the question names: those models need the decision as a rule and a new run. Refuses, naming the value, an unknown question, an option the question lacks, or an empty text; the ledger is then unchanged. | 0; 1 |
 | `all FILE` | check, pictures, runs, report, page; stops at the first failure. | the failing step's |
 
 `pictures`, `runs`, `report` and `page` refuse a ledger with an error. They write only the *(tool)* fields, files under `state-machines/` beside the ledger, and `state-machines.md`. The ledger is written as `JSON.stringify(ledger, null, 2)` plus a newline, and only when a *(tool)* value changed; keep formatters off it.
@@ -142,12 +142,11 @@ For a machine that a verify skill of the project already checks. `skill` is a fi
 Fields of verifyChecked: `result`, `engine`, `states`, `summary`.
 Values of verifyResult: `pass`, `fail`.
 
-Fields of question: `id`, `leads`, `asks`, `options?`, `recommended`, `because`, `at?`, `answer`.
-A product decision the code cannot answer. `leads` are `machine-id/lead-id` and may span machines. `answer` is null until the owner answers, then the answer text or "keep". `options` (optional) are the answers the page offers, each `{ id, text }` with a lower-kebab id unique in the question.
+Fields of question: `id`, `leads`, `after?`, `asks`, `options?`, `recommended`, `because`, `at?`, `answer`.
+A product decision the code cannot answer. `leads` are `machine-id/lead-id` and may span machines. `answer` is null until the owner answers, then the answer text or "keep". `after` (optional) lists the questions the owner answers first; a question is *ready* when it has no answer and every question in its `after` has one; a cycle is a rule 2 error. `options` (optional) are the answers the page offers, each `{ id, text }` with a lower-kebab id unique in the question.
 
 Fields of option: `id`, `text`.
 
-An answers file (`state-machines.answers.json`, written by the page) is `{ "schema": "implicit-to-explicit/answers@1", "ledger": "<project> <commit>", "answers": [ { "question": "Q1", "answer": "<text>", "option": "<option id or null>" } ] }`, in any order of questions.
 
 ## Rules
 

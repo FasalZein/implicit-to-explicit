@@ -7,7 +7,7 @@ import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildPage, machineMap, machineMermaid, parseStatechart, renderReport, splitStep, type PeleGraph } from "./build.ts";
 import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
-import { applyAnswers, changesSince, classify, outline, outlineFastCheck } from "./agent.ts";
+import { applyAnswer, changesSince, classify, outline, outlineFastCheck } from "./agent.ts";
 import { merge, moduleName, scaffold } from "./scaffold.ts";
 import { generatedBase, validate, type Findings } from "./validate.ts";
 
@@ -494,28 +494,25 @@ function outlineCmd(l: Loaded, io: Io, ref: string | undefined, fastCheck: boole
   }
 }
 
-function answersCmd(l: Loaded, io: Io, file: string | undefined): number {
-  if (!guard(l, io, "answers")) return 1;
-  if (!file) return io.err("answers: give the answers file: ledger answers FILE ANSWERS\n"), 1;
-  let data: unknown;
-  try {
-    data = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch (e) {
-    io.err("answers: read " + JSON.stringify(file) + ": " + (e as Error).message + "\n");
-    return 1;
-  }
-  const r = applyAnswers(l.ledger, data);
-  if (r.errors.length) {
-    for (const e of r.errors) io.err(e + "\n");
-    return 1;
-  }
+function answerCmd(l: Loaded, io: Io, args: string[]): number {
+  if (!guard(l, io, "answer")) return 1;
+  const id = args[0];
+  const opt = args.indexOf("--option");
+  const txt = args.indexOf("--text");
+  const keep = args.includes("--keep");
+  const given = [opt >= 0, txt >= 0, keep].filter(Boolean).length;
+  if (!id || id.startsWith("--") || given !== 1) return io.err("answer: write ledger answer FILE <question id> (--option <id> | --text <text> | --keep)\n"), 1;
+  const value = (i: number) => args[i + 1];
+  if ((opt >= 0 && value(opt) === undefined) || (txt >= 0 && value(txt) === undefined)) return io.err("answer: --option and --text need a value\n"), 1;
+  const r = applyAnswer(l.ledger, id, opt >= 0 ? { option: value(opt) } : txt >= 0 ? { text: value(txt) } : { keep: true });
+  if ("error" in r) return io.err(r.error + "\n"), 1;
   l.ledger = r.ledger;
   save(l);
-  for (const line of r.report) io.out(line + "\n");
+  io.out(r.report + "\n");
   return 0;
 }
 
-export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answers", "scaffold", "try"];
+export const COMMANDS = ["check", "pictures", "runs", "report", "page", "all", "changed", "outline", "answer", "scaffold", "try"];
 
 export async function main(argv: string[], tools: Tools, io: Io): Promise<number> {
   const [cmd, file, ...rest] = argv;
@@ -524,7 +521,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   const only = mi >= 0 ? rest[mi + 1] : null;
   const known = COMMANDS;
   if (!known.includes(cmd) || !file) {
-    io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answers FILE ANSWERS\n");
+    io.err("Usage: ledger <" + known.join("|") + "> FILE [--json] [--done] [--machine ID] [--lines]\n       ledger outline FILE MACHINE/LEAD\n       ledger answer FILE QUESTION (--option ID | --text TEXT | --keep)\n");
     return 1;
   }
   if (mi >= 0 && (only === undefined || only === null || only.startsWith("--"))) {
@@ -564,7 +561,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   }
   if (cmd === "scaffold") return scaffoldCmd(l, io, rest[0]);
   if (cmd === "outline") return outlineCmd(l, io, rest.find((x) => !x.startsWith("--")), flags.has("--fast-check"));
-  if (cmd === "answers") return answersCmd(l, io, rest[0]);
+  if (cmd === "answer") return answerCmd(l, io, rest);
   // all: each step reloads the ledger, so that it sees what the step before wrote
   if (l.findings.errors.length) {
     printFindings(l.findings, io, false);
