@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { buildPage, machineMap, machineMermaid, parseStatechart, renderReport, splitStep, type PeleGraph } from "./build.ts";
+import { buildPage, machineMap, machineMermaid, parseStatechart, plainLegend, renderReport, splitStep, type PeleGraph } from "./build.ts";
 import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
 import { applyAnswer, changesSince, classify, outline, outlineFastCheck } from "./agent.ts";
 import { merge, moduleName, scaffold } from "./scaffold.ts";
@@ -300,7 +300,8 @@ async function runs(l: Loaded, tools: Tools, io: Io, only: string | null): Promi
           const text = fs.readFileSync(mmd, "utf8");
           writeIfChanged(path.join(charts, stem + ".mmd"), text);
           try {
-            const svg = (await tools.renderMermaid(text)).svg;
+            // the .mmd beside it stays the checker's own text; the drawing a reader sees names rules by their sentences
+            const svg = (await tools.renderMermaid(plainLegend(text, m.model.rules))).svg;
             writeIfChanged(path.join(charts, stem + ".svg"), svg);
             checked.chart = base + "/" + m.id + "/charts/" + stem + ".svg";
           } catch (e) {

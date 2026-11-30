@@ -83,6 +83,11 @@ test("e2e 1: runs against the real /statechart equals the facts of its own repor
   // e2e 3: pele drew an SVG of the chart
   const svg = fs.readFileSync(path.join(shop, "docs/state-machines/order/charts/MC_code.svg"), "utf8");
   if (!svg.startsWith("<svg") || !svg.includes("Cancelled, refunded twice")) throw new Error("chart svg");
+  // the reader's chart names no rule by its model id: the legend carries the rule's sentence from the ledger
+  const rules: { id: string; says: string }[] = JSON.parse(fs.readFileSync(file, "utf8")).machines[0].model.rules;
+  const words = svg.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const r of rules) if (new RegExp("\\b" + r.id + "\\b").test(words)) throw new Error("the chart shows the rule id " + r.id + ": " + words.slice(0, 300));
+  if (!words.includes("A customer is refunded at most once")) throw new Error("the chart's legend lacks the rule's sentence: " + words.slice(0, 300));
   // the colors of statechart/references/render.md are in the SVG, so the bug marks show
   if (!svg.includes("<style>") || !svg.includes(".pele .bugPath rect")) throw new Error("chart svg has no render.md colors");
   fs.rmSync(dir, { recursive: true });

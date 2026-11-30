@@ -147,6 +147,29 @@ export function splitStep(text: string, first: boolean, labels: Set<string>): { 
   return null;
 }
 
+// ---------- the checker's chart, for a reader ----------
+// /statechart names rules by their model ids in the legend of its chart. A reader gets each rule's sentence
+// from the ledger instead. Only the legend's lines change; a rule the ledger does not list keeps its name.
+export function plainLegend(mmd: string, rules: { id: string; says: string }[]): string {
+  const says = new Map(rules.map((r) => [r.id, r.says.trim().replace(/[.!?]+$/, "")]));
+  // letters, digits and plain punctuation stay; everything else becomes a Mermaid entity code
+  const label = (s: string) => [...s].map((c) => (/[\p{L}\p{N} ,.'()/-]/u.test(c) ? c : "#" + c.codePointAt(0) + ";")).join("");
+  const names = (list: string) => list.split(" or ").map((n) => (says.has(n) ? label(says.get(n) as string) : n)).join(" / ");
+  const forms: [RegExp, string][] = [
+    [/^Breaks (.+) in some cases$/, "Breaks in some cases#58; "],
+    [/^Breaks (.+)$/, "Breaks#58; "],
+    [/^Path to the (.+) bug$/, "Path to the break of#58; "],
+    [/^Repeats forever, so (.+) breaks$/, "Repeats for ever and breaks#58; "],
+  ];
+  return mmd.replace(/^(\s+lg\d+: )(.*)$/gm, (all: string, head: string, text: string) => {
+    for (const [re, lead] of forms) {
+      const m = re.exec(text);
+      if (m) return head + lead + names(m[1]);
+    }
+    return all;
+  });
+}
+
 // ---------- report ----------
 export function esc(s: string): string {
   return s
