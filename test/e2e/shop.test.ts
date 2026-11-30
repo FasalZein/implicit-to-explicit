@@ -1,0 +1,122 @@
+// Section 3 of the property list: end-to-end and differential tests against the real tools,
+// /statechart (sibling skill), npx statelyai@0.23.2 render and pele@1.9.0, on the made-up shop fixture.
+// /statechart runs in a fresh login shell so that it uses the system's current TLA+ engine.
+import { test } from "node:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { createMachine } from "xstate";
+
+const REPO = path.resolve(import.meta.dirname, "..", "..");
+const STATECHART = process.env.STATECHART_SKILL ?? path.join(os.homedir(), ".agents", "skills", "statechart");
+type J = Record<string, any>;
+
+// A user's layout: skills/implicit-to-explicit beside skills/statechart, and the shop as its own repository.
+function setup(opts: { worktree?: boolean } = {}): { dir: string; shop: string; ledger: string } {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-e2e-")));
+  fs.mkdirSync(path.join(dir, "skills"));
+  fs.cpSync(path.join(REPO, "skills", "implicit-to-explicit"), path.join(dir, "skills", "implicit-to-explicit"), { recursive: true });
+  fs.symlinkSync(STATECHART, path.join(dir, "skills", "statechart"));
+  const shop = path.join(dir, "shop");
+  fs.cpSync(path.join(REPO, "test", "fixture", "shop"), shop, { recursive: true });
+  const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, stdio: "pipe" });
+  git(shop, "init", "-q");
+  if (!opts.worktree) return { dir, shop, ledger: path.join(shop, "docs", "state-machines.json") };
+  git(shop, "add", "-A");
+  git(shop, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture");
+  const wt = path.join(dir, "wt");
+  git(shop, "worktree", "add", "-q", wt);
+  return { dir, shop: wt, ledger: path.join(wt, "docs", "state-machines.json") };
+}
+
+function ledger(dir: string, args: string[], cwd: string): { status: number; out: string } {
+  const cmd = [path.join(dir, "skills", "implicit-to-explicit", "scripts", "ledger"), ...args].map((a) => "'" + a.replace(/'/g, "'\\''") + "'").join(" ");
+  const env = { HOME: os.homedir(), USER: process.env.USER ?? "", LOGNAME: process.env.USER ?? "", TERM: "dumb", SHELL: "/bin/zsh" };
+  const r = spawnSync("/bin/zsh", ["-l", "-c", "cd '" + cwd + "' && " + cmd + " 2>&1"], { env, encoding: "utf8", timeout: 600_000 });
+  return { status: r.status ?? 1, out: r.stdout + r.stderr };
+}
+
+test("e2e 1: runs against the real /statechart equals the facts of its own report.md and tlc.out", () => {
+  const { dir, shop, ledger: file } = setup();
+  const r = ledger(dir, ["runs", file], shop);
+  if (r.status !== 0) throw new Error(r.out);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "sc-"));
+  const spec = path.join(shop, "docs/state-machines/order/Order.tla");
+  const sc = spawnSync("/bin/zsh", ["-l", "-c", "cd '" + path.dirname(spec) + "' && '" + path.join(STATECHART, "scripts", "statechart") + "' Order.tla --config MC_code.cfg --view view.mjs --out '" + out + "'"], {
+    env: { HOME: os.homedir(), USER: process.env.USER ?? "", TERM: "dumb", SHELL: "/bin/zsh" },
+    encoding: "utf8",
+  });
+  if (sc.status === null) throw new Error("statechart did not finish");
+  const report = fs.readFileSync(path.join(out, "report.md"), "utf8");
+  const tlc = fs.readFileSync(path.join(out, "tlc.out"), "utf8");
+  const checked = JSON.parse(fs.readFileSync(file, "utf8")).machines[0].model.runs[0].checked;
+  // the reference: lines of the report, read independently of the tool's parser
+  if (checked.engine !== tlc.split("\n")[0].trim()) throw new Error("engine " + checked.engine);
+  if (!report.includes("TLC reached " + checked.states + " states")) throw new Error("states " + checked.states);
+  if (!report.includes("## RefundedOnce breaks")) throw new Error("fixture rule does not break");
+  if (!/## Rules that hold\n.*TypeOK.*/.test(report) || !/## Rules that hold\n.*NoDeadlock/.test(report)) throw new Error("holds line");
+  const want = [
+    ["RefundedOnce", "breaks"],
+    ["TypeOK", "holds"],
+    ["NoDeadlock", "holds"],
+  ];
+  for (const [rule, v] of want) if (checked.verdicts.find((x: J) => x.rule === rule)?.verdict !== v) throw new Error(rule + " verdict");
+  const steps = report.split("## RefundedOnce breaks")[1].split("\n").filter((l) => /^[0-9]+\. /.test(l));
+  if (steps.length !== checked.path.length) throw new Error("path length");
+  steps.forEach((l, i) => {
+    const s = checked.path[i];
+    if (l !== i + ". " + (s.step ? s.step + ": " : "") + s.label) throw new Error("step " + i + ": " + l);
+  });
+  const mmd = fs.readFileSync(path.join(shop, "docs/state-machines/order/charts/MC_code.mmd"), "utf8");
+  if (mmd !== fs.readFileSync(path.join(out, "chart.mmd"), "utf8")) throw new Error("chart.mmd not copied byte for byte");
+  // e2e 3: pele drew an SVG of the chart
+  const svg = fs.readFileSync(path.join(shop, "docs/state-machines/order/charts/MC_code.svg"), "utf8");
+  if (!svg.startsWith("<svg") || !svg.includes("Cancelled, refunded twice")) throw new Error("chart svg");
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("e2e 2: pictures renders with statelyai@0.23.2; the SVG prints names, not ids; XState loads the config", () => {
+  const { dir, shop, ledger: file } = setup();
+  const r = ledger(dir, ["pictures", file], shop);
+  if (r.status !== 0) throw new Error(r.out);
+  const cfg = JSON.parse(fs.readFileSync(path.join(shop, "docs/state-machines/order/order.machine.json"), "utf8"));
+  createMachine(cfg);
+  const svg = fs.readFileSync(path.join(shop, "docs/state-machines/order/order.svg"), "utf8");
+  const text = svg.replace(/&amp;/g, "&").replace(/&#39;/g, "'");
+  for (const name of Object.keys(cfg.states)) if (!text.includes(name)) throw new Error("svg lacks state " + name);
+  for (const node of Object.values(cfg.states) as J[]) for (const ev of Object.keys(node.on ?? {})) if (!text.includes(ev)) throw new Error("svg lacks event " + ev);
+  if (/>\s*waiting\s*</.test(svg)) throw new Error("svg prints a state id");
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("e2e 5 and 6: all in a git worktree (.git is a file) writes a report and a page that load nothing from the network", () => {
+  const { dir, shop, ledger: file } = setup({ worktree: true });
+  if (!fs.statSync(path.join(shop, ".git")).isFile()) throw new Error("not a linked worktree");
+  const r = ledger(dir, ["all", file], shop);
+  if (r.status !== 0) throw new Error(r.out);
+  const md = fs.readFileSync(path.join(shop, "docs/state-machines.md"), "utf8");
+  // every relative link resolves from the report's folder
+  for (const m of md.matchAll(/\]\(<([^>]+)>\)/g)) {
+    const target = path.join(shop, "docs", decodeURIComponent(m[1]));
+    if (!fs.existsSync(target)) throw new Error("dead link " + m[1]);
+  }
+  const html = fs.readFileSync(path.join(shop, "docs/state-machines/index.html"), "utf8");
+  const block = html.split('<script id="ledger-data" type="application/json">')[1].split("</script>")[0];
+  const data = JSON.parse(block);
+  if (JSON.stringify(data.ledger) !== JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8")))) throw new Error("page ledger differs");
+  if (!data.pictures.order || !data.charts["order/MC_code"] || !data.charts["order/MC_finding_refunded_once"]) throw new Error("page maps " + Object.keys(data.charts));
+  const outside = html.replace(block, "");
+  if (/https?:|@import|src=["']\/\//.test(outside)) throw new Error("network reference");
+  const check = ledger(dir, ["check", file, "--done"], shop);
+  if (check.status !== 2) throw new Error("fixture should have open work, exit " + check.status + "\n" + check.out);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("e2e 5: a ledger with no .git above it exits 1 naming the folder", () => {
+  const { dir, shop, ledger: file } = setup();
+  fs.rmSync(path.join(shop, ".git"), { recursive: true });
+  const r = ledger(dir, ["check", file], shop);
+  if (r.status !== 1 || !r.out.includes("no .git above")) throw new Error(r.out);
+  fs.rmSync(dir, { recursive: true });
+});
