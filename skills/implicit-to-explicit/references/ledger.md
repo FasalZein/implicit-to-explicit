@@ -71,7 +71,7 @@ Pictures and charts are drawn with Pele, at the version held in `scripts/render.
 - **id**: machine, state and event ids match `^[a-z0-9]+(-[a-z0-9]+)*$`; lead ids `^[A-Za-z][A-Za-z0-9-]*$`, best a name that says what the lead is ("L-approve-twice"); question ids `^Q[0-9]+$`; rule ids `^[A-Za-z][A-Za-z0-9]*$`. Each is unique in its list. Lead, state, event and rule ids are local to their machine; a question names a lead as `machine-id/lead-id`.
 - **path**: POSIX, relative to the repository root, with no `./`, no `..`, no leading or trailing `/`.
 - **at**: a list of `path:N` or `path:N-M` strings with 1 ≤ N ≤ M. `steps[].at` and `missing.at` hold one such string.
-- **reader text**: every string except ids, enum values, paths, `at`, `clearedBy`, `stored`, `command`, `config`, `engine`, `commit`, `project`, `schema`, `updated` and a question's `answer` (the owner's own words). Write it for a reader who reads no code, in the project's own nouns.
+- **reader text**: every string except ids, enum values, paths, `at`, `clearedBy`, `stored`, `command`, `config`, `engine`, `commit`, `fixedIn`, `project`, `schema`, `updated` and a question's `answer` (the owner's own words). Write it for a reader who reads no code, in the project's own nouns.
 - **(tool)**: written only by the tool: `picture` and `run.checked`.
 - **Fields of** lines list every key an object may have. A plain field is required; `?` marks an optional field; `*` marks a field that a condition stated beside it makes required, or absent. Every required string is non-empty. Every key not listed is an error (rule 1).
 
@@ -123,22 +123,23 @@ One entry for each kind and parity of `references/state-bugs.md`, named by its b
 
 `kind` is one of the kinds of `references/state-bugs.md`, as in `kinds` (rule 1).
 
-Fields of lead: `id`, `kind`, `text`, `states?`, `cells?`, `result*`, `mark`, `assumes*`, `steps*`, `missing*`, `harm*`, `clearedBy*`, `replay*`, `rule?`, `question*`, `attempt*`, `gap*`.
+Fields of lead: `id`, `kind`, `text`, `states?`, `cells?`, `result*`, `mark`, `assumes*`, `steps*`, `missing*`, `harm*`, `clearedBy*`, `replay*`, `fixedIn*`, `rule?`, `question*`, `attempt*`, `gap*`.
 - `states` and `cells` (each `{ state, event }`) name what the lead is about. Every "no meaning" state is in the `states` of a lead of its machine.
 - `result` may wait, unless the lead has an `attempt`; its absence is open work.
 - "finding": needs `steps` (each `{ does, at }`, from an entry point), `missing` (`{ does, at }`), `harm`, and the mark "replayed" or "replayed (fault)".
+- "fixed": a finding whose bug was fixed. It needs everything a finding needs and keeps the story as found; `replay` names the test, which passes now. `fixedIn` is the commit of the change that fixed it, 7 to 40 lowercase hexadecimal digits like `commit`: required for a fixed lead, absent on every other lead. A fixed lead adds no open work and does not count as a finding in the report or the page; its `rule`, in a machine with a model, is listed with expect "holds" by a "code" run (rule 5).
 - "cleared": needs `clearedBy` (an at list) unless the mark is "checked".
-- "question": needs `question`; a finding may name one too. The question lists the lead in its `leads`, and the reverse.
+- "question": needs `question`; a finding or a fixed lead may name one too. The question lists the lead in its `leads`, and the reverse.
 - The marks "replayed" and "replayed (fault)" need `replay`: the path of the test that reproduces it. "checked under an assumption" needs `assumes`: the step the code does not settle. A lead the checker breaks only under an assumption is a question with that mark.
 - `rule`: the model rule that covers it; it must exist when the machine has a model.
-Values of leadResult: `finding`, `cleared`, `question`.
+Values of leadResult: `finding`, `cleared`, `question`, `fixed`.
 Values of mark: `read`, `read (helper)`, `checked`, `checked under an assumption`, `replayed`, `replayed (fault)`.
 
 Fields of gap: `at`, `what`.
 A lead whose `kind` is "check, then act", "suspensions", "overlaps" or "stored state" (two actors overlapping, a stale read, a failure between two writes) names its `gap`, unless it is cleared (rule 4): `at` is the line of the pause (an await, the end of a transaction, a separate request, an outside call) where the second actor or the failure gets in, `what` says it in plain words. When you cannot name the gap, the overlap cannot happen: clear the lead with the line that shows the code runs in one piece.
 
 Fields of attempt: `outcome`, `test*`, `at*`, `why*`, `harmShown`.
-A replay attempt: a lead of a machine with `harm` "high" and the mark "checked" or "checked under an assumption" needs one (rule 12 until it has). "reproduced": the lead is a finding with the mark "replayed". "refused by the code": `at` is the line that refused it, the lead is "cleared" and lists `at` in `clearedBy`. "could not build": `why` says what was missing, `test` may be absent, the lead stays a "question". `at` and `why` are absent otherwise. `harmShown` says whether the test asserts on the machine's `loss`, not only on the break; a finding of a high-harm machine with `harmShown: false` is open work (rule 12). These fields are rule 4.
+A replay attempt: a lead of a machine with `harm` "high" and the mark "checked" or "checked under an assumption" needs one (rule 12 until it has). "reproduced": the lead is a finding or a fixed lead with the mark "replayed". "refused by the code": `at` is the line that refused it, the lead is "cleared" and lists `at` in `clearedBy`. "could not build": `why` says what was missing, `test` may be absent, the lead stays a "question". `at` and `why` are absent otherwise. `harmShown` says whether the test asserts on the machine's `loss`, not only on the break; a finding of a high-harm machine with `harmShown: false` is open work (rule 12). These fields are rule 4.
 Values of attemptOutcome: `reproduced`, `refused by the code`, `could not build`.
 
 Fields of leadCell: `state`, `event`.
@@ -191,8 +192,8 @@ Errors: the file is wrong. Every error names its JSON path, such as `machines[2]
 1. **Rule 1, shape.** It parses; every required field is present and non-empty, and a field marked absent is absent; every enum value is known; no unknown key; ids, paths and at strings have their form; a machine with cells has one start state; at most one event creates; "otherwise" only on a last result; "cited lines" only outside the scope; at most one rule of a run expects "breaks"; `checked.path` exactly when a rule breaks. The conditional fields of coverage, results, kinds, chart labels and `checked` are rule 1; those of leads are rule 4; `differs` is rule 5.
 2. **Rule 2, references.** Ids are unique in their list; every reference resolves inside its own machine; a question's leads are `machine-id/lead-id` and agree with each lead's `question`; no second cell for a pair, no config twice in a machine, no two states or events of a machine with one name, no chart label twice; no result moves into or out of a "broken only" state.
 3. **Rule 3, witnesses.** Every "unspecified" result names a lead; every "no meaning" state is in the `states` of a lead of its machine; every "broken only" state is the `state` of a chart label.
-4. **Rule 4, leads.** Every lead has the fields its result and mark require; a finding of a high-harm machine has an `attempt`; an attempt's outcome agrees with the lead's result and mark.
-5. **Rule 5, runs.** A "finding" run has a lead of its machine with that run's breaking rule and the mark "replayed" or "replayed (fault)"; a "reaches" run expects a rule to break; `differs` is present exactly on "reaches", "lead", "broken on purpose" and "possible fix" runs.
+4. **Rule 4, leads.** Every lead has the fields its result and mark require (a fixed lead those of a finding); `fixedIn` is present exactly on a fixed lead; a finding or a fixed lead of a high-harm machine has an `attempt`; an attempt's outcome agrees with the lead's result and mark.
+5. **Rule 5, runs.** A "finding" run has a lead of its machine with that run's breaking rule and the mark "replayed" or "replayed (fault)" that is not fixed (when every such lead is fixed, make the run a "code" run that expects the rule to hold); the `rule` of a fixed lead, in a machine with a model, is listed by a "code" run with expect "holds"; a "reaches" run expects a rule to break; `differs` is present exactly on "reaches", "lead", "broken on purpose" and "possible fix" runs.
 6. **Rule 6, plain words.** Reader text holds no `|->`, `<<`, `@@`, whole-word `TRUE` or `FALSE`, SCREAMING_SNAKE word or snake_case word. Acronyms such as API pass.
 7. **Rule 7, verdicts.** In `checked`, each rule of the run has one verdict, equal to its `expect`; "not checked" is an error; a verdict for a rule the run does not list is an error; `stopped: true` (the checker stopped) is an error; a breaking rule with an empty `path` is an error; each path label is in `chartStates`, and each path step's `state` is its label's state.
 8. **Rule 8, coverage.** Every at of a machine (carriers, writers, results, steps, missing, clearedBy) lies inside a coverage area: the area equals the file or is a parent folder of it.
@@ -200,7 +201,7 @@ Errors: the file is wrong. Every error names its JSON path, such as `machines[2]
 Open work: the file is right, the run is not done. `check --done` exits 2 while any remains.
 
 9. **Rule 9, cells.** A machine that has cells, or is modelled, lacks a cell for a state × event pair ("broken only" states excepted), or holds a "not analysed" result.
-10. **Rule 10, decisions.** A machine is "pending"; a lead has no result; a question that a finding names has no answer.
+10. **Rule 10, decisions.** A machine is "pending"; a lead has no result; a question that a finding or a fixed lead names has no answer.
 11. **Rule 11, rules checked.** A rule of kind "rule" has no "code" run; a rule of kind "rule" or "deadlock" holds on the code with no "broken on purpose" run that expects it to break; a modelled machine has no "reaches" run. A "type" rule is exempt.
 12. **Rule 12, kinds and attempts.** A modelled machine has no `kinds` entry for a kind or parity; a checked lead of a high-harm machine has no `attempt`; a finding of a high-harm machine has `harmShown: false`.
 13. **Rule 13, runs done.** A run has no `checked` (also after a re-run that failed: `runs` removes the earlier result first); a "verify skill" machine's `verify.checked.result` is "fail".

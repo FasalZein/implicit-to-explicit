@@ -66,7 +66,7 @@ code,.mono{font-family:var(--mono);font-size:0.78rem}
 .mark{display:inline-flex;align-items:center;gap:6px;font-size:0.8125rem;white-space:nowrap;color:var(--text)}
 .mark.red .ic{color:var(--red)}.mark.amber .ic{color:var(--amber)}.mark.accent .ic{color:var(--accent)}.mark.green .ic{color:var(--green)}.mark.quiet{color:var(--faint)}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
-.dot.finding{background:var(--red)}.dot.lead{background:var(--amber)}.dot.question{background:var(--accent)}.dot.none{background:var(--line-strong)}
+.dot.finding{background:var(--red)}.dot.fixed{background:var(--green)}.dot.lead{background:var(--amber)}.dot.question{background:var(--accent)}.dot.none{background:var(--line-strong)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow)}
 .ref{display:inline-flex;align-items:center;gap:2px;max-width:100%;font-family:var(--mono);font-size:0.75rem;color:var(--faint);vertical-align:middle}
 .ref a{color:inherit;text-decoration:none;overflow-wrap:anywhere}
@@ -413,7 +413,9 @@ const MARK = {
   read: "Read in the code", "read (helper)": "Read in the code by a helper", checked: "Checked by the model",
   "checked under an assumption": "Breaks in the model, only under an assumption", replayed: "Reproduced in the real code",
   "replayed (fault)": "Reproduced in the real code with an injected fault" };
-const RESULT = { finding: ["Finding", "red"], question: ["Question for you", "accent"], cleared: ["Cleared", "green"] };
+const RESULT = { finding: ["Finding", "red"], question: ["Question for you", "accent"], cleared: ["Cleared", "green"], fixed: ["Fixed", "green"] };
+// a fixed lead was reproduced before its fix; its test passes now
+const FIXEDMARK = { replayed: "Was reproduced in the real code", "replayed (fault)": "Was reproduced in the real code with an injected fault" };
 const RUNKIND = {
   code: { label: "On the code as it is", tone: "", says: "The model of the code as written." },
   finding: { label: "Reproduced finding", tone: "red", says: "The model breaks the rule, and a test reproduced the same break in the real code." },
@@ -462,8 +464,10 @@ function status(m) {
   const f = leads.filter((l) => l.result === "finding").length;
   const a = leads.filter((l) => l.mark === "checked under an assumption").length;
   const q = leads.filter((l) => l.result === "question" && l.mark !== "checked under an assumption").length;
+  const fx = leads.filter((l) => l.result === "fixed").length;
   const u = m.cells.reduce((n, c) => n + c.results.filter((r) => r.outcome === "unspecified").length, 0);
   if (f) out.push(["finding", "red", plural(f, "reproduced finding")]);
+  if (fx) out.push(["fixed", "green", plural(fx, "finding fixed", "findings fixed")]);
   if (a) out.push(["lead", "amber", plural(a, "lead that breaks only in the model", "leads that break only in the model")]);
   if (q) out.push(["question", "accent", plural(q, "open question")]);
   if (u) out.push(["undecided", "hatch", plural(u, "case nobody decided", "cases nobody decided")]);
@@ -828,10 +832,10 @@ function runsSection(x) {
     })));
 }
 function leadsSection(x) {
-  const order = { finding: 0, question: 1, undefined: 2, cleared: 3 };
+  const order = { finding: 0, question: 1, undefined: 2, fixed: 3, cleared: 4 };
   const leads = [...x.m.leads].sort((a, b) => (order[a.result] ?? 2) - (order[b.result] ?? 2));
   return h("section", { id: "leads", "aria-labelledby": "l-h" },
-    h("div", { class: "sec-head" }, h("h2", { id: "l-h" }, "Leads"), h("span", { class: "small muted" }, "A lead is a suspicion. Only a finding was reproduced in the real code.")),
+    h("div", { class: "sec-head" }, h("h2", { id: "l-h" }, "Leads"), h("span", { class: "small muted" }, "A lead is a suspicion. Only a finding, or one fixed since, was reproduced in the real code.")),
     h("div", { class: "section-list" }, leads.map((l) => leadCard(x, l))));
 }
 function leadCard(x, l) {
@@ -839,8 +843,8 @@ function leadCard(x, l) {
   const rule = l.rule && x.rules.get(l.rule);
   const q = l.question && LEDGER.questions.find((q) => q.id === l.question);
   const d = h("details", { class: "lead", id: "lead-" + l.id },
-    h("summary", null, h("span", { class: "chip " + (l.mark === "checked under an assumption" ? "amber" : tone) }, l.mark === "checked under an assumption" ? "Breaks only in the model" : rl), h("span", { class: "t" }, l.text),
-      h("span"), h("span", { class: "small muted" }, MARK[l.mark] + " · " + l.kind)),
+    h("summary", null, h("span", { class: "chip " + (l.mark === "checked under an assumption" ? "amber" : tone) }, l.result === "fixed" ? icon("check-circle", 14) : null, l.mark === "checked under an assumption" ? "Breaks only in the model" : rl), h("span", { class: "t" }, l.text),
+      h("span"), h("span", { class: "small muted" }, ((l.result === "fixed" && FIXEDMARK[l.mark]) || MARK[l.mark]) + " · " + l.kind)),
     h("div", { class: "body" },
       l.assumes ? h("p", null, h("strong", null, "It breaks only if: "), l.assumes, h("span", { class: "muted" }, " The code does not settle this, so this is not a bug yet.")) : null,
       has(l.steps) ? h("div", { class: "story" }, h("h4", { style: "margin:0 0 6px" }, "How it goes wrong"),
@@ -852,6 +856,7 @@ function leadCard(x, l) {
         has(l.states) ? [h("dt", null, "States"), h("dd", null, l.states.map((s, i) => [i ? ", " : "", x.st.get(s) ? h("a", { href: "#" + x.m.id + "/state/" + s }, x.st.get(s).name) : s]))] : null,
         has(l.cells) ? [h("dt", null, "Cases"), h("dd", null, l.cells.map((c, i) => [i ? "; " : "", h("a", { href: "#" + x.m.id + "/state/" + c.state }, (x.ev.get(c.event) || { name: c.event }).name + " in " + (x.st.get(c.state) || { name: c.state }).name)]))] : null,
         has(l.clearedBy) ? [h("dt", null, "Cleared by"), h("dd", null, locs(l.clearedBy))] : null,
+        l.fixedIn ? [h("dt", null, "Fixed in"), h("dd", null, h("code", { class: "commit" }, l.fixedIn))] : null,
         l.replay && !(l.attempt && l.attempt.test === l.replay) ? [h("dt", null, "Reproduced by"), h("dd", null, loc(l.replay))] : null,
         l.attempt ? [h("dt", null, "Replay attempt"), h("dd", null, attemptEl(l.attempt))] : null,
         q ? [h("dt", null, "Question"), h("dd", null, h("a", { href: "#" + q.id }, q.asks), h("span", { class: "muted" }, isOpen(q) ? " (still open)" : " (decided)"))] : null),
@@ -893,7 +898,7 @@ function harmEl(level, withWord) {
   s.innerHTML = [0, 1, 2].map((i) => '<rect x="' + i * 5 + '" y="' + (8 - i * 4) + '" width="4" height="' + (4 + i * 4) + '" rx="1" class="' + (i < n ? "on" : "off") + '"/>').join("");
   return h("span", { class: "harm " + level, title: HARM[level] || null }, s, h("span", null, (HARMWORD[level] || level) + (withWord ? " harm" : "")));
 }
-const MARKICON = { finding: "bug", lead: "flask", question: "question", undecided: "circle-dashed" };
+const MARKICON = { finding: "bug", fixed: "check-circle", lead: "flask", question: "question", undecided: "circle-dashed" };
 function markEl([k, tone, t], m) {
   if (k === "none") return h("span", { class: "mark quiet" }, icon(m && m.treatment === "pending" ? "hourglass" : "check-circle"), t);
   return h("span", { class: "mark " + (tone === "hatch" ? "amber" : tone) }, icon(MARKICON[k] || "dot"), t);

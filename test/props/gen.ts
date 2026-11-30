@@ -15,7 +15,13 @@ export function words(tc: TestCase, label = "text"): string {
 
 export type Gen = { ledger: J; files: Set<string> };
 
-export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?: boolean; verifySkill?: boolean } = {}): Gen {
+// a commit hash of 7 to 40 lowercase hexadecimal digits, the form of the ledger's commit
+export function drawCommit(tc: TestCase, label = "commit"): string {
+  return tc.draw(gs.arrays(gs.sampledFrom([..."0123456789abcdef"]), { minSize: 7, maxSize: 40 }), label).join("");
+}
+
+// fixed: machine 0 holds a fixed lead (it has cells: use it with modelled)
+export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?: boolean; verifySkill?: boolean; fixed?: boolean } = {}): Gen {
   const files = new Set<string>();
   const nMachines = tc.draw(gs.integers({ minValue: opts.minMachines ?? 0, maxValue: 4 }), "machines");
   const machines: J[] = [];
@@ -65,6 +71,14 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       const f: J = { id: "L-found", kind: "events in another order", text: words(tc, "lead text"), result: "finding", mark: "replayed", replay: "tests/found.test.ts",
         steps: [{ does: words(tc, "step"), at }], missing: { does: words(tc, "missing"), at }, harm: words(tc, "harm"),
         attempt: { outcome: "reproduced", test: "tests/found.test.ts", harmShown: tc.draw(gs.booleans(), "harm shown") } };
+      if (treatment === "modelled") f.rule = "NoLost";
+      m.leads.push(f);
+    }
+    // a finding whose bug was fixed: the story as found, the change that fixed it; its rule holds on the code
+    if (withCells && ((opts.fixed && mi === 0) || tc.draw(gs.booleans(), "fixed"))) {
+      const f: J = { id: "L-fixed", kind: "events in another order", text: words(tc, "lead text"), result: "fixed", fixedIn: drawCommit(tc, "fixed in"), mark: "replayed", replay: "tests/fixed.test.ts",
+        steps: [{ does: words(tc, "step"), at }], missing: { does: words(tc, "missing"), at }, harm: words(tc, "harm"),
+        attempt: { outcome: "reproduced", test: "tests/fixed.test.ts", harmShown: tc.draw(gs.booleans(), "fixed harm shown") } };
       if (treatment === "modelled") f.rule = "NoLost";
       m.leads.push(f);
     }

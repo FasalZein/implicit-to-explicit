@@ -24,7 +24,7 @@ export const ENUMS = {
   harm: ["high", "medium", "low"],
   stateKind: ["start", "normal", "end", "no meaning", "broken only"],
   outcome: ["moves", "refused", "unspecified", "cannot happen", "not analysed"],
-  leadResult: ["finding", "cleared", "question"],
+  leadResult: ["finding", "cleared", "question", "fixed"],
   mark: ["read", "read (helper)", "checked", "checked under an assumption", "replayed", "replayed (fault)"],
   attemptOutcome: ["reproduced", "refused by the code", "could not build"],
   ruleKind: ["rule", "type", "deadlock"],
@@ -45,7 +45,7 @@ export const KEYS: Record<string, string[]> = {
   cell: ["state", "event", "results"],
   result: ["outcome", "to", "when", "does", "at", "lead"],
   kind: ["kind", "leads", "none"],
-  lead: ["id", "kind", "text", "states", "cells", "result", "mark", "assumes", "steps", "missing", "harm", "clearedBy", "replay", "rule", "question", "attempt", "gap"],
+  lead: ["id", "kind", "text", "states", "cells", "result", "mark", "assumes", "steps", "missing", "harm", "clearedBy", "replay", "fixedIn", "rule", "question", "attempt", "gap"],
   gap: ["at", "what"],
   attempt: ["outcome", "test", "at", "why", "harmShown"],
   option: ["id", "text"],
@@ -466,7 +466,13 @@ export function validate(input: unknown, ctx: Context): Findings {
       const mark = en(o, "mark", q, ENUMS.mark);
       if (mark === "checked under an assumption" && !has(o, "assumes")) err(4, q + ".assumes", "missing: required for the mark \"checked under an assumption\"");
       str(o, "assumes", q, true, false);
-      if (result === "finding") {
+      // a fixed lead keeps the story of the finding it was: it needs what a finding needs
+      const found = result === "finding" || result === "fixed";
+      if (result === "fixed") {
+        if (!has(o, "fixedIn")) err(4, q + ".fixedIn", "missing: required for a fixed lead (the commit of the change that fixed it)");
+      } else absent(o, "fixedIn", q, "only a fixed lead names the commit that fixed it", 4);
+      if (str(o, "fixedIn", q, false, false) !== null && !COMMIT.test(o.fixedIn as string)) err(1, q + ".fixedIn", "not a commit hash of 7 to 40 lowercase hexadecimal digits: " + show(o.fixedIn));
+      if (found) {
         if (mark !== null && mark !== "replayed" && mark !== "replayed (fault)") err(4, q + ".mark", "a finding needs the mark \"replayed\" or \"replayed (fault)\", got " + show(mark));
         if (!has(o, "steps")) err(4, q + ".steps", "missing: required for a finding");
         if (!has(o, "missing")) err(4, q + ".missing", "missing: required for a finding");
@@ -529,17 +535,17 @@ export function validate(input: unknown, ctx: Context): Findings {
             if (result !== "question") err(4, q + ".result", "a lead whose attempt could not build stays a \"question\", got " + show(o.result));
           } else if (outcome !== null) absent(a, "why", aq, "only an attempt that could not build says why", 4);
           str(a, "why", aq, true, false);
-          if (outcome === "reproduced" && (result !== "finding" || mark !== "replayed"))
+          if (outcome === "reproduced" && (!found || mark !== "replayed"))
             err(4, q + ".mark", "a reproduced attempt makes the lead a finding with the mark \"replayed\", got " + show(o.result) + " and " + show(o.mark));
           bool(a, "harmShown", aq);
           if (highHarm && result === "finding" && a.harmShown === false) todo(12, aq + ".harmShown", "the test of a finding of a high-harm machine does not assert on the loss yet");
         }
-      } else if (highHarm && result === "finding") err(4, q + ".attempt", "missing: a finding of a high-harm machine needs a replay attempt");
+      } else if (highHarm && found) err(4, q + ".attempt", "missing: a finding of a high-harm machine needs a replay attempt");
       else if (highHarm && (mark === "checked" || mark === "checked under an assumption"))
         todo(12, q + ".attempt", "a checked lead of a high-harm machine has no replay attempt");
       if (has(o, "question")) {
         const qid = re(o, "question", q, QUESTION_ID, "question id");
-        if (qid !== null && result === "finding" && !findingQuestions.has(qid)) findingQuestions.set(qid, q);
+        if (qid !== null && found && !findingQuestions.has(qid)) findingQuestions.set(qid, q);
       }
       if (typeof o.id === "string") {
         if (!leadIndex.has(mid)) leadIndex.set(mid, new Map());
@@ -665,8 +671,11 @@ export function validate(input: unknown, ctx: Context): Findings {
         if (kind === "finding") {
           if (breaking === null) err(5, rq + ".rules", "a finding run expects one rule to break");
           else {
-            const ok = leadList.some((l) => isObj(l) && l.rule === breaking && (l.mark === "replayed" || l.mark === "replayed (fault)"));
-            if (!ok) err(5, rq, "no lead of " + show(mid) + " with rule " + show(breaking) + " is marked \"replayed\" or \"replayed (fault)\"");
+            const replayed = leadList.filter((l): l is J => isObj(l) && l.rule === breaking && (l.mark === "replayed" || l.mark === "replayed (fault)"));
+            // a fixed lead's rule holds on the code now: it carries no finding run
+            if (replayed.length === 0) err(5, rq, "no lead of " + show(mid) + " with rule " + show(breaking) + " is marked \"replayed\" or \"replayed (fault)\"");
+            else if (replayed.every((l) => l.result === "fixed"))
+              err(5, rq, "every lead of " + show(mid) + " with rule " + show(breaking) + " marked \"replayed\" or \"replayed (fault)\" is fixed: make this a \"code\" run that expects " + show(breaking) + " to hold");
           }
         }
         if (!has(o, "checked")) {
@@ -726,6 +735,11 @@ export function validate(input: unknown, ctx: Context): Findings {
           if (!has(co, "chartNote")) err(1, cq + ".chartNote", "missing: required when chart is null");
         } else path(co, "chart", cq, false);
         str(co, "chartNote", cq, true, false);
+      });
+      // rule 5: the rule of a fixed lead holds on the code
+      leadList.forEach((l, i) => {
+        if (isObj(l) && l.result === "fixed" && typeof l.rule === "string" && ruleIds.has(l.rule) && codeRuns.get(l.rule) !== "holds")
+          err(5, p + ".leads[" + i + "].rule", "the lead " + show(l.id) + " is fixed: a \"code\" run lists its rule " + show(l.rule) + " with expect \"holds\"");
       });
       // rule 11
       rules.forEach((r, i) => {

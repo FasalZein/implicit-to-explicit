@@ -270,6 +270,7 @@ export function renderReport(l: J, ledgerDir: string): string {
         if (ld.harm !== undefined) o.push("  - Harm: " + e(ld.harm));
         if (ld.clearedBy) o.push("  - Cleared by: " + list(ld.clearedBy));
         if (ld.replay !== undefined) o.push("  - Replay: " + list([ld.replay]));
+        if (ld.fixedIn !== undefined) o.push("  - Fixed in: " + list([ld.fixedIn]));
         if (ld.rule !== undefined) o.push("  - Rule: " + e(ld.rule));
         if (ld.question !== undefined) o.push("  - Question: " + e(ld.question));
         if (ld.attempt) {
