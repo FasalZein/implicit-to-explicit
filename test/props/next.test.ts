@@ -277,6 +277,7 @@ test("next: its sentences read whole, an error under checked sends the agent to 
     const g = drawOpen(tc);
     const n = next(g.ledger, validate(g.ledger, ctxOf(g)), "L.json");
     if (/\.\. |\. and |\.\)|\.\.$/.test(n.do)) throw new Error("broken sentence: " + n.do);
+    if (/[^.!?:] (Then run|Add the run|Fix what)/.test(n.do)) throw new Error("a sentence runs on: " + n.do);
     if (n.kind === "not analysed" && !/^Read the code for state "[^"]*" and event "[^"]*" of "[^"]*" and write/.test(n.do)) throw new Error(n.do);
     const f0 = validate(g.ledger, ctxOf(g));
     if (n.path && f0.errors.some((x) => x.path === n.path) && /\.checked(\.|$)/.test(n.path) && (n.kind !== "run failed" || !n.do.includes("ledger runs L.json"))) throw new Error("checked error routed to " + n.kind + ": " + n.do);
