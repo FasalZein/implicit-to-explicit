@@ -101,6 +101,11 @@ test("e2e 2: pictures draws each machine with the cache's Pele: Mermaid text, SV
   const tallSvg = fs.readFileSync(base + ".tall.svg", "utf8");
   const pairs = (x: J) => JSON.stringify([Object.values(x.nodes).sort(), x.edges.map((e: J) => e.from + ">" + e.to + ":" + e.events.join(",")).sort()]);
   if (pairs(both.tall) !== pairs(both.wide)) throw new Error("tall and wide differ");
+  const ratio = (x: string) => {
+    const v = /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(x) as RegExpExecArray;
+    return Number(v[2]) / Number(v[1]);
+  };
+  if (!(ratio(tallSvg) > ratio(svg))) throw new Error("the tall drawing is not taller than the wide one");
   for (const id of [...Object.keys(both.tall.nodes), ...both.tall.edges.map((x: J) => x.id)]) if (!tallSvg.includes('data-id="' + id + '"')) throw new Error("tall svg lacks " + id);
   if (!mmd.startsWith("stateDiagram-v2\n  direction LR\n")) throw new Error("mmd " + mmd);
   // the reference: the ledger's own cells, read here independently of the tool
