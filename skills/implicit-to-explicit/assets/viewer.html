@@ -259,10 +259,12 @@ dialog .pele{--pele-bg:var(--surface);--pele-surface:var(--bg)}
 </head>
 <body>
 <div id="app"></div>
-<script id="ledger-data" type="application/json">{"ledger":null,"maps":{},"charts":{}}</script>
+<script id="ledger-data" type="application/json"></script>
 <script>
 "use strict";
-const RAW = JSON.parse(document.getElementById("ledger-data").textContent);
+// The template ships this element empty; the build tool writes { ledger, maps, charts } into it.
+const RAW_TEXT = document.getElementById("ledger-data").textContent;
+const RAW = RAW_TEXT.trim() === "" ? { ledger: null, maps: {}, charts: {} } : JSON.parse(RAW_TEXT);
 const LEDGER = RAW && RAW.ledger;
 const MAPS = (RAW && RAW.maps) || {};
 const CHARTS = (RAW && RAW.charts) || {};
@@ -307,6 +309,8 @@ const READ = { "in full": ["r-full", "Read in full"], "in part": ["r-part", "Rea
 
 /* ---------- index ---------- */
 const machines = LEDGER.machines;
+// A machine that is found and not yet traced may hold only id, name, loss, treatment and why (references/ledger.md).
+for (const m of machines) for (const k of ["states", "events", "cells", "leads", "kinds", "carriers", "writers"]) if (!Array.isArray(m[k])) m[k] = [];
 const MI = new Map();
 machines.forEach((m, i) => {
   const st = new Map(m.states.map((s) => [s.id, s]));
