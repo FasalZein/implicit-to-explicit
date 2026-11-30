@@ -4,6 +4,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { PELE_VERSION, PELE_OPTIONS, CHART_CSS } from "../../skills/implicit-to-explicit/scripts/render.ts";
+import * as hegel from "@hegeldev/hegel";
+import { validate } from "../../skills/implicit-to-explicit/scripts/validate.ts";
+import { drawLedger, ctxOf } from "./gen.ts";
 import { KINDS } from "../../skills/implicit-to-explicit/scripts/kinds.ts";
 import { KEYS, ENUMS, BY, ID, LEAD_ID, QUESTION_ID, RULE_ID, CONFIG } from "../../skills/implicit-to-explicit/scripts/validate.ts";
 
@@ -20,7 +23,7 @@ test("references/ledger.md lists exactly the validator's fields and values", () 
   for (const [name, keys] of Object.entries(KEYS)) {
     const m = new RegExp("^Fields of " + name + ": (.*)\\.$", "m").exec(doc);
     if (!m) throw new Error("ledger.md has no field line for " + name);
-    const listed = m[1].split(", ").map((x) => x.replace(/`/g, ""));
+    const listed = m[1].split(", ").map((x) => x.replace(/[`?*]/g, ""));
     if (JSON.stringify(listed) !== JSON.stringify(keys)) throw new Error(name + ": doc " + JSON.stringify(listed) + " validator " + JSON.stringify(keys));
   }
   for (const [name, values] of Object.entries({ ...ENUMS, by: BY })) {
@@ -65,3 +68,53 @@ test("references/ledger.md has each heading and each line once, and names every 
     if (!doc.includes("`" + src + "`")) throw new Error("ledger.md does not name the pattern `" + src + "`");
   }
 });
+
+// Sixth batch: the document says which fields are required. Each object of a valid ledger is walked; a
+// field the document lists plain must give an error at its path when deleted, a field marked "?" none.
+const CHILD: Record<string, Record<string, string>> = {
+  top: { coverage: "coverage", machines: "machine", questions: "question" },
+  machine: { scores: "scores", carriers: "carrier", writers: "writer", states: "state", events: "event", cells: "cell", kinds: "kind", leads: "lead", model: "model", verify: "verify" },
+  cell: { results: "result" },
+  lead: { cells: "leadCell", steps: "step", missing: "missing", attempt: "attempt" },
+  model: { chartStates: "chartState", rules: "rule", runs: "run" },
+  run: { rules: "runRule", checked: "checked" },
+  checked: { verdicts: "verdict", path: "pathStep" },
+  verify: { checked: "verifyChecked" },
+  question: { options: "option" },
+};
+function marks(): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  for (const m of ref("ledger.md").matchAll(/^Fields of (\w+): (.*)\.$/gm))
+    out.set(m[1], new Map(m[2].split(", ").map((x): [string, string] => {
+      const f = x.replace(/\u0060/g, "");
+      return [f.replace(/[?*]$/, ""), /[?*]$/.test(f) ? f.slice(-1) : ""];
+    })));
+  return out;
+}
+function objects(v: any, kind: string, p: string, out: [string, string, any][]) {
+  if (v === null || typeof v !== "object") return;
+  if (Array.isArray(v)) return v.forEach((x, i) => objects(x, kind, p + "[" + i + "]", out));
+  out.push([kind, p, v]);
+  for (const [k, child] of Object.entries(CHILD[kind] ?? {})) if (k in v) objects(v[k], child, (p ? p + "." : "") + k, out);
+}
+test("references/ledger.md marks exactly the fields the validator requires", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 2, modelled: true });
+    const doc = marks();
+    if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error("drawn ledger not valid");
+    const list: [string, string, any][] = [];
+    objects(g.ledger, "top", "", list);
+    for (const [kind, p, o] of list)
+      for (const f of Object.keys(o)) {
+        const mark = doc.get(kind)?.get(f);
+        if (mark === undefined) throw new Error("ledger.md lists no field " + f + " of " + kind);
+        if (mark === "*") continue;
+        const l = JSON.parse(JSON.stringify(g.ledger));
+        const at = (p === "" ? [] : p.replace(/\[(\d+)\]/g, ".$1").split(".")).reduce((x: any, k: string) => x[k], l);
+        delete at[f];
+        const fp = (p ? p + "." : "") + f;
+        const hit = validate(l, ctxOf(g)).errors.some((e) => e.path === fp);
+        if (mark === "" && !hit) throw new Error(kind + "." + f + " is plain (required) in ledger.md, but deleting it at " + fp + " is no error");
+        if (mark === "?" && hit) throw new Error(kind + "." + f + " is optional in ledger.md, but deleting it at " + fp + " is an error");
+      }
+  }, { testCases: 20 }));

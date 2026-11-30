@@ -29,19 +29,19 @@ Pictures and charts are drawn with Pele, at the version held in `scripts/render.
 - **at**: a list of `path:N` or `path:N-M` strings with 1 ≤ N ≤ M. `steps[].at` and `missing.at` hold one such string.
 - **reader text**: every string except ids, enum values, paths, `at`, `clearedBy`, `stored`, `command`, `config`, `engine`, `commit`, `project`, `schema` and `updated`. Write it for a reader who reads no code, in the project's own nouns.
 - **(tool)**: written only by the tool: `picture` and `run.checked`.
-- Every required string is non-empty. Every key not listed below is an error.
+- **Fields of** lines list every key an object may have. A plain field is required; `?` marks an optional field; `*` marks a field that a condition stated beside it makes required, or absent. Every required string is non-empty. Every key not listed is an error (rule 1).
 
 ## Objects
 
 Fields of top: `schema`, `project`, `scope`, `commit`, `updated`, `coverage`, `machines`, `questions`.
 `schema` is `"implicit-to-explicit/ledger@1"`. `commit` is the code the ledger describes. `machines` are in rank order, the worst harm first.
 
-Fields of coverage: `area`, `inScope`, `files`, `read`, `by`, `note`, `machines`.
+Fields of coverage: `area`, `inScope`, `files`, `read`, `by`, `note*`, `machines`.
 One entry for each area the run read, also an area outside the scope that a machine draws on (`inScope: false`). An area is a folder or one file. `files` counts non-test files. "cited lines": only the lines the ledger cites were read; it is allowed only outside the scope. `note` is required unless `read` is "in full". `machines` lists machine ids, `[]` when none was found.
 Values of read: `in full`, `in part`, `searched`, `not read`, `cited lines`.
 Values of coverageBy: `agent`, `helper`.
 
-Fields of machine: `id`, `name`, `loss`, `treatment`, `why`, `scores`, `carriers`, `writers`, `states`, `events`, `cells`, `kinds`, `leads`, `model`, `verify`, `picture`.
+Fields of machine: `id`, `name`, `loss`, `treatment`, `why*`, `scores*`, `carriers*`, `writers*`, `states*`, `events*`, `cells*`, `kinds*`, `leads*`, `model*`, `verify*`, `picture?`.
 `loss` says what a user loses in a bad state. `why` is required unless the treatment is "modelled". A "pending" machine (found, not yet traced) needs only `id`, `name`, `loss`, `treatment` and `why`; every other machine needs `scores`, `carriers`, `writers`, `states`, `events`, `cells`, `kinds` and `leads` (lists may be empty). `model` is required for "modelled", `verify` for "verify skill"; otherwise each is `null` or absent. A machine with cells has exactly one state of kind "start". `picture` is *(tool)*.
 Values of treatment: `modelled`, `left as is`, `verify skill`, `pending`.
 
@@ -65,7 +65,7 @@ Fields of event: `id`, `name`, `by`, `creates`.
 Fields of cell: `state`, `event`, `results`.
 One cell for each state × event pair, never two. `results` holds one result, or several when the code branches on a condition.
 
-Fields of result: `outcome`, `to`, `when`, `does`, `at`, `lead`.
+Fields of result: `outcome`, `to*`, `when*`, `does*`, `at*`, `lead*`.
 - `to`: a state id, required for "moves" and "unspecified", absent otherwise.
 - `when`: the condition in plain words, required when the cell has several results. The last result may say `"otherwise"`.
 - `does`: required except for "cannot happen" and "not analysed".
@@ -74,10 +74,10 @@ Fields of result: `outcome`, `to`, `when`, `does`, `at`, `lead`.
 "cannot happen": you read the code and the event cannot arrive in this state. "not analysed": nobody decided this pair yet; it is open work.
 Values of outcome: `moves`, `refused`, `unspecified`, `cannot happen`, `not analysed`.
 
-Fields of kind: `kind`, `leads`, `none`.
+Fields of kind: `kind`, `leads`, `none*`.
 One entry for each kind and parity of `references/state-bugs.md`, named by its bold name in lower case ("a combination with no meaning", …, "cases"). `leads` lists lead ids; when it is `[]`, `none` says why this kind cannot occur here.
 
-Fields of lead: `id`, `kind`, `text`, `states`, `cells`, `result`, `mark`, `assumes`, `steps`, `missing`, `harm`, `clearedBy`, `replay`, `rule`, `question`, `attempt`.
+Fields of lead: `id`, `kind`, `text`, `states?`, `cells?`, `result?`, `mark`, `assumes*`, `steps*`, `missing*`, `harm*`, `clearedBy*`, `replay*`, `rule?`, `question*`, `attempt*`.
 - `states` and `cells` (each `{ state, event }`) name what the lead is about. Every "no meaning" state is in the `states` of a lead of its machine.
 - `result` may wait; its absence is open work.
 - "finding": needs `steps` (each `{ does, at }`, from an entry point), `missing` (`{ does, at }`), `harm`, and the mark "replayed" or "replayed (fault)".
@@ -88,7 +88,7 @@ Fields of lead: `id`, `kind`, `text`, `states`, `cells`, `result`, `mark`, `assu
 Values of leadResult: `finding`, `cleared`, `question`.
 Values of mark: `read`, `read (helper)`, `checked`, `checked under an assumption`, `replayed`, `replayed (fault)`.
 
-Fields of attempt: `outcome`, `test`, `at`, `why`, `harmShown`.
+Fields of attempt: `outcome`, `test*`, `at*`, `why*`, `harmShown`.
 A replay attempt: a lead of a machine with `harm` "high" and the mark "checked" or "checked under an assumption" needs one (rule 12 until it has). "reproduced": the lead is a finding with the mark "replayed". "refused by the code": `at` is the line that refused it, the lead is "cleared" and lists `at` in `clearedBy`. "could not build": `why` says what was missing, `test` may be absent, the lead stays a "question". `at` and `why` are absent otherwise. `harmShown` says whether the test asserts on the machine's `loss`, not only on the break; a finding of a high-harm machine with `harmShown: false` is open work (rule 12). These fields are rule 4.
 Values of attemptOutcome: `reproduced`, `refused by the code`, `could not build`.
 
@@ -101,21 +101,21 @@ Fields of missing: `does`, `at`.
 Fields of model: `spec`, `view`, `bounds`, `leavesOut`, `chartStates`, `rules`, `runs`.
 `spec` and `view` are files that exist. The view returns plain-word labels for the checker's charts; `chartStates` maps each label to one machine state, so that a step of a bug path lights up a state in the picture.
 
-Fields of chartState: `label`, `state`, `note`, `lead`.
+Fields of chartState: `label`, `state`, `note*`, `lead?`.
 Each label once, on one line: `/statechart` prints each step of a path on one line. `state` is a state id, or `null` for a label that spans several states; then `note` says why, and a path step with that label lights no state. `lead` (optional) is the lead this label illustrates.
 
 Fields of rule: `id`, `kind`, `says`.
 "type" is the model's own type rule. "deadlock" is the checker's built-in check, with the id `/statechart` prints for it (`NoDeadlock`): `/statechart` checks it on every run, and its verdict counts only in a run that lists the deadlock rule.
 Values of ruleKind: `rule`, `type`, `deadlock`.
 
-Fields of run: `config`, `kind`, `differs`, `rules`, `checked`.
+Fields of run: `config`, `kind`, `differs*`, `rules`, `checked?`.
 `config` matches `^[A-Za-z0-9_.-]+\.cfg$` and lies in the folder of `model.spec`; unique in its machine. `differs` says what the run changes, assumes or shows: absent for "code" and "finding", required for the others. `rules` lists every rule of the config, each once, and a deadlock rule only when the run counts it; at most one expects "breaks". A "reaches" run shows that the model can do the thing at all: its rule says a wanted outcome never happens and is expected to break, and its path is the proof (`differs`: "shows that an order can ship"). A rule that only "reaches" runs list needs no "code" run.
 Values of runKind: `code`, `finding`, `reaches`, `lead`, `broken on purpose`, `possible fix`.
 
 Fields of runRule: `rule`, `expect`.
 Values of expect: `holds`, `breaks`.
 
-Fields of checked: `engine`, `states`, `stopped`, `verdicts`, `path`, `chart`, `chartNote`.
+Fields of checked: `engine`, `states`, `stopped?`, `verdicts`, `path*`, `chart`, `chartNote*`.
 *(tool)*. `engine` is the first line of `tlc.out` as printed; `states` the distinct states TLC reached (when it stopped at the first break above 500 states, the states it had found by then); `verdicts` one per rule of the run; `path`, present only when a rule breaks, the shortest path of the rule expected to break (else of the first rule that breaks), each step `{ step, label, state }` with `step` null on the first and `state` the label's state in `chartStates`; `chart` a path, or null with `chartNote` (also when Pele could not draw the chart).
 
 Fields of verdict: `rule`, `verdict`.
@@ -129,7 +129,7 @@ For a machine that a verify skill of the project already checks. `skill` is a fi
 Fields of verifyChecked: `result`, `engine`, `states`, `summary`.
 Values of verifyResult: `pass`, `fail`.
 
-Fields of question: `id`, `leads`, `asks`, `options`, `recommended`, `because`, `at`, `answer`.
+Fields of question: `id`, `leads`, `asks`, `options?`, `recommended`, `because`, `at?`, `answer`.
 A product decision the code cannot answer. `leads` are `machine-id/lead-id` and may span machines. `answer` is null until the owner answers, then the answer text or "keep". `options` (optional) are the answers the page offers, each `{ id, text }` with a lower-kebab id unique in the question.
 
 Fields of option: `id`, `text`.
