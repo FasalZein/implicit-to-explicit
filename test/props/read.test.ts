@@ -70,10 +70,12 @@ test("note prints one line naming the ledger and changed, and writes nothing", (
     const g = drawLedger(tc, { minMachines: 0 });
     const { root, file } = repo(g.ledger, g.files);
     const before = fs.readFileSync(file, "utf8");
+    const listing = () => JSON.stringify(fs.readdirSync(root, { recursive: true }).sort());
+    const was = listing();
     const q = quiet();
     if ((await main(["note", file], {} as Tools, q.io)) !== 0) throw new Error("exit");
     const out = q.o.join("");
     if (out.split("\n").filter(Boolean).length !== 1 || !out.includes("docs/state-machines.json") || !out.includes("ledger changed")) throw new Error(out);
-    if (fs.readFileSync(file, "utf8") !== before || fs.readdirSync(path.dirname(file)).length !== 1) throw new Error("note wrote something");
+    if (fs.readFileSync(file, "utf8") !== before || listing() !== was) throw new Error("note wrote something");
     fs.rmSync(root, { recursive: true });
   }, { testCases: 10 }));
