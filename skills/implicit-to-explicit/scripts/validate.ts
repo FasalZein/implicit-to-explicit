@@ -513,7 +513,7 @@ export function validate(input: unknown, ctx: Context): Findings {
           str(go, "what", q + ".gap", true);
         }
       }
-      // a replay attempt: required (as open work) for a checked lead of a high-harm machine
+      // a replay attempt: required (as open work) for a checked lead or a question lead of a high-harm machine
       const highHarm = isObj(m.scores) && m.scores.harm === "high";
       if (has(o, "attempt")) {
         const aq = q + ".attempt";
@@ -543,6 +543,7 @@ export function validate(input: unknown, ctx: Context): Findings {
       } else if (highHarm && found) err(4, q + ".attempt", "missing: a finding of a high-harm machine needs a replay attempt");
       else if (highHarm && (mark === "checked" || mark === "checked under an assumption"))
         todo(12, q + ".attempt", "a checked lead of a high-harm machine has no replay attempt");
+      else if (highHarm && result === "question") todo(12, q + ".attempt", "a question lead of a high-harm machine has no replay attempt");
       if (has(o, "question")) {
         const qid = re(o, "question", q, QUESTION_ID, "question id");
         if (qid !== null && found && !findingQuestions.has(qid)) findingQuestions.set(qid, q);
