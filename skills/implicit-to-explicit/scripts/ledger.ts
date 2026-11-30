@@ -625,6 +625,15 @@ function mergeCmd(file: string, partNames: string[], tools: Tools, io: Io): numb
   return 0;
 }
 
+// The repository's name: the folder of its main checkout. A linked worktree has its own folder name (a branch,
+// a task), so the name comes from the folder that holds the shared .git, or from a bare repository's own name.
+function projectName(root: string): string {
+  const r = spawnSync("git", ["rev-parse", "--git-common-dir"], { cwd: root, encoding: "utf8" });
+  if (r.status !== 0) throw new Error("init: git rev-parse --git-common-dir failed in " + root + ": " + r.stderr.trim());
+  const common = path.resolve(root, r.stdout.trim());
+  return path.basename(common) === ".git" ? path.basename(path.dirname(common)) : path.basename(common).replace(/\.git$/, "");
+}
+
 // The first ledger: schema, project, the scope given, the commit from git, the date given, empty lists. Never overwrites.
 function initCmd(file: string, rest: string[], io: Io): number {
   const abs = path.resolve(file);
@@ -648,7 +657,7 @@ function initCmd(file: string, rest: string[], io: Io): number {
   if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return io.err("init: --date needs YYYY-MM-DD, got " + JSON.stringify(date) + "\n"), 1;
   const ledger: J = {
     schema: "implicit-to-explicit/ledger@1",
-    project: opt("--project") ?? path.basename(root),
+    project: opt("--project") ?? projectName(root),
     scope: scope.trim(),
     commit: head.stdout.trim(),
     ...(date ? { updated: date } : {}),
