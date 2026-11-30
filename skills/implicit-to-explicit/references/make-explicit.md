@@ -84,7 +84,7 @@ The one place for steps decides from the state that it was given. When that stat
 
 ## Check the code against the model
 
-This check is for a user who asks for proof that the running code follows the model. One log line in the one place for steps records every step that the code takes, and `npx --yes everystate@0.4.1 conform -trace run.jsonl Machine.tla` checks the recorded run against the model. The trace format, the options, and the exit codes are in the everystate skill: https://github.com/mattzcarey/everystate/blob/v0.4.1/skills/formal-verification/SKILL.md
+This check is for a user who asks for proof that the running code follows the model. One log line in the one place for steps records every step that the code takes, and `npx --yes everystate@0.4.3 conform -trace run.jsonl Machine.tla` checks the recorded run against the model. The trace format, the options, and the exit codes are in the everystate skill: https://github.com/mattzcarey/everystate/blob/v0.4.3/skills/formal-verification/SKILL.md
 
 ## Notes for languages without XState
 
