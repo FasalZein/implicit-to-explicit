@@ -195,6 +195,7 @@ test("outline --fast-check: one command per step in order, the table's states, m
   }, { testCases: 40 }));
 
 test.after(() => {
+  if (tsCount === 0) return fs.rmSync(tsDir, { recursive: true }); // the test was filtered out
   // the typescript development dependency checks every generated test; only fast-check itself is missing
   // the part of fast-check's API the printed test uses, as fast-check 3 and 4 document it (a stub: fast-check
   // is not a dependency of this repository, and the printed test is never run here)
@@ -216,5 +217,5 @@ test.after(() => {
   const r = spawnSync(path.resolve("node_modules/.bin/tsc"), ["--ignoreConfig", "--noEmit", "--strict", "--skipLibCheck", "--target", "es2022", "--module", "nodenext", "--moduleResolution", "nodenext", "--types", "node", "--typeRoots", path.resolve("node_modules/@types"), ...files], { encoding: "utf8" });
   const bad = (r.stdout + r.stderr).split("\n").filter((x) => /error TS/.test(x));
   fs.rmSync(tsDir, { recursive: true });
-  if (tsCount === 0 || bad.length) throw new Error("tsc on " + tsCount + " generated tests:\n" + bad.slice(0, 5).join("\n"));
+  if (bad.length) throw new Error("tsc on " + tsCount + " generated tests:\n" + bad.slice(0, 5).join("\n"));
 });

@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as hegel from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
-import { main, type Tools } from "../../skills/implicit-to-explicit/scripts/ledger.ts";
+import { main, pickEverystate, type Tools } from "../../skills/implicit-to-explicit/scripts/ledger.ts";
 import { drawLedger } from "./gen.ts";
 
 type J = Record<string, any>;
@@ -68,3 +68,13 @@ test("try: the ledger is byte-identical afterwards; a break prints its rule and 
     }
     fs.rmSync(root, { recursive: true });
   }, { testCases: 30 }));
+
+test("ninth batch: try uses the everystate on PATH exactly when its version is the pinned one", () =>
+  hegel.test((tc) => {
+    const out = tc.draw(gs.sampledFrom(["everystate 0.4.3", "everystate 0.4.3\n", "everystate 0.4.30", "everystate 0.4.2", "everystate 1.4.3", "other 0.4.3", ""]), "version");
+    const none = tc.draw(gs.booleans(), "missing");
+    const c = pickEverystate(none ? null : out);
+    const want = !none && /^everystate 0\.4\.3$/.test(out.trim());
+    if ((c.file === "everystate") !== want) throw new Error(JSON.stringify(out) + " gave " + JSON.stringify(c));
+    if (!want && (c.file !== "npx" || c.args.join(" ") !== "--yes everystate@0.4.3")) throw new Error("fallback " + JSON.stringify(c));
+  }));

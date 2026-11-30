@@ -213,3 +213,30 @@ test("scaffold: an end state may stay, a reachable state with no way out is the 
     fs.rmSync(dir, { recursive: true });
   }
 });
+
+test("ninth batch: scaffold refuses only on errors its own model adds; a lead naming a hand-written rule does not block it", () =>
+  hegel.testAsync(async (tc) => {
+    const g = drawLedger(tc, { minMachines: 1 });
+    const mi = g.ledger.machines.findIndex((m: J) => m.cells?.length && m.treatment !== "verify skill");
+    tc.assume(mi >= 0);
+    const m = g.ledger.machines[mi];
+    m.treatment = "modelled";
+    delete m.why;
+    m.model = null;
+    // a lead names a rule that only the hand part will add
+    m.leads[0].rule = "HandWritten";
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-scaffold-mid-")));
+    fs.mkdirSync(path.join(root, ".git"));
+    for (const f of g.files) {
+      if (f.startsWith("docs/state-machines/" + m.id + "/")) continue;
+      fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+      fs.writeFileSync(path.join(root, f), "x\n");
+    }
+    const file = path.join(root, "docs", "state-machines.json");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(g.ledger, null, 2) + "\n");
+    const q = quiet();
+    if ((await main(["scaffold", file, m.id], {} as Tools, q.io)) !== 0) throw new Error("refused: " + q.o.join(""));
+    if (!q.o.join("").includes("left for the hand part") || !q.o.join("").includes("HandWritten")) throw new Error("the error left for the hand part is not named: " + q.o.join(""));
+    fs.rmSync(root, { recursive: true });
+  }, { testCases: 15 }));

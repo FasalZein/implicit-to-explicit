@@ -16,7 +16,7 @@ export type Tools = {
   // runs /statechart on a spec; writes report.md, tlc.out and maybe chart.mmd into out
   statechart: (spec: string, config: string, view: string, out: string) => Promise<{ status: number; output: string }>;
   // runs the checker's simulation mode on a config; returns its JSON result line (everystate -json)
-  simulate: (spec: string, config: string, opts: { runs: number; seed: number; deadlock: boolean }) => Promise<{ status: number; output: string }>;
+  simulate: (spec: string, config: string, opts: { runs: number; seed: number; deadlock: boolean }) => Promise<{ status: number; output: string; via?: string }>;
   // renders Mermaid text with Pele: the SVG text and the graph Pele drew (node ids, edge ids)
   renderMermaid: (mermaid: string) => Promise<{ svg: string; graph: PeleGraph }>;
 };
@@ -39,6 +39,19 @@ const DEADLOCK = "NoDeadlock";
 export const EVERYSTATE = "everystate@0.4.3";
 const SIBLING = path.join(HERE, "..", "..", "statechart");
 
+// The pinned checker: the everystate on PATH when its version is the pinned one (fast), else npx.
+export function pickEverystate(versionOutput: string | null): { file: string; args: string[]; via: string } {
+  const pinned = EVERYSTATE.split("@")[1];
+  if (versionOutput !== null && new RegExp("^everystate " + pinned.replace(/\./g, "\\.") + "\\b").test(versionOutput.trim()))
+    return { file: "everystate", args: [], via: "everystate " + pinned + " on PATH" };
+  return { file: "npx", args: ["--yes", EVERYSTATE], via: "npx --yes " + EVERYSTATE };
+}
+let everystateCached: Promise<{ file: string; args: string[]; via: string }> | null = null;
+function everystateCommand() {
+  everystateCached ??= sh("everystate", ["--version"]).then((r) => pickEverystate(r.status === 0 ? r.output : null));
+  return everystateCached;
+}
+
 // One Pele version for the tool, PELE_VERSION. It is installed once into a cache folder outside any
 // repository; that first install needs the network.
 async function peleModule(): Promise<J> {
@@ -59,8 +72,11 @@ export const realTools: Tools = {
     if (!fs.existsSync(script)) throw new Error("no statechart skill at " + SIBLING + "; install the statechart skill beside this skill (in " + path.dirname(SIBLING) + ")");
     return sh(script, [spec, "--config", config, "--view", view, "--out", out], { cwd: path.dirname(spec) });
   },
-  simulate: (spec, config, o) =>
-    sh("npx", ["--yes", EVERYSTATE, "-config", config, "-simulate", "num=" + o.runs, "-seed", String(o.seed), "-depth", "100", ...(o.deadlock ? [] : ["-deadlock"]), "-json", spec], { cwd: path.dirname(spec) }),
+  simulate: async (spec, config, o) => {
+    const cmd = await everystateCommand();
+    const r = await sh(cmd.file, [...cmd.args, "-config", config, "-simulate", "num=" + o.runs, "-seed", String(o.seed), "-depth", "100", ...(o.deadlock ? [] : ["-deadlock"]), "-json", spec], { cwd: path.dirname(spec) });
+    return { ...r, via: cmd.via };
+  },
   renderMermaid: async (mermaid) => {
     const pele = await peleModule();
     const graph = pele.parse(mermaid).graph;
@@ -367,11 +383,17 @@ function scaffoldCmd(l: Loaded, io: Io, id: string | undefined): number {
   // check the ledger as it will be, with the files about to be written counted as present
   const planned = new Set(sc.files.map((f) => dir + "/" + f.name));
   const exists = (p: string) => planned.has(p) || fs.statSync(path.join(l.root, p), { throwIfNoEntry: false })?.isFile() === true;
-  const errors = validate(next, { ledgerDir: l.ledgerDir, exists }).errors;
-  if (errors.length) {
-    printFindings({ errors, open: [] }, io, false);
-    return io.err("scaffold: the ledger would have " + errors.length + " errors; nothing written\n"), 1;
+  // refuse only on errors that scaffold itself would add inside the model it writes; a ledger in the
+  // middle of a run has errors of its own (a lead naming a rule the hand part will add)
+  const key = (e: { rule: number; path: string; message: string }) => e.rule + " " + e.message;
+  const before = new Set(validate(l.ledger, { ledgerDir: l.ledgerDir, exists }).errors.map(key));
+  const added = validate(next, { ledgerDir: l.ledgerDir, exists }).errors.filter((e) => !before.has(key(e)));
+  const mine = added.filter((e) => e.path.startsWith("machines[" + mi + "].model"));
+  if (mine.length) {
+    printFindings({ errors: mine, open: [] }, io, false);
+    return io.err("scaffold: the generated model would add " + mine.length + " errors; nothing written\n"), 1;
   }
+  for (const e of added) if (!mine.includes(e)) io.out("scaffold: left for the hand part: " + e.message + "\n");
   const texts: [string, string][] = [];
   try {
     for (const f of sc.files) {
@@ -402,6 +424,7 @@ async function tryCmd(l: Loaded, tools: Tools, io: Io, only: string | null, runs
   if (!guard(l, io, "try")) return 1;
   if (only !== null && !l.ledger.machines.some((m: J) => m.id === only)) return io.err("try: no machine " + JSON.stringify(only) + "\n"), 1;
   let status = 0;
+  let via = "";
   for (const m of l.ledger.machines) {
     if (!m.model || (only !== null && m.id !== only)) continue;
     let view: J = {};
@@ -426,6 +449,10 @@ async function tryCmd(l: Loaded, tools: Tools, io: Io, only: string | null, runs
       const spec = abs(l, m.model.spec);
       const deadlock = run.rules.some((x: J) => kinds.get(x.rule) === "deadlock");
       const r = await tools.simulate(spec, path.join(path.dirname(spec), run.config), { runs, seed, deadlock });
+      if (r.via && r.via !== via) {
+        via = r.via;
+        io.out("try: checker " + via + "\n");
+      }
       const line = r.output.split("\n").find((x) => x.startsWith("{"));
       let res: J;
       try {

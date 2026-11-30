@@ -174,7 +174,13 @@ test("try on the fixture with the real checker and a fixed seed: the same output
   const s = setup();
   const before = fs.readFileSync(s.ledger, "utf8");
   const run = () => zsh("cd " + q(s.shop) + " && " + q(s.tool) + " try docs/state-machines.json --runs 200 --seed 7");
+  const t0 = Date.now();
   const a = run();
+  const took = Date.now() - t0;
+  // ninth batch: the installed checker when it is the pinned one, named in the output, and quick
+  const installed = spawnSync("everystate", ["--version"], { encoding: "utf8" }).stdout?.trim() === "everystate 0.4.3";
+  if (!a.out.includes("try: checker " + (installed ? "everystate 0.4.3 on PATH" : "npx --yes everystate@0.4.3"))) throw new Error("which checker: " + a.out);
+  if (installed && took > 2500) throw new Error("try took " + took + " ms with the installed checker");
   const b = run();
   if (a.status !== 0) throw new Error(a.out);
   if (a.out !== b.out) throw new Error("a fixed seed gave two outputs");

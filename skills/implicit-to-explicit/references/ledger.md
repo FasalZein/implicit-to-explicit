@@ -87,7 +87,7 @@ Values of outcome: `moves`, `refused`, `unspecified`, `cannot happen`, `not anal
 Fields of kind: `kind`, `leads`, `none*`.
 One entry for each kind and parity of `references/state-bugs.md`, named by its bold name in lower case ("a combination with no meaning", …, "cases"). `leads` lists lead ids; when it is `[]`, `none` says why this kind cannot occur here.
 
-Fields of lead: `id`, `kind`, `text`, `states?`, `cells?`, `result*`, `mark`, `assumes*`, `steps*`, `missing*`, `harm*`, `clearedBy*`, `replay*`, `rule?`, `question*`, `attempt*`.
+Fields of lead: `id`, `kind`, `text`, `states?`, `cells?`, `result*`, `mark`, `assumes*`, `steps*`, `missing*`, `harm*`, `clearedBy*`, `replay*`, `rule?`, `question*`, `attempt*`, `gap*`.
 - `states` and `cells` (each `{ state, event }`) name what the lead is about. Every "no meaning" state is in the `states` of a lead of its machine.
 - `result` may wait, unless the lead has an `attempt`; its absence is open work.
 - "finding": needs `steps` (each `{ does, at }`, from an entry point), `missing` (`{ does, at }`), `harm`, and the mark "replayed" or "replayed (fault)".
@@ -97,6 +97,9 @@ Fields of lead: `id`, `kind`, `text`, `states?`, `cells?`, `result*`, `mark`, `a
 - `rule`: the model rule that covers it; it must exist when the machine has a model.
 Values of leadResult: `finding`, `cleared`, `question`.
 Values of mark: `read`, `read (helper)`, `checked`, `checked under an assumption`, `replayed`, `replayed (fault)`.
+
+Fields of gap: `at`, `what`.
+A lead whose `kind` is "check, then act", "suspensions", "overlaps" or "stored state" (two actors overlapping, a stale read, a failure between two writes) names its `gap`, unless it is cleared (rule 4): `at` is the line of the pause (an await, the end of a transaction, a separate request, an outside call) where the second actor or the failure gets in, `what` says it in plain words. When you cannot name the gap, the overlap cannot happen: clear the lead with the line that shows the code runs in one piece.
 
 Fields of attempt: `outcome`, `test*`, `at*`, `why*`, `harmShown`.
 A replay attempt: a lead of a machine with `harm` "high" and the mark "checked" or "checked under an assumption" needs one (rule 12 until it has). "reproduced": the lead is a finding with the mark "replayed". "refused by the code": `at` is the line that refused it, the lead is "cleared" and lists `at` in `clearedBy`. "could not build": `why` says what was missing, `test` may be absent, the lead stays a "question". `at` and `why` are absent otherwise. `harmShown` says whether the test asserts on the machine's `loss`, not only on the break; a finding of a high-harm machine with `harmShown: false` is open work (rule 12). These fields are rule 4.

@@ -42,7 +42,8 @@ export const KEYS: Record<string, string[]> = {
   cell: ["state", "event", "results"],
   result: ["outcome", "to", "when", "does", "at", "lead"],
   kind: ["kind", "leads", "none"],
-  lead: ["id", "kind", "text", "states", "cells", "result", "mark", "assumes", "steps", "missing", "harm", "clearedBy", "replay", "rule", "question", "attempt"],
+  lead: ["id", "kind", "text", "states", "cells", "result", "mark", "assumes", "steps", "missing", "harm", "clearedBy", "replay", "rule", "question", "attempt", "gap"],
+  gap: ["at", "what"],
   attempt: ["outcome", "test", "at", "why", "harmShown"],
   option: ["id", "text"],
   leadCell: ["state", "event"],
@@ -65,6 +66,8 @@ export const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const LEAD_ID = /^[A-Za-z][A-Za-z0-9-]*$/;
 export const QUESTION_ID = /^Q[0-9]+$/;
 export const RULE_ID = /^[A-Za-z][A-Za-z0-9]*$/;
+// the kinds of references/state-bugs.md about two writers, a stale read, or a failure between two writes
+export const OVERLAP_KINDS = ["check, then act", "suspensions", "overlaps", "stored state"];
 export const COMMIT = /^[0-9a-f]{7,40}$/;
 export const CONFIG = /^[A-Za-z0-9_.-]+\.cfg$/;
 const MODEL_SYNTAX = [/\|->/, /<</, /@@/, /\bTRUE\b/, /\bFALSE\b/, /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/, /\b[a-z0-9]+(_[a-z0-9]+)+\b/];
@@ -478,6 +481,16 @@ export function validate(input: unknown, ctx: Context): Findings {
         if (re(o, "rule", q, RULE_ID, "rule id") !== null && model && !ruleIds.has(o.rule as string)) err(2, q + ".rule", "no rule " + show(o.rule) + " in the model of " + show(mid));
       }
       if (result === "question" && !has(o, "question")) err(4, q + ".question", "missing: required for a question");
+      // a lead about two actors overlapping, a stale read or a failure between writes names the gap they need
+      const overlap = typeof o.kind === "string" && OVERLAP_KINDS.includes(o.kind.toLowerCase());
+      if (overlap && result !== "cleared" && !has(o, "gap")) err(4, q + ".gap", "missing: a lead of the kind " + show(o.kind) + " names the pause where the second actor or the failure gets in");
+      if (has(o, "gap")) {
+        const go = obj(o.gap, q + ".gap", KEYS.gap);
+        if (go) {
+          cites.push(...oneAt(go, "at", q + ".gap"));
+          str(go, "what", q + ".gap", true);
+        }
+      }
       // a replay attempt: required (as open work) for a checked lead of a high-harm machine
       const highHarm = isObj(m.scores) && m.scores.harm === "high";
       if (has(o, "attempt")) {

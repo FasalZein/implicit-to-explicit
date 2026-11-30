@@ -480,7 +480,7 @@
         },
         {
           "id": "L-double-cancel",
-          "kind": "events in another order",
+          "kind": "overlaps",
           "text": "Two cancels at once might each refund the customer.",
           "cells": [
             {
@@ -497,7 +497,11 @@
             "harmShown": false
           },
           "rule": "RefundedOnce",
-          "question": "Q2"
+          "question": "Q2",
+          "gap": {
+            "at": "src/orders/cancel.ts:12",
+            "what": "The cancel waits for the payment provider's refund call; a second cancel request starts meanwhile."
+          }
         }
       ],
       "model": {

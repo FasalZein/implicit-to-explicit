@@ -239,6 +239,7 @@ export function renderReport(l: J, ledgerDir: string): string {
           o.push("  - Steps:");
           ld.steps.forEach((s: J, k: number) => o.push("    " + (k + 1) + ". " + e(s.does) + " " + list([s.at])));
         }
+        if (ld.gap) o.push("  - Gap: " + e(ld.gap.what) + " " + list([ld.gap.at]));
         if (ld.missing) o.push("  - Missing: " + e(ld.missing.does) + " " + list([ld.missing.at]));
         if (ld.harm !== undefined) o.push("  - Harm: " + e(ld.harm));
         if (ld.clearedBy) o.push("  - Cleared by: " + list(ld.clearedBy));

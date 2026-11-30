@@ -52,7 +52,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
     m.leads = [];
     const noMeaning = m.states.filter((s: J) => s.kind === "no meaning").map((s: J) => s.id);
     if (withCells) {
-      const l1: J = { id: "L1", kind: "check, then act", text: words(tc, "lead text"), result: "cleared", mark: "checked" };
+      const l1: J = { id: "L1", kind: "a case that nothing handles", text: words(tc, "lead text"), result: "cleared", mark: "checked" };
       if (noMeaning.length) l1.states = noMeaning;
       m.leads.push(l1);
     }
@@ -73,7 +73,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
         attempt: { outcome: "refused by the code", test: "tests/refused.test.ts", at, harmShown: false } });
     }
     if (withCells && tc.draw(gs.booleans(), "assumed")) {
-      m.leads.push({ id: "L-assumed", kind: "check, then act", text: words(tc, "lead text"), result: "question", mark: "checked under an assumption", assumes: words(tc, "assumes"), question: "Q1",
+      m.leads.push({ id: "L-assumed", kind: "check, then act", text: words(tc, "lead text"), result: "question", mark: "checked under an assumption", assumes: words(tc, "assumes"), question: "Q1", gap: { at, what: words(tc, "gap") },
         attempt: { outcome: "could not build", why: words(tc, "why"), harmShown: false } });
       questionLeads.push(id + "/L-assumed");
     }

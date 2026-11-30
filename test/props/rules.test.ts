@@ -314,3 +314,23 @@ test("sixth batch: commit form, the owner's answer, model and verify by treatmen
     if (show(keys(f.errors)) !== show(want)) throw new Error(which + " want " + show(want) + " got " + show(keys(f.errors)));
     if (open && !keys(f.open).includes(open)) throw new Error(which + " no open item " + open);
   }));
+
+test("ninth batch: a lead about overlapping actors names its gap, unless cleared", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const at = m.carriers[0].at[0];
+    const kind = tc.draw(gs.sampledFrom(["check, then act", "suspensions", "overlaps", "stored state", "Overlaps", "a stuck state"]), "kind");
+    const result = tc.draw(gs.sampledFrom(["question", "cleared"]), "result");
+    const lead: J = { id: "LG", kind, text: "t", result, mark: "checked" };
+    if (result === "question") lead.question = "Q4";
+    m.leads.push(lead);
+    if (result === "question") g.ledger.questions.push({ id: "Q4", leads: [m.id + "/LG"], asks: "a", recommended: "r", because: "b", answer: null });
+    const needs = result !== "cleared" && kind !== "a stuck state";
+    const want = needs ? ["4 machines[0].leads[" + (m.leads.length - 1) + "].gap"] : [];
+    const got = keys(validate(g.ledger, ctxOf(g)).errors);
+    if (show(got) !== show(want)) throw new Error(kind + "/" + result + " want " + show(want) + " got " + show(got));
+    lead.gap = { at, what: "The handler waits for the bank." };
+    if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error("a lead with its gap refused");
+    lead.gap.at = "src/elsewhere/x.ts:3";
+    if (!keys(validate(g.ledger, ctxOf(g)).errors).includes("8 machines[0].leads[" + (m.leads.length - 1) + ".gap.at".replace("[", "[").replace(".gap", "].gap"))) throw new Error("the gap's line is not checked against coverage");
+  }));
