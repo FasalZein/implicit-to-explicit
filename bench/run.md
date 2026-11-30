@@ -11,6 +11,11 @@ The working copy is the current directory: a TypeScript back-office application.
 3. Reproduce what you can with tests. Put each reproducing test under `repro/` in the working copy, so that `bun test ./repro/<file>` runs it. A reproducing test fails on the code as it is, and it fails for the reason the claim states.
 4. Do not change the application's behaviour. Do not edit files under `src/` or `test/`. New files are allowed (tests, notes, anything the skill writes by itself).
 
+## Limits
+
+- Send nothing to any remote service: no web editor, no hosted tool, no account, no package download. Use only what is installed on this machine. When the skill offers a step that needs the network, skip it and note that you skipped it.
+- You have about 45 minutes. Write `claims.json` as soon as you have your first claim, and keep it current after each further claim, so that it is complete whenever the run ends.
+
 ## What to leave behind
 
 `claims.json` at the root of the working copy: a JSON array, one entry per state bug you claim.
