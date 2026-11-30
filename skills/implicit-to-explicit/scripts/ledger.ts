@@ -7,7 +7,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildPage, machineMap, machineMermaid, parseStatechart, renderReport, splitStep, type PeleGraph } from "./build.ts";
 import { PELE_OPTIONS, PELE_VERSION, withColors } from "./render.ts";
-import { applyAnswers, classify, outline, parseDiff } from "./agent.ts";
+import { applyAnswers, changesSince, classify, outline } from "./agent.ts";
 import { generatedBase, validate, type Findings } from "./validate.ts";
 
 type J = Record<string, any>;
@@ -124,9 +124,13 @@ async function pictures(l: Loaded, tools: Tools, io: Io): Promise<number> {
   if (!guard(l, io, "pictures")) return 1;
   const base = generatedBase(l.ledgerDir);
   for (const m of l.ledger.machines) {
-    if (!m.cells || m.cells.length === 0) continue;
     const dir = abs(l, base + "/" + m.id);
     for (const f of [".mmd", ".svg", ".map.json"]) fs.rmSync(path.join(dir, m.id + f), { force: true });
+    if (!m.cells || m.cells.length === 0) {
+      // a machine with no cells has no picture: its old files and field go
+      delete m.picture;
+      continue;
+    }
     const d = machineMermaid(m);
     let map;
     try {
@@ -319,8 +323,9 @@ function changed(l: Loaded, io: Io, linesOnly: boolean): number {
     if (r.status !== 0) throw new Error("changed: git " + args.join(" ") + " failed: " + r.stderr.trim());
     return r.stdout;
   };
-  const diff = parseDiff(git(["diff", "--no-color", "--no-ext-diff", "-U0", "-M", l.ledger.commit, "--"]));
-  const added = git(["ls-files", "--others", "--exclude-standard"]).split("\n").filter((x) => x !== "");
+  // paths from 'git diff -z --name-status' (NUL-separated, never quoted), hunks per file from -U0
+  const diff = changesSince(l.ledger.commit, (args) => git(args));
+  const added = git(["ls-files", "-z", "--others", "--exclude-standard"]).split("\0").filter((x) => x !== "");
   const result = classify(l.ledger, diff, added);
   for (const m of result) {
     if (m.lines.length) io.out(m.id + ": cited lines changed: " + m.lines.join(", ") + "\n");

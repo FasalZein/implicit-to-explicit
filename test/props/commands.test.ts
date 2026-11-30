@@ -221,3 +221,21 @@ test("45 every relative link in the report resolves, from the report's folder, t
     }
     fs.rmSync(root, { recursive: true });
   }, CASES));
+
+test("pictures removes the picture field and files of a machine that no longer has cells", () =>
+  hegel.testAsync(async (tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const { root, file } = repo(g);
+    const t = fakeTools(null, g.ledger, { chart: true });
+    if ((await main(["pictures", file], t, quiet().io)) !== 0) throw new Error("pictures failed");
+    const l = JSON.parse(fs.readFileSync(file, "utf8"));
+    const m = l.machines[0];
+    const files = [".mmd", ".svg", ".map.json"].map((x) => path.join(root, "docs/state-machines", m.id, m.id + x));
+    if (!m.picture || !files.every((f) => fs.existsSync(f))) throw new Error("no picture to start from");
+    m.cells = [];
+    fs.writeFileSync(file, JSON.stringify(l, null, 2) + "\n");
+    await main(["pictures", file], t, quiet().io);
+    const after = JSON.parse(fs.readFileSync(file, "utf8")).machines[0];
+    if ("picture" in after || files.some((f) => fs.existsSync(f))) throw new Error("stale picture kept");
+    fs.rmSync(root, { recursive: true });
+  }, { testCases: 10 }));

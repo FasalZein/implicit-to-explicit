@@ -95,34 +95,47 @@ export function applyAnswers(l: J, a: unknown): Applied {
 // ---------- changed ----------
 // The changed line ranges of the old side (the ledger's commit) of each file, from 'git diff -U0 -M'.
 export type FileChange = { path: string; status: "modified" | "added" | "deleted" | "renamed"; to?: string; old: [number, number][] };
-export function parseDiff(diff: string): FileChange[] {
+// The changed files since a commit, with the changed line ranges of the old side (the commit's lines).
+// Paths come from 'git diff -z --name-status -M', whose fields git separates with NUL and never quotes;
+// the hunks of each file come from its own 'git diff -U0', of which only the @@ lines are read.
+// '--end-of-options' keeps the commit from being read as an option.
+export function changesSince(commit: string, git: (args: string[]) => string): FileChange[] {
+  const base = ["diff", "--no-color", "--no-ext-diff", "-M"];
+  const f = git([...base, "-z", "--name-status", "--end-of-options", commit, "--"]).split("\0");
   const out: FileChange[] = [];
-  let cur: FileChange | null = null;
-  for (const line of diff.split("\n")) {
-    const d = /^diff --git a\/(.*) b\/(.*)$/.exec(line);
-    if (d) {
-      cur = { path: d[1], status: "modified", old: [] };
-      out.push(cur);
-      continue;
-    }
-    if (!cur) continue;
-    if (line.startsWith("deleted file mode")) cur.status = "deleted";
-    else if (line.startsWith("new file mode")) cur.status = "added";
-    else if (line.startsWith("rename from ")) cur.path = line.slice(12);
-    else if (line.startsWith("rename to ")) {
-      cur.status = "renamed";
-      cur.to = line.slice(10);
+  for (let i = 0; i + 1 < f.length && f[i] !== ""; ) {
+    const status = f[i];
+    if (status.startsWith("R")) {
+      out.push({ path: f[i + 1], status: "renamed", to: f[i + 2], old: [] });
+      i += 3;
+    } else if (status.startsWith("C")) {
+      out.push({ path: f[i + 2], status: "added", old: [] });
+      i += 3;
     } else {
-      const h = /^@@ -([0-9]+)(?:,([0-9]+))? \+[0-9]+(?:,[0-9]+)? @@/.exec(line);
-      if (h) {
-        const start = Number(h[1]);
-        const n = h[2] === undefined ? 1 : Number(h[2]);
-        // n = 0: lines inserted after old line 'start'; it touches the old lines on either side
-        cur.old.push(n === 0 ? [start, start + 1] : [start, start + n - 1]);
-      }
+      out.push({ path: f[i + 1], status: status === "D" ? "deleted" : status === "A" ? "added" : "modified", old: [] });
+      i += 2;
     }
   }
+  for (const c of out) {
+    if (c.status === "deleted" || c.status === "added") continue;
+    const paths = c.status === "renamed" ? [c.path, c.to as string] : [c.path];
+    c.old = parseHunks(git([...base, "-U0", "--end-of-options", commit, "--", ...paths]));
+  }
   return out;
+}
+
+// The old-side line ranges of the @@ lines of a diff.
+export function parseHunks(diff: string): [number, number][] {
+  const old: [number, number][] = [];
+  for (const line of diff.split("\n")) {
+    const h = /^@@ -([0-9]+)(?:,([0-9]+))? \+[0-9]+(?:,[0-9]+)? @@/.exec(line);
+    if (!h) continue;
+    const start = Number(h[1]);
+    const n = h[2] === undefined ? 1 : Number(h[2]);
+    // n = 0: lines inserted after old line 'start'; it touches the old lines on either side
+    old.push(n === 0 ? [start, start + 1] : [start, start + n - 1]);
+  }
+  return old;
 }
 
 export type MachineChange = { id: string; lines: string[]; files: string[] };

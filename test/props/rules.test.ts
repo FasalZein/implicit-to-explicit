@@ -147,7 +147,7 @@ test("23 rule 14: the longest area decides, for modelled machines only", () =>
 test("24 rule 10: pending, a lead without result, an unanswered question a finding names", () =>
   hegel.test((tc) => {
     const { g, m } = modelledLedger(tc);
-    m.leads.push({ id: "L4", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at: m.carriers[0].at[0] }], missing: { does: "d", at: m.carriers[0].at[0] }, harm: "h", question: "Q9" });
+    m.leads.push({ id: "L4", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at: m.carriers[0].at[0] }], missing: { does: "d", at: m.carriers[0].at[0] }, harm: "h", question: "Q9", attempt: { outcome: "reproduced", test: "t.ts", harmShown: true } });
     g.ledger.questions.push({ id: "Q9", leads: [m.id + "/L4"], asks: "a", recommended: "r", because: "b", answer: null });
     const f = validate(g.ledger, ctxOf(g));
     if (f.errors.length) throw new Error(show(f.errors));
@@ -276,4 +276,39 @@ test("G17 a config name is a .cfg file name in the spec's folder", () =>
     m.model.runs[0].config = bad;
     const got = keys(validate(g.ledger, ctxOf(g)).errors);
     if (!got.includes("1 machines[0].model.runs[0].config")) throw new Error(show(bad) + " accepted: " + show(got));
+  }));
+
+test("sixth batch: commit form, the owner's answer, model and verify by treatment, a high-harm finding needs an attempt, a failing verify check is open", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const which = tc.draw(gs.sampledFrom(["commit", "answer", "model", "verify", "finding", "verifyFail"]), "which");
+    const at = m.carriers[0].at[0];
+    let want: string[] = [];
+    let open = "";
+    if (which === "commit") {
+      g.ledger.commit = tc.draw(gs.sampledFrom(["--output=/tmp/x", "HEAD", "abc", "ABCDEF0", "abc1234 ", "-p"]), "commit");
+      want = ["1 commit"];
+    } else if (which === "answer") {
+      // rule 6 does not apply to the owner's answer
+      g.ledger.questions.push({ id: "Q6", leads: [], asks: "a", recommended: "r", because: "b", answer: "Refuse it when refund_status is TRUE" });
+    } else if (which === "model") {
+      const o = g.ledger.machines.find((x: J, i: number) => i > 0 && x.treatment !== "modelled" && x.treatment !== "pending");
+      tc.assume(o !== undefined);
+      o.model = m.model;
+      want = ["1 machines[" + g.ledger.machines.indexOf(o) + "].model"];
+    } else if (which === "verify") {
+      m.verify = { skill: m.model.spec, command: "c", inSync: "i", checked: { result: "pass", engine: "e", states: 1, summary: "s" }, notCovered: "n" };
+      want = ["1 machines[0].verify"];
+    } else if (which === "finding") {
+      m.leads.push({ id: "LF", kind: "k", text: "t", result: "finding", mark: "replayed", replay: "t.ts", steps: [{ does: "d", at }], missing: { does: "d", at }, harm: "h" });
+      want = ["4 machines[0].leads[" + (m.leads.length - 1) + "].attempt"];
+    } else {
+      const o = g.ledger.machines.find((x: J) => x.treatment === "verify skill");
+      tc.assume(o !== undefined);
+      o.verify.checked.result = "fail";
+      open = "13 machines[" + g.ledger.machines.indexOf(o) + "].verify.checked.result";
+    }
+    const f = validate(g.ledger, ctxOf(g));
+    if (show(keys(f.errors)) !== show(want)) throw new Error(which + " want " + show(want) + " got " + show(keys(f.errors)));
+    if (open && !keys(f.open).includes(open)) throw new Error(which + " no open item " + open);
   }));

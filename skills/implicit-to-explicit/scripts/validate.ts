@@ -65,6 +65,7 @@ export const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const LEAD_ID = /^[A-Za-z][A-Za-z0-9-]*$/;
 export const QUESTION_ID = /^Q[0-9]+$/;
 export const RULE_ID = /^[A-Za-z][A-Za-z0-9]*$/;
+export const COMMIT = /^[0-9a-f]{7,40}$/;
 export const CONFIG = /^[A-Za-z0-9_.-]+\.cfg$/;
 const MODEL_SYNTAX = [/\|->/, /<</, /@@/, /\bTRUE\b/, /\bFALSE\b/, /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/, /\b[a-z0-9]+(_[a-z0-9]+)+\b/];
 
@@ -230,7 +231,8 @@ export function validate(input: unknown, ctx: Context): Findings {
   if (need(top, "schema", "$") && top.schema !== SCHEMA) err(1, "schema", "expected " + show(SCHEMA) + ", got " + show(top.schema));
   str(top, "project", "$", false);
   str(top, "scope", "$", true);
-  str(top, "commit", "$", false);
+  // the commit is data for git, never an option: a hexadecimal object name
+  if (str(top, "commit", "$", false) !== null && !COMMIT.test(top.commit as string)) err(1, "$.commit", "not a commit hash of 7 to 40 hexadecimal digits: " + show(top.commit));
   str(top, "updated", "$", false);
   // paths below are written without the leading "$."
   const fix = (items: Item[], from: number) => {
@@ -414,7 +416,9 @@ export function validate(input: unknown, ctx: Context): Findings {
     let model: J | null = null;
     const ruleIds = new Map<string, string>(); // id -> kind
     if (treatment === "modelled" && (!has(m, "model") || m.model === null)) err(1, p + ".model", "missing: required when treatment is \"modelled\"");
-    if (has(m, "model") && m.model !== null) {
+    if (treatment !== null && treatment !== "modelled" && has(m, "model") && m.model !== null) err(1, p + ".model", "must be null or absent: the treatment is " + show(treatment));
+    if (treatment !== null && treatment !== "verify skill" && has(m, "verify") && m.verify !== null) err(1, p + ".verify", "must be null or absent: the treatment is " + show(treatment));
+    if (has(m, "model") && m.model !== null && (treatment === "modelled" || treatment === null)) {
       model = obj(m.model, p + ".model", KEYS.model);
     }
     if (model) {
@@ -501,7 +505,8 @@ export function validate(input: unknown, ctx: Context): Findings {
           bool(a, "harmShown", aq);
           if (highHarm && result === "finding" && a.harmShown === false) todo(12, aq + ".harmShown", "the test of a finding of a high-harm machine does not assert on the loss yet");
         }
-      } else if (highHarm && (mark === "checked" || mark === "checked under an assumption"))
+      } else if (highHarm && result === "finding") err(4, q + ".attempt", "missing: a finding of a high-harm machine needs a replay attempt");
+      else if (highHarm && (mark === "checked" || mark === "checked under an assumption"))
         todo(12, q + ".attempt", "a checked lead of a high-harm machine has no replay attempt");
       if (has(o, "question")) {
         const qid = re(o, "question", q, QUESTION_ID, "question id");
@@ -720,7 +725,7 @@ export function validate(input: unknown, ctx: Context): Findings {
         str(v, "inSync", q, true);
         const c = need(v, "checked", q) ? obj(v.checked, q + ".checked", KEYS.verifyChecked) : null;
         if (c) {
-          en(c, "result", q + ".checked", ENUMS.verifyResult);
+          if (en(c, "result", q + ".checked", ENUMS.verifyResult) === "fail") todo(13, q + ".checked.result", "the project's own check of " + show(mid) + " fails");
           str(c, "engine", q + ".checked", false);
           int(c, "states", q + ".checked");
           str(c, "summary", q + ".checked", true);
@@ -788,7 +793,8 @@ export function validate(input: unknown, ctx: Context): Findings {
     str(o, "because", q, true);
     ats(o, "at", q, false);
     if (!has(o, "answer")) err(1, q + ".answer", "missing: required (null until the owner answers)");
-    else if (o.answer !== null) str(o, "answer", q, true);
+    // the owner's answer is the owner's text: rule 6 does not apply to it
+    else if (o.answer !== null) str(o, "answer", q, false);
     if (id !== null) {
       if (!questionLeads.has(id)) questionLeads.set(id, set);
       if (o.answer === null && findingQuestions.has(id)) todo(10, q + ".answer", "a finding names the question " + show(id) + " and it has no answer");

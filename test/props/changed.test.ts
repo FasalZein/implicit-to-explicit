@@ -7,7 +7,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as hegel from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
-import { classify, parseDiff } from "../../skills/implicit-to-explicit/scripts/agent.ts";
+import { classify, changesSince } from "../../skills/implicit-to-explicit/scripts/agent.ts";
 
 const N = 40;
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-gate-")));
@@ -24,7 +24,7 @@ const reset = () => {
   git("clean", "-qfd");
 };
 const run = (cite: string) => {
-  const diff = parseDiff(git("diff", "--no-color", "--no-ext-diff", "-U0", "-M", base, "--"));
+  const diff = changesSince(base, (args) => git(...args));
   const added = git("ls-files", "--others", "--exclude-standard").split("\n").filter((x) => x !== "");
   return classify({ machines: [{ id: "m", carriers: [{ what: "w", at: [cite] }] }] }, diff, added);
 };
@@ -80,5 +80,21 @@ test("changed: a renamed, deleted or new file counts as cited lines changed, wit
     const note = what === "delete" ? "(file deleted)" : what === "new" ? "(file not in the ledger's commit)" : "(file renamed to src/g.ts";
     if (got.length !== 1 || got[0].lines.length !== 1 || !got[0].lines[0].startsWith(cite + " " + note)) throw new Error(what + ": " + JSON.stringify(got));
   }, { testCases: 30 }));
+
+// Review P2: a path with " b/" in it, or one that git quotes (a tab, a double quote, a backslash)
+test("changed: paths with ' b/', quotes, tabs or backslashes are read exactly", () =>
+  hegel.test((tc) => {
+    reset();
+    const name = tc.draw(gs.sampledFrom(["dir b/x.ts", 'q"uote.ts', "tab\tname.ts", "back\\slash.ts", "a b/c b/d.ts", "é ü.ts"]), "path");
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), "one\ntwo\nthree\n");
+    git("add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "with " + name);
+    const c = git("rev-parse", "HEAD").trim();
+    fs.writeFileSync(path.join(root, name), "one\nTWO\nthree\n");
+    const got = classify({ machines: [{ id: "m", carriers: [{ what: "w", at: [name + ":2", name + ":3"] }] }] }, changesSince(c, (args) => git(...args)), []);
+    const want = [{ id: "m", lines: [name + ":2"], files: [] }];
+    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(JSON.stringify(name) + ": " + JSON.stringify(got));
+  }, { testCases: 20 }));
 
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));

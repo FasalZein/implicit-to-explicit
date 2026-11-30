@@ -168,7 +168,7 @@ test("5 a change to a field the rules do not read keeps the ledger clean", () =>
     m.loss = "another loss " + tc.draw(gs.integers({ minValue: 0, maxValue: 9 }));
     if (m.scores) m.scores.modules = tc.draw(gs.integers({ minValue: 0, maxValue: 99 }));
     l.updated = "2027-01-01";
-    l.commit = "zzz";
+    l.commit = "abcdef0";
     for (const s of m.states ?? []) s.stored = "ANY_thing stored";
     const f = validate(l, ctxOf(g));
     if (f.errors.length) throw new Error(show(f.errors));
