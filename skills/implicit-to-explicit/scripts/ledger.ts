@@ -735,7 +735,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   if (cmd === "outline") return outlineCmd(l, io, rest.find((x) => !x.startsWith("--")), flags.has("--fast-check"));
   if (cmd === "note") {
     const rel = path.relative(l.root, l.file).split(path.sep).join("/");
-    io.out("- State machines: " + rel + " is the ledger of this project's state machines (skill implicit-to-explicit). Before you edit code that a machine cites, run that skill's scripts/ledger changed " + rel + " and trace again each machine it names.\n");
+    io.out("- State machines: " + rel + " is the ledger of this project's state machines (skill implicit-to-explicit). After you edit code that a machine cites, run that skill's scripts/ledger changed " + rel + " and trace again each machine it names, before you move the ledger's commit.\n");
     return 0;
   }
   if (cmd === "areas") {

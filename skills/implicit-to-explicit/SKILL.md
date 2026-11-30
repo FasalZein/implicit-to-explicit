@@ -93,7 +93,7 @@ Write each answer with `answer`. Answers come only from the owner: with nobody t
 ## Afterwards
 
 - **Make each machine explicit**, in rank order, by [`references/make-explicit.md`](references/make-explicit.md). It changes only cells that have an answer.
-- **`changed FILE` is the gate for later edits**: it names each machine whose cited code changed since the ledger's `commit`. Trace those again and run their checks. `runs` is the check for every machine; this skill writes no verify skill for a machine.
+- **`changed FILE` is the gate for later edits**: after you edit code, it names each machine whose cited code changed since the ledger's `commit`. Trace those again and run their checks before you move the ledger's `commit`. `runs` is the check for every machine; this skill writes no verify skill for a machine.
 - **`note FILE`** prints one line for the project's `AGENTS.md`. Add it only when the owner says yes.
 - **Keep the project's formatter off the generated files** (the ledger, `state-machines.md`, `state-machines/`): the tool writes them byte for byte. An ignore list is a check of the project, so ask the owner before you change one.
 

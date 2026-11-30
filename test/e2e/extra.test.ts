@@ -390,3 +390,12 @@ test("init in a linked worktree names the project after the main checkout's fold
     if (project !== "shop") throw new Error("init in " + path.basename(root) + " wrote the project " + JSON.stringify(project) + ", expected \"shop\"");
   }
 });
+
+// A6: the line note offers says to run changed after an edit, when the diff exists, and before the ledger's commit moves
+test("note prints the AGENTS.md line: run changed after you edit cited code, before you move the ledger's commit", () => {
+  const s = setup();
+  const r = zsh("cd " + q(s.shop) + " && " + q(s.tool) + " note docs/state-machines.json");
+  const want = "- State machines: docs/state-machines.json is the ledger of this project's state machines (skill implicit-to-explicit). After you edit code that a machine cites, run that skill's scripts/ledger changed docs/state-machines.json and trace again each machine it names, before you move the ledger's commit.\n";
+  if (r.status !== 0 || r.out !== want) throw new Error("note: " + r.status + " " + JSON.stringify(r.out));
+  fs.rmSync(s.dir, { recursive: true });
+});
