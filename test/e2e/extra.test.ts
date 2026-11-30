@@ -140,3 +140,29 @@ test("answers on the fixture: a file for another ledger is refused with the ledg
   if (check.status !== 0) throw new Error(check.out);
   fs.rmSync(s.dir, { recursive: true });
 });
+
+test("changed --lines on the fixture: a change inside a cited range exits 3; a change outside every cited line exits 3 only without --lines", () => {
+  const s = setup();
+  const git = (...a: string[]) => execFileSync("git", a, { cwd: s.shop, encoding: "utf8" });
+  fs.mkdirSync(path.join(s.shop, "src/orders"), { recursive: true });
+  for (const f of ["cancel.ts", "webhook.ts", "order.ts"]) fs.writeFileSync(path.join(s.shop, "src/orders", f), Array.from({ length: 50 }, (_, i) => "line " + (i + 1) + "\n").join(""));
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+  fs.writeFileSync(s.ledger, fs.readFileSync(s.ledger, "utf8").replace('"commit": "0000000000"', '"commit": "' + git("rev-parse", "HEAD").trim() + '"'));
+  const edit = (f: string, n: number) => {
+    const p = path.join(s.shop, "src/orders", f);
+    fs.writeFileSync(p, fs.readFileSync(p, "utf8").replace("line " + n + "\n", "edited " + n + "\n"));
+  };
+  const run = (extra: string) => zsh("cd " + q(s.shop) + " && " + q(s.tool) + " changed docs/state-machines.json" + extra);
+  // webhook.ts: the ledger cites 5-40, 8, 12-20, 30-40 and 30, 32; line 45 lies outside all of them
+  edit("webhook.ts", 45);
+  let r = run("");
+  if (r.status !== 3 || !r.out.includes("order: file changed, cited lines not: src/orders/webhook.ts")) throw new Error(r.out);
+  r = run(" --lines");
+  if (r.status !== 0) throw new Error("--lines: " + r.out);
+  // cancel.ts line 10 is the first line of the cited range 10-18
+  edit("cancel.ts", 10);
+  r = run(" --lines");
+  if (r.status !== 3 || !r.out.includes("src/orders/cancel.ts:10-18")) throw new Error(r.out);
+  fs.rmSync(s.dir, { recursive: true });
+});

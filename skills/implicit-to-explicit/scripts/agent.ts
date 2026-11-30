@@ -149,8 +149,11 @@ export function classify(l: J, changes: FileChange[], added: string[]): MachineC
       if (!c) continue;
       if (c.status === "added") lines.add(at + " (file not in the ledger's commit)");
       else if (c.status === "deleted") lines.add(at + " (file deleted)");
-      else if (c.status === "renamed" && c.old.length === 0) lines.add(at + " (file renamed to " + c.to + "; check the citation)");
-      else if (c.old.some(([a, b]) => a <= to && from <= b)) lines.add(at + (c.status === "renamed" ? " (file renamed to " + c.to + ")" : ""));
+      else if (c.status === "renamed") {
+        // a renamed file counts as cited lines changed, so that the citation's path gets fixed
+        const hit = c.old.some(([a, b]) => a <= to && from <= b);
+        lines.add(at + " (file renamed to " + c.to + (hit ? ", and the cited lines changed)" : "; check the citation)"));
+      } else if (c.old.some(([a, b]) => a <= to && from <= b)) lines.add(at);
       else fileHit.add(file);
     }
     const linesFiles = new Set([...lines].map((x) => x.replace(/:[0-9].*$/, "")));
