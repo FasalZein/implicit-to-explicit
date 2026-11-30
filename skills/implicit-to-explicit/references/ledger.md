@@ -23,6 +23,7 @@ With helpers, hand each one its pending machines as a part ledger: `scripts/ledg
 | empty | Start the sweep: read the code the scope names, add a coverage entry for each area (ledger areas {file} prints the file counts) and a machine for each state machine you find. |
 | no model | Run ledger scaffold {file} {machine}, then add outside the markers what the table cannot hold. |
 | pending | Trace machine {machine}: read its code, fill its states, events and cells, and set its treatment. |
+| left as is does not hold | Machine {machine} is left as is, but {message} Set its treatment to modelled, then run ledger next {file} again. |
 | not analysed | Read the code for {message} and write the cell's result: moves, refused, unspecified or cannot happen. |
 | kind not considered | Look for this kind of state bug in machine {machine} ({message}) and add its kinds entry: the leads, or why none can occur. |
 | lead without result | Decide lead {lead}: a finding (replay it), cleared (cite the line that stops it), or a question for the owner. |
@@ -86,7 +87,7 @@ Values of read: `in full`, `in part`, `searched`, `not read`, `cited lines`.
 Values of coverageBy: `agent`, `helper`.
 
 Fields of machine: `id`, `name`, `loss`, `treatment`, `why*`, `scores*`, `carriers*`, `writers*`, `states*`, `events*`, `cells*`, `kinds*`, `leads*`, `model*`, `verify*`, `picture?`.
-`loss` says what a user loses in a bad state. `why` is required unless the treatment is "modelled". A "pending" machine (found, not yet traced) needs only `id`, `name`, `loss`, `treatment` and `why`; every other machine needs `scores`, `carriers`, `writers`, `states`, `events`, `cells`, `kinds` and `leads` (lists may be empty). `model` is required for "modelled", `verify` for "verify skill"; otherwise each is `null` or absent. A machine with cells has exactly one state of kind "start". `picture` is *(tool)*.
+`loss` says what a user loses in a bad state. `why` is required unless the treatment is "modelled". A "pending" machine (found, not yet traced) needs only `id`, `name`, `loss`, `treatment` and `why`; every other machine needs `scores`, `carriers`, `writers`, `states`, `events`, `cells`, `kinds` and `leads` (lists may be empty). `model` is required for "modelled", `verify` for "verify skill"; otherwise each is `null` or absent. A machine with cells has exactly one state of kind "start". A "left as is" machine is traced like a modelled one: its table and its `kinds` are filled (rules 9, 12 and 14), and its treatment holds only with at most two states, `interleavings` 0 and no lead that is a finding or a question (rule 10). `picture` is *(tool)*.
 Values of treatment: `modelled`, `left as is`, `verify skill`, `pending`.
 
 Fields of scores: `harm`, `interleavings`, `noMeaning`, `modules`.
@@ -200,12 +201,12 @@ Errors: the file is wrong. Every error names its JSON path, such as `machines[2]
 
 Open work: the file is right, the run is not done. `check --done` exits 2 while any remains.
 
-9. **Rule 9, cells.** A machine that has cells, or is modelled, lacks a cell for a state × event pair ("broken only" states excepted), or holds a "not analysed" result.
-10. **Rule 10, decisions.** A machine is "pending"; a lead has no result; a question that a finding or a fixed lead names has no answer.
+9. **Rule 9, cells.** A machine that has cells, or is modelled or left as is, lacks a cell for a state × event pair ("broken only" states excepted), or holds a "not analysed" result. A machine left as is with no cells and no states or no events is one item: it has no table.
+10. **Rule 10, decisions.** A machine is "pending"; a lead has no result; a question that a finding or a fixed lead names has no answer. A machine "left as is" has `interleavings` above 0, more than two states, or a lead whose result is "finding" or "question": one item at its `treatment` for each of these three reasons, which says to give it the treatment "modelled". The number of writers is not checked: `writers` holds one entry per write site, not per actor.
 11. **Rule 11, rules checked.** A rule of kind "rule" has no "code" run; a rule of kind "rule" or "deadlock" holds on the code with no "broken on purpose" run that expects it to break; a modelled machine has no "reaches" run. A "type" rule is exempt.
-12. **Rule 12, kinds and attempts.** A modelled machine has no `kinds` entry for a kind or parity; a checked lead or a question lead of a high-harm machine has no `attempt`; a finding of a high-harm machine has `harmShown: false`.
+12. **Rule 12, kinds and attempts.** A modelled or left-as-is machine has no `kinds` entry for a kind or parity; a checked lead or a question lead of a high-harm machine has no `attempt`; a finding of a high-harm machine has `harmShown: false`.
 13. **Rule 13, runs done.** A run has no `checked` (also after a re-run that failed: `runs` removes the earlier result first); a "verify skill" machine's `verify.checked.result` is "fail".
-14. **Rule 14, read in full.** A modelled machine cites a line in an in-scope area not read "in full": one item for each machine and area. The longest area that contains the file decides; areas outside the scope are not reported. A ledger with no machine and no coverage entry is one item of this rule too: nothing was read yet.
+14. **Rule 14, read in full.** A modelled or left-as-is machine cites a line in an in-scope area not read "in full": one item for each machine and area. The longest area that contains the file decides; areas outside the scope are not reported. A ledger with no machine and no coverage entry is one item of this rule too: nothing was read yet.
 
 ## The generated model
 
