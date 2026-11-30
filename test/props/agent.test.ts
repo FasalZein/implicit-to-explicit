@@ -1,6 +1,7 @@
 // Fourth batch: replay attempts (rule 4, rule 12) and the command outline.
 import { test } from "node:test";
 import * as hegel from "@hegeldev/hegel";
+import type { TestCase } from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import { validate } from "../../skills/implicit-to-explicit/scripts/validate.ts";
 import { outline, outlineFastCheck } from "../../skills/implicit-to-explicit/scripts/agent.ts";
@@ -88,6 +89,75 @@ test("attempt: rule 12 asks for one on a checked lead of a high-harm machine, an
     if (has !== (harm === "high")) throw new Error("harmShown open work " + has + " with harm " + harm);
     const errs = validate(g.ledger, ctxOf(g)).errors;
     if (errs.length) throw new Error("errors " + show(errs));
+  }));
+
+// Owner decision 2026-11-30: a question lead of a high-harm machine owes a replay attempt too, whatever its mark.
+// A question lead with a drawn mark and an attempt that could not build, in drawn machine 0 (valid as written).
+const QMARKS = ["read", "read (helper)", "checked", "checked under an assumption", "replayed", "replayed (fault)"];
+function withQuestionLead(tc: TestCase, g: J, harm: string): { m: J; i: number; mark: string } {
+  const m = g.ledger.machines[0];
+  m.scores.harm = harm;
+  const mark = tc.draw(gs.sampledFrom(QMARKS), "question mark");
+  const lead: J = { id: "LQ", kind: "a stuck state", text: "t", result: "question", mark, question: "Q7", attempt: { outcome: "could not build", why: "w", harmShown: tc.draw(gs.booleans(), "harm shown") } };
+  if (mark === "checked under an assumption") lead.assumes = "a";
+  if (mark.startsWith("replayed")) lead.replay = "t.ts";
+  if (m.states.length && tc.draw(gs.booleans(), "cells")) lead.cells = [{ state: m.states[0].id, event: m.events[0].id }];
+  g.ledger.questions.push({ id: "Q7", leads: [m.id + "/LQ"], asks: "a", recommended: "r", because: "b", answer: null });
+  m.leads.push(lead);
+  return { m, i: m.leads.length - 1, mark };
+}
+
+test("attempt: removing the attempt of a question lead (any mark) of a high-harm machine adds exactly one rule 12 item at it, and no error", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const { m, i, mark } = withQuestionLead(tc, g, "high");
+    const before = validate(g.ledger, ctxOf(g));
+    // property 2: an attempt that could not build closes it with no error
+    if (before.errors.length) throw new Error(mark + ": a could-not-build question lead gave " + show(before.errors));
+    if (before.open.some((o) => o.path.startsWith("machines[0].leads[" + i + "]"))) throw new Error(mark + ": open with its attempt: " + show(before.open));
+    delete m.leads[i].attempt;
+    const after = validate(g.ledger, ctxOf(g));
+    if (after.errors.length) throw new Error(mark + ": errors " + show(after.errors));
+    const added = keys(after.open).filter((k) => !keys(before.open).includes(k));
+    if (show(added) !== show(["12 machines[0].leads[" + i + "].attempt"])) throw new Error(mark + ": added " + show(added));
+    const msg = (after.open.find((o) => o.path === "machines[0].leads[" + i + "].attempt") as J).message;
+    const want = mark.startsWith("checked") ? "a checked lead of a high-harm machine has no replay attempt" : "a question lead of a high-harm machine has no replay attempt";
+    if (!msg.includes(want)) throw new Error(mark + ": message " + show(msg));
+  }));
+
+test("attempt: on a question lead, a reproduced attempt still demands a replayed finding and a refused one a cleared lead with the line (rule 4)", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const { m, i, mark } = withQuestionLead(tc, g, "high");
+    const at = m.carriers[0].at[0];
+    const outcome = tc.draw(gs.sampledFrom(["reproduced", "refused by the code"]), "outcome");
+    m.leads[i].attempt = outcome === "reproduced" ? { outcome, test: "t.ts", harmShown: true } : { outcome, test: "t.ts", at, harmShown: false };
+    const got = keys(validate(g.ledger, ctxOf(g)).errors);
+    const q = "machines[0].leads[" + i + "].";
+    const want = outcome === "reproduced" ? ["4 " + q + "mark"] : ["4 " + q + "clearedBy", "4 " + q + "result"];
+    if (show(got.sort()) !== show(want)) throw new Error(outcome + " " + mark + ": want " + show(want) + " got " + show(got));
+  }));
+
+test("attempt: the same question lead in a machine of harm medium or low owes nothing", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const harm = tc.draw(gs.sampledFrom(["medium", "low"]), "harm");
+    const { m, i } = withQuestionLead(tc, g, harm);
+    const before = validate(g.ledger, ctxOf(g));
+    delete m.leads[i].attempt;
+    const after = validate(g.ledger, ctxOf(g));
+    if (after.errors.length || show(keys(after.open)) !== show(keys(before.open))) throw new Error(harm + ": " + show(before.open) + " then " + show(after.open) + " " + show(after.errors));
+  }));
+
+test("attempt: a cleared lead with the mark read and no attempt adds no open item in a high-harm machine", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const m = g.ledger.machines[0];
+    m.scores.harm = "high";
+    const before = validate(g.ledger, ctxOf(g));
+    m.leads.push({ id: "LR", kind: "a stuck state", text: "t", result: "cleared", mark: tc.draw(gs.sampledFrom(["read", "read (helper)"]), "mark"), clearedBy: [m.carriers[0].at[0]] });
+    const after = validate(g.ledger, ctxOf(g));
+    if (after.errors.length || show(keys(after.open)) !== show(keys(before.open))) throw new Error(show(after.open) + " " + show(after.errors));
   }));
 
 test("outline: every path step in order, the assumed ones marked, the rule and the loss named", () =>

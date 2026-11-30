@@ -65,7 +65,7 @@ A lead about two actors overlapping, a stale read, or a failure between two writ
 
 A **finding** is a lead that the real code did, in a test. Everything else stays a lead, however sure the model is. A break that rests on a step the code does not settle is `checked under an assumption`, and its lead ends as a question.
 
-- Every checked lead of a high-harm machine is owed an attempt. `outline FILE MACHINE/LEAD` prints the test to write; `--fast-check` prints it in TypeScript. Ask the owner before you add a test library to the project.
+- Every checked lead and every question lead of a high-harm machine is owed an attempt: the test shows what the code does today and what the user loses, and the owner still decides what it should do. `outline FILE MACHINE/LEAD` prints the test to write; `--fast-check` prints it in TypeScript. Ask the owner before you add a test library to the project.
 - Replay the cheap half first: the server's half of a screen lead before the screen.
 - Enter where a user, a client or a job enters, and assert on the machine's `loss`, beyond the broken rule. Inject a crash, an outage or a slow write at the store or the network, and mark the lead `replayed (fault)`.
 - Keep each replay in the project's suite as an expected failure (`test.failing`, `xfail`) that names its lead, so a fix shows as an unexpected pass. When the project's rules admit no such file, ask the owner where it goes.

@@ -63,7 +63,10 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       m.leads.push(l1);
     }
     if (withCells && tc.draw(gs.booleans(), "question lead")) {
-      m.leads.push({ id: "L10", kind: "a stuck state", text: words(tc, "lead text"), result: "question", mark: "read", question: "Q1" });
+      // a question lead of a high-harm machine owes a replay attempt (rule 12); the only outcome that keeps it a
+      // question is "could not build"
+      m.leads.push({ id: "L10", kind: "a stuck state", text: words(tc, "lead text"), result: "question", mark: "read", question: "Q1",
+        attempt: { outcome: "could not build", why: words(tc, "why"), harmShown: tc.draw(gs.booleans(), "question harm shown") } });
       questionLeads.push(id + "/L10");
     }
     // findings, replay attempts of each outcome, and an assumption (review: the valid ledger reaches them)

@@ -264,6 +264,54 @@ test("next on the fixture names its first deliberately open item, and list --ope
   fs.rmSync(s.dir, { recursive: true });
 });
 
+// Owner decision 2026-11-30: a question lead of a high-harm machine owes a replay attempt. Through the real
+// launcher: decide the fixture's open lead L2 as a question from reading, follow next to its "no attempt" item,
+// run the outline it names, record an attempt that could not build, and check no longer lists the item.
+test("a question lead from reading: next asks for its attempt, the outline it names runs, and a could-not-build attempt closes it", () => {
+  const s = setup();
+  const run = (args: string) => zsh("cd " + q(s.shop) + " && " + q(s.tool) + " " + args);
+  const edit = (f: (l: Record<string, any>) => void) => {
+    const l = JSON.parse(fs.readFileSync(s.ledger, "utf8"));
+    f(l);
+    fs.writeFileSync(s.ledger, JSON.stringify(l, null, 2) + "\n");
+  };
+  const item = "machines[0].leads[1].attempt";
+  let n = { status: 1, out: "" };
+  for (let k = 0; k < 10; k++) {
+    n = run("next docs/state-machines.json");
+    if (n.status !== 0) throw new Error("next: " + n.out);
+    const kind = /^Next: (.+?) at /.exec(n.out)?.[1];
+    if (kind === "no attempt" && n.out.startsWith("Next: no attempt at " + item + "\n")) break;
+    // do what next says, as an agent would
+    if (kind === "not analysed") edit((l) => (l.machines[0].cells[11].results = [{ outcome: "cannot happen" }]));
+    else if (kind === "lead without result")
+      edit((l) => {
+        Object.assign(l.machines[0].leads[1], { result: "question", question: "Q3" });
+        l.questions.push({ id: "Q3", leads: ["order/L2"], asks: "Should a failed refund keep the order open?", recommended: "keep it paid", because: "The money is still taken.", at: ["src/orders/order.ts:10-30"], answer: null });
+      });
+    else if (kind === "run not checked") {
+      const r = run("runs docs/state-machines.json --machine order");
+      if (r.status !== 0) throw new Error("runs: " + r.out);
+    } else throw new Error("unexpected item before the attempt: " + n.out);
+  }
+  if (!n.out.startsWith("Next: no attempt at " + item + "\n")) throw new Error("next never named the attempt: " + n.out);
+  const c0 = run("check docs/state-machines.json --json");
+  const open0 = JSON.parse(c0.out).open.find((i: Record<string, any>) => i.path === item);
+  if (!open0 || !open0.message.includes("a question lead of a high-harm machine has no replay attempt")) throw new Error(c0.out);
+  // the command it names, with the real tool: it exits 0 and gives the lead's own cell as the step
+  const cmd = /run ledger (outline docs\/state-machines\.json order\/L2) --fast-check \(or without it\)/.exec(n.out);
+  if (!cmd) throw new Error("no outline command: " + n.out);
+  const o = run(cmd[1]);
+  if (o.status !== 0 || !o.out.includes("1. ") || !o.out.includes("the model has not checked this step")) throw new Error("outline: " + o.out);
+  const fc = run(cmd[1] + " --fast-check");
+  if (fc.status !== 0 || !fc.out.includes("class Step1 ")) throw new Error("outline --fast-check: " + fc.out);
+  edit((l) => (l.machines[0].leads[1].attempt = { outcome: "could not build", why: "The refund client has no test double.", harmShown: false }));
+  const c = run("check docs/state-machines.json --json");
+  const f = JSON.parse(c.out);
+  if (f.errors.length || f.open.some((i: Record<string, any>) => i.path.startsWith("machines[0].leads[1]"))) throw new Error("after the attempt: " + c.out);
+  fs.rmSync(s.dir, { recursive: true });
+});
+
 // Eleventh batch, P1: a table-only machine after scaffold and the real runs leaves no rule 11 item and no error.
 test("scaffold then the real runs: the generated rules all close, nothing is left that no config can clear", () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-p1-")));
