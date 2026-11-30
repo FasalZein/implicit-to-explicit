@@ -19,8 +19,9 @@ $L next docs/state-machines.json   # do what it says, then run it again
 $L all docs/state-machines.json    # when next says that nothing is open
 ```
 
+- **The finish line.** The run is done when `$L check docs/state-machines.json --done` exits 0, or when every item it still lists is a question that waits for the owner. A bug you find by reading is where the work starts: it enters the ledger as a lead of its machine, and the loop takes it to a finding, a clear or a question. End your final message with the last output of `next`.
 - Run `next` after each piece of work and do what it names, until it says that nothing is open. The rules live in `check`, and `next` reads them for you.
-- A run with a limit of time or size covers fewer machines, each one in full: take the worst-ranked machine through its trace, its model and its attempts before the next machine starts, and leave the rest `pending`. Read the clock (`date`) before you judge how much time is left.
+- A run with a limit of time or size covers fewer machines, each one in full: take the worst-ranked machine through its trace, its model and its attempts before the next machine starts, and leave the rest `pending`. The finish line then holds for each machine you took, and your final message names the machines still `pending`. Read the clock (`date`) before you judge how much time is left.
 - Run `check` after each edit, and read the ledger in small parts, through `show FILE <id>` and `list FILE --open`.
 - Read [`references/ledger.md`](references/ledger.md) before you write the first field: the format, every command, the rules by number.
 - The `--scope` of `init` is the area the user named, or else the whole repository, and what the run leaves out, in plain words. Put the ledger in `docs/`, or where the project keeps its design documents.
@@ -94,6 +95,7 @@ Write each answer with `answer`. Answers come only from the owner: with nobody t
 - **Make each machine explicit**, in rank order, by [`references/make-explicit.md`](references/make-explicit.md). It changes only cells that have an answer.
 - **`changed FILE` is the gate for later edits**: it names each machine whose cited code changed since the ledger's `commit`. Trace those again and run their checks. `runs` is the check for every machine; this skill writes no verify skill for a machine.
 - **`note FILE`** prints one line for the project's `AGENTS.md`. Add it only when the owner says yes.
+- **Keep the project's formatter off the generated files** (the ledger, `state-machines.md`, `state-machines/`): the tool writes them byte for byte. An ignore list is a check of the project, so ask the owner before you change one.
 
 ## Requirements
 
