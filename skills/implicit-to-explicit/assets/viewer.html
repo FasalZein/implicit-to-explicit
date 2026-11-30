@@ -929,7 +929,7 @@ function frame(content) {
     route.view === "overview" ? h("span", { class: "here" }, LEDGER.project)
       : [h("a", { href: "#" }, LEDGER.project), icon("caret-right", 12), h("span", { class: "here" }, isM ? MI.get(route.m).m.name : "Questions")]);
   app.replaceChildren(h("div", { class: "shell" + (ui.sideOff ? " side-off" : "") },
-    h("aside", { class: "side" }, h("div", { class: "side-head" }, h("div", { class: "proj" }, LEDGER.project), h("div", { class: "sub" }, "State machines · " + LEDGER.updated)), navList()),
+    h("aside", { class: "side" }, h("div", { class: "side-head" }, h("div", { class: "proj" }, LEDGER.project), h("div", { class: "sub" }, "State machines" + (LEDGER.updated ? " · " + LEDGER.updated : ""))), navList()),
     h("div", { class: "col-main" },
       h("details", { class: "mobile-nav" }, h("summary", null, "Machines and questions"), navList()),
       h("div", { class: "topbar" },
@@ -985,7 +985,7 @@ function overview() {
       h("div", { class: "card" }, h("h3", null, "Still open"),
         work.length ? h("ul", { class: "open-list" }, work.map(([n, t, href]) => h("li", null, h("span", { class: "n" }, n), href ? h("a", { href }, t) : h("span", null, t)))) : h("p", { class: "muted", style: "margin-top:8px" }, "Every pair was decided and every run checked."))));
   return [h("header", { class: "phead" }, h("h1", null, "State machines in " + LEDGER.project), h("p", { class: "lede" }, LEDGER.scope),
-      h("div", { class: "meta-line" }, h("span", null, "Code at ", h("span", { class: "mono" }, LEDGER.commit)), h("span", null, "Updated " + LEDGER.updated), h("span", null, "A lead is not a bug. A model checks only within its stated bounds."))),
+      h("div", { class: "meta-line" }, h("span", null, "Code at ", h("span", { class: "mono" }, LEDGER.commit)), LEDGER.updated ? h("span", null, "Updated " + LEDGER.updated) : null, h("span", null, "A lead is not a bug. A model checks only within its stated bounds."))),
     h("section", { class: "ov-lead", "aria-label": "The worst and what waits for you" }, anchor, tiles), list, trust];
 }
 function machineView(id) {
