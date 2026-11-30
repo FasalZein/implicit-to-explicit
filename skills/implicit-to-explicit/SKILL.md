@@ -20,6 +20,7 @@ $L all docs/state-machines.json    # when next says that nothing is open
 ```
 
 - Run `next` after each piece of work and do what it names, until it says that nothing is open. The rules live in `check`, and `next` reads them for you.
+- A run with a limit of time or size covers fewer machines, each one in full: take the worst-ranked machine through its trace, its model and its attempts before the next machine starts, and leave the rest `pending`. Read the clock (`date`) before you judge how much time is left.
 - Run `check` after each edit, and read the ledger in small parts, through `show FILE <id>` and `list FILE --open`.
 - Read [`references/ledger.md`](references/ledger.md) before you write the first field: the format, every command, the rules by number.
 - The `--scope` of `init` is the area the user named, or else the whole repository, and what the run leaves out, in plain words. Put the ledger in `docs/`, or where the project keeps its design documents.
@@ -96,4 +97,4 @@ Write each answer with `answer`. Answers come only from the owner: with nobody t
 
 ## Requirements
 
-Node 22.18 or newer. The `statechart` skill in the folder beside this one, with the checker it pins (everystate): `runs` needs both, `try` the checker. The network once, when the tool first draws and installs its renderer.
+Node 22.18 or newer. The `statechart` skill in the folder beside this one, with the checker it pins (everystate): `runs` needs both, `try` the checker. The renderer is downloaded once for each machine, the first time anything is drawn; after that every command works offline. Run the command: when something is missing, it says what in one line.
