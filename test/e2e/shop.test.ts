@@ -1,5 +1,5 @@
 // Section 3 of the property list: end-to-end and differential tests against the real tools,
-// /statechart (sibling skill), npx statelyai@0.23.2 render and pele@1.9.0, on the made-up shop fixture.
+// /statechart (sibling skill) and Pele (installed by the tool into its cache), on the made-up shop fixture.
 // /statechart runs in a fresh login shell so that it uses the system's current TLA+ engine.
 import { test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";

@@ -11,7 +11,7 @@ npx skills add FasalZein/pi-pstack --skill statechart create-formal-verification
 npx skills add FasalZein/implicit-to-explicit -g
 ```
 
-The skill works through the three pi-pstack skills in the first line and reads them from the folders beside its own, so install all four in the same place. It needs Node with `npx` for the pictures, which the `statelyai` command draws on your machine with no account. `statechart` runs the TLA+ checker; see pi-pstack for the engine that its version uses.
+The skill works through the three pi-pstack skills in the first line and reads them from the folders beside its own, so install all four in the same place. It needs Node 22.18 or later for `scripts/ledger`, which draws the pictures with Pele (the version `statechart` names), installed once into a cache folder on first use, which needs the network. `statechart` runs the TLA+ checker; see pi-pstack for the engine that its version uses.
 
 ## Use
 
