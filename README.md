@@ -17,7 +17,7 @@ npx skills add FasalZein/pi-pstack --skill statechart maintain-formal-verificati
 npx skills add FasalZein/implicit-to-explicit -g
 ```
 
-Install them in the same place: the tool looks for `statechart` in the folder beside its own. It needs Node 22.18 or newer. `statechart` runs the TLA+ checker (everystate); `maintain-formal-verification-skill` is used only for a check that your project already has. The tool draws its pictures with Pele, which it installs into a cache folder the first time, over the network.
+Install them in the same place: the tool looks for `statechart` in the folder beside its own. It needs Node 22.18 or later (on Node 23: 23.6 or later). `statechart` runs the TLA+ checker (everystate); `maintain-formal-verification-skill` is used only for a check that your project already has. The tool draws its pictures with Pele, which it installs into a cache folder the first time, over the network.
 
 ## Use
 
@@ -26,10 +26,10 @@ In pi: `/skill:implicit-to-explicit`, with an area of the code if you want less 
 ## Files
 
 - `skills/implicit-to-explicit/SKILL.md`: the loop through the tool, and the work that only the agent can do.
-- `references/ledger.md`: the ledger's format, every command of the tool, and its rules.
-- `references/signals.md`: the forms that state machines take in code.
-- `references/state-bugs.md`: the ways a machine goes wrong, and what a model needs to reach each.
-- `references/make-explicit.md`: the steps after the report, and the explicit form (XState 5 in JavaScript or TypeScript).
+- `skills/implicit-to-explicit/references/ledger.md`: the ledger's format, every command of the tool, and its rules.
+- `skills/implicit-to-explicit/references/signals.md`: the forms that state machines take in code.
+- `skills/implicit-to-explicit/references/state-bugs.md`: the ways a machine goes wrong, and what a model needs to reach each.
+- `skills/implicit-to-explicit/references/make-explicit.md`: the steps after the report, and the explicit form (XState 5 in JavaScript or TypeScript).
 
 ## Credits
 
