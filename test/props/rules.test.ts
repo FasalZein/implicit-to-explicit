@@ -58,15 +58,19 @@ const ROWS: [string, (m: J) => { path: string; rule: number }][] = [
   ["reaches differs", (m) => (delete m.model.runs[m.model.runs.length - 1].differs, { path: "machines[0].model.runs[" + (m.model.runs.length - 1) + "].differs", rule: 5 })],
 ];
 
+// every row runs in every case, each on its own copy of the drawn ledger
 test("16 the conditional requirements table", () =>
   hegel.test((tc) => {
-    const { g, m } = modelledLedger(tc);
-    m.__l = g.ledger;
-    const [name, mut] = ROWS[tc.draw(gs.integers({ minValue: 0, maxValue: ROWS.length - 1 }), "row")];
-    const site = mut(m);
-    delete m.__l;
-    const got = keys(validate(g.ledger, ctxOf(g)).errors);
-    if (!got.includes(site.rule + " " + site.path)) throw new Error(name + ": want " + site.path + " got " + show(got));
+    const { g } = modelledLedger(tc);
+    for (const [name, mut] of ROWS) {
+      const l = JSON.parse(JSON.stringify(g.ledger));
+      const m = l.machines[0];
+      m.__l = l;
+      const site = mut(m);
+      delete m.__l;
+      const got = keys(validate(l, ctxOf(g)).errors);
+      if (!got.includes(site.rule + " " + site.path)) throw new Error(name + ": want " + site.path + " got " + show(got));
+    }
   }));
 
 test("17 rule 5: a finding run needs a replayed lead with its rule in the same machine", () =>
@@ -237,4 +241,39 @@ test("rule 14: one item per machine and in-scope area not read in full; none out
     if (f.errors.length) throw new Error(show(f.errors));
     const items = f.open.filter((o) => o.rule === 14 && o.message.includes('"src/part"'));
     if (items.length !== (inScope ? 1 : 0)) throw new Error("rule 14 items " + items.length);
+  }));
+
+test("G20 a lead that names a question the question does not list is an error, in both directions", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const at = m.carriers[0].at[0];
+    m.leads.push({ id: "LQ", kind: "k", text: "t", result: "question", mark: "read", question: "Q8" });
+    g.ledger.questions.push({ id: "Q8", leads: [m.id + "/LQ"], asks: "a", recommended: "r", because: "b", at: [at], answer: null });
+    if (validate(g.ledger, ctxOf(g)).errors.length) throw new Error("linked pair refused");
+    const qi = g.ledger.questions.length - 1;
+    const li = m.leads.length - 1;
+    const reverse = tc.draw(gs.booleans(), "reverse");
+    let want: string;
+    if (reverse) {
+      // the lead names Q8, Q8 does not list it: another lead is listed instead
+      m.leads.push({ id: "LR", kind: "k", text: "t", result: "question", mark: "read", question: "Q8" });
+      g.ledger.questions[qi].leads = [m.id + "/LR"];
+      want = "2 machines[0].leads[" + li + "].question";
+    } else {
+      // Q8 lists the lead, the lead names no question
+      Object.assign(m.leads[li], { result: "cleared", mark: "checked" });
+      delete m.leads[li].question;
+      want = "2 questions[" + qi + "].leads[0]";
+    }
+    const got = keys(validate(g.ledger, ctxOf(g)).errors);
+    if (got.length !== 1 || got[0] !== want) throw new Error((reverse ? "reverse" : "forward") + " want [" + want + "] got " + show(got));
+  }));
+
+test("G17 a config name is a .cfg file name in the spec's folder", () =>
+  hegel.test((tc) => {
+    const { g, m } = modelledLedger(tc);
+    const bad = tc.draw(gs.sampledFrom(["a/b.cfg", "../x.cfg", "x.txt", "x", ".cfg/..", "a b.cfg", "x.cfg/"]), "config");
+    m.model.runs[0].config = bad;
+    const got = keys(validate(g.ledger, ctxOf(g)).errors);
+    if (!got.includes("1 machines[0].model.runs[0].config")) throw new Error(show(bad) + " accepted: " + show(got));
   }));

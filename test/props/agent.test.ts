@@ -29,6 +29,7 @@ function withAttempt(g: J, outcome: string): { m: J; i: number } {
 const MUT: Record<string, [string, (l: J) => string][]> = {
   reproduced: [
     ["mark", (l) => ((l.mark = "replayed (fault)"), "mark")],
+    ["not a finding", (l) => ((l.result = "cleared"), (l.clearedBy = [l.steps[0].at]), "mark")],
     ["why present", (l) => ((l.attempt.why = "w"), "attempt.why")],
     ["at present", (l) => ((l.attempt.at = "x.ts:1"), "attempt.at")],
   ],
@@ -36,8 +37,10 @@ const MUT: Record<string, [string, (l: J) => string][]> = {
     ["at missing", (l) => (delete l.attempt.at, "attempt.at")],
     ["not in clearedBy", (l) => ((l.clearedBy = [l.clearedBy[0].replace(/:.*$/, ":99")]), "clearedBy")],
     ["why present", (l) => ((l.attempt.why = "w"), "attempt.why")],
+    ["not cleared", (l) => (delete l.result, "result")],
   ],
   "could not build": [
+    ["not a question", (l) => (delete l.result, "result")],
     ["why missing", (l) => (delete l.attempt.why, "attempt.why")],
     ["at present", (l) => ((l.attempt.at = "x.ts:1"), "attempt.at")],
   ],
@@ -50,10 +53,13 @@ test("attempt: each outcome is valid as written, and each broken conditional fie
     const { m, i } = withAttempt(g, outcome);
     const clean = validate(g.ledger, ctxOf(g)).errors;
     if (clean.length) throw new Error(outcome + " valid lead gave " + show(clean));
-    const [name, mut] = MUT[outcome][tc.draw(gs.integers({ minValue: 0, maxValue: MUT[outcome].length - 1 }), "mutation")];
-    const p = "machines[0].leads[" + i + "]." + mut(m.leads[i]);
-    const got = keys(validate(g.ledger, ctxOf(g)).errors);
-    if (got.length !== 1 || got[0] !== "4 " + p) throw new Error(outcome + "/" + name + ": want [4 " + p + "] got " + show(got));
+    void m;
+    for (const [name, mut] of MUT[outcome]) {
+      const l = JSON.parse(JSON.stringify(g.ledger));
+      const p = "machines[0].leads[" + i + "]." + mut(l.machines[0].leads[i]);
+      const got = keys(validate(l, ctxOf(g)).errors);
+      if (got.length !== 1 || got[0] !== "4 " + p) throw new Error(outcome + "/" + name + ": want [4 " + p + "] got " + show(got));
+    }
   }));
 
 test("attempt: rule 12 asks for one on a checked lead of a high-harm machine, and for harmShown on its findings", () =>

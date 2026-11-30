@@ -190,3 +190,34 @@ test("38 runs --machine X: other machines keep their checked; an unknown X exits
     fs.rmSync(root, { recursive: true });
   }, CASES);
 });
+
+test("54 the ledger is not rewritten when nothing changed, also when it was formatted another way", () =>
+  hegel.testAsync(async (tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const { root, file } = repo(g);
+    const t = fakeTools(null, g.ledger, { chart: true });
+    if ((await main(["all", file], t, quiet().io)) !== 0) throw new Error("all failed");
+    // another formatter's layout: four spaces, short arrays on one line
+    const other = JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8")), null, 4).replace(/\[\s+("[^"\n]*")\s+\]/g, "[$1]") + "\n";
+    fs.writeFileSync(file, other);
+    for (const cmd of ["check", "pictures", "report", "page"]) {
+      if ((await main([cmd, file], t, quiet().io)) !== 0) throw new Error(cmd + " failed");
+      if (fs.readFileSync(file, "utf8") !== other) throw new Error(cmd + " rewrote a ledger whose tool fields did not change");
+    }
+    fs.rmSync(root, { recursive: true });
+  }, CASES));
+
+test("45 every relative link in the report resolves, from the report's folder, to a file the tool wrote", () =>
+  hegel.testAsync(async (tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const { root, file } = repo(g);
+    if ((await main(["all", file], fakeTools(null, g.ledger, { chart: true }), quiet().io)) !== 0) throw new Error("all failed");
+    const md = fs.readFileSync(path.join(path.dirname(file), "state-machines.md"), "utf8");
+    const links = [...md.matchAll(/\]\(<([^>]+)>\)/g)].map((x) => x[1]);
+    if (!links.some((x) => x.endsWith(".svg"))) throw new Error("no chart link in the report");
+    for (const x of links) {
+      const target = path.resolve(path.dirname(file), ...decodeURIComponent(x).split("/"));
+      if (!target.startsWith(root) || !fs.existsSync(target)) throw new Error("dead link " + x);
+    }
+    fs.rmSync(root, { recursive: true });
+  }, CASES));
