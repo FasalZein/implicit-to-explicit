@@ -185,3 +185,38 @@ test("e2e: a ledger with no date: all exits 0, and the report and the page name 
     ab("close");
   }
 });
+
+// "left as is" must hold (the review's sequence): two machines left as is with paperwork only, one with empty
+// tables and 3 interleavings, one with a question lead from reading, cited in an area only searched. Before the
+// rule, check --done exited 0 and next said nothing was open.
+test("e2e: a ledger of left-as-is machines with empty tables, a question lead and an area searched is not done; next names one of them", () => {
+  const { dir, shop } = setup();
+  const file = path.join(shop, "docs", "new.json");
+  const init = ledger(dir, ["init", file, "--scope", "the shop"], shop);
+  if (init.status !== 0) throw new Error(init.out);
+  const l = JSON.parse(fs.readFileSync(file, "utf8"));
+  l.coverage = [
+    { area: "src/orders", inScope: true, files: 3, read: "in full", by: "agent", machines: ["order"] },
+    { area: "src/gift-cards", inScope: true, files: 1, read: "searched", by: "agent", note: "Searched for status writes only.", machines: ["gift-card"] },
+  ];
+  const base = { why: "Two phases.", carriers: [], writers: [], leads: [], model: null, verify: null };
+  l.machines = [
+    { ...base, id: "order", name: "Order", loss: "A paid order is lost.", treatment: "left as is", scores: { harm: "high", interleavings: 3, noMeaning: 0, modules: 1 }, carriers: [{ what: "the status", at: ["src/orders/order.ts:10-30"] }], states: [], events: [], cells: [], kinds: [] },
+    { ...base, id: "gift-card", name: "Gift card", loss: "A card is spent twice.", treatment: "left as is", scores: { harm: "low", interleavings: 0, noMeaning: 0, modules: 1 },
+      carriers: [{ what: "the balance", at: ["src/gift-cards/card.ts:1"] }],
+      states: [{ id: "active", name: "Active", kind: "start", means: "It can be spent.", stored: "active" }],
+      events: [{ id: "spend", name: "a customer spends it", by: "request", creates: false }],
+      cells: [{ state: "active", event: "spend", results: [{ outcome: "moves", to: "active", does: "takes the amount", at: ["src/gift-cards/card.ts:1"] }] }],
+      kinds: [],
+      leads: [{ id: "L1", kind: "check, then act", text: "Two spends may both read the old balance.", result: "question", mark: "read", question: "Q1", gap: { at: "src/gift-cards/card.ts:1", what: "no lock" } }] },
+  ];
+  l.questions = [{ id: "Q1", leads: ["gift-card/L1"], asks: "May two spends overlap?", recommended: "No.", because: "The balance would be spent twice.", answer: null }];
+  fs.writeFileSync(file, JSON.stringify(l, null, 2) + "\n");
+  const check = ledger(dir, ["check", file], shop);
+  if (check.status !== 0) throw new Error("the ledger is not valid: " + check.out);
+  const done = ledger(dir, ["check", file, "--done"], shop);
+  if (done.status !== 2) throw new Error("check --done: exit " + done.status + "\n" + done.out);
+  const n = ledger(dir, ["next", file], shop);
+  if (n.status !== 0 || n.out.includes("Nothing is open") || !/machines\[[01]\]/.test(n.out) || !/order|gift-card/.test(n.out)) throw new Error("next: " + n.out);
+  fs.rmSync(dir, { recursive: true });
+});

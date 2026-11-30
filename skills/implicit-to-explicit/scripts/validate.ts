@@ -308,6 +308,8 @@ export function validate(input: unknown, ctx: Context): Findings {
     const pending = treatment === "pending";
     // with no known treatment, nothing else about the machine is required: the enum error says enough
     const lax = pending || treatment === null;
+    // a machine left as is is traced like a modelled one: its table, its kinds, its areas read in full
+    const traced = treatment === "modelled" || treatment === "left as is";
     if (has(m, "scores") || !lax) {
       const s = need(m, "scores", p) ? obj(m.scores, p + ".scores", KEYS.scores) : null;
       if (s) {
@@ -585,7 +587,7 @@ export function validate(input: unknown, ctx: Context): Findings {
       if (has(o, "leads") && ls.length === 0 && !has(o, "none")) err(1, q + ".none", "missing: required when leads is []");
       str(o, "none", q, true, false);
     });
-    if (treatment === "modelled") for (const k of KINDS) if (!kindsSeen.has(k)) todo(12, p + ".kinds", "no entry for the kind " + show(k));
+    if (traced) for (const k of KINDS) if (!kindsSeen.has(k)) todo(12, p + ".kinds", "no entry for the kind " + show(k));
 
     // model body
     if (model) {
@@ -784,14 +786,16 @@ export function validate(input: unknown, ctx: Context): Findings {
     for (const c of cites) {
       const a = areaOf(c.file, coverage);
       if (!a) err(8, c.path, "the file " + show(c.file) + " lies in no coverage area");
-      else if (treatment === "modelled" && a.inScope && a.read !== null && a.read !== "in full" && !reported.has(a.area)) {
+      else if (traced && a.inScope && a.read !== null && a.read !== "in full" && !reported.has(a.area)) {
         reported.add(a.area);
         todo(14, c.path, "cites " + show(c.at) + " in the area " + show(a.area) + ", which was read " + show(a.read));
       }
     }
 
     // rule 9
-    if (cellList.length > 0 || treatment === "modelled") {
+    if (treatment === "left as is" && cellList.length === 0 && (states.size === 0 || events.size === 0))
+      todo(9, p + ".cells", "the machine " + show(mid) + " is left as is and has no table: no cells, and no states or no events");
+    if (cellList.length > 0 || traced) {
       for (const [s, so] of states)
         if (so.kind !== "broken only") for (const e of events) if (!pairs.has(s + "\u0000" + e)) todo(9, p + ".cells", "no cell for state " + show(s) + " and event " + show(e));
       cellList.forEach((c, i) => {
@@ -802,6 +806,17 @@ export function validate(input: unknown, ctx: Context): Findings {
       });
     }
     if (pending) todo(10, p + ".treatment", "the machine " + show(mid) + " is pending");
+    // rule 10: "left as is" holds only for two phases, no point where other code runs between a read and a
+    // write, and no lead that is a finding or a question; one item for each reason
+    if (treatment === "left as is") {
+      const reasons: string[] = [];
+      const inter = isObj(m.scores) ? m.scores.interleavings : undefined;
+      if (typeof inter === "number" && inter > 0) reasons.push("its interleavings score is " + inter + ", above 0");
+      if (states.size > 2) reasons.push("it has " + states.size + " states, more than two");
+      const open = leadList.filter((l): l is J => isObj(l) && (l.result === "finding" || l.result === "question"));
+      if (open.length) reasons.push("its " + (open.length === 1 ? "lead " : "leads ") + open.map((l) => show(l.id) + " is a " + l.result).join(", ") + (open.length === 1 ? ", not cleared or fixed" : ", none cleared or fixed"));
+      for (const r of reasons) todo(10, p + ".treatment", "the machine " + show(mid) + " is left as is, but " + r + ": give it the treatment \"modelled\"");
+    }
   });
 
   // an empty ledger is the start of a run, not its end

@@ -134,7 +134,7 @@ test("21 rule 11: type and deadlock never; a rule holding on code needs a broken
     if (open11().length !== n2) throw new Error("no code run: want " + n2 + " got " + show(open11()));
   }));
 
-test("23 rule 14: the longest area decides, for modelled machines only", () =>
+test("23 rule 14: the longest area decides, for modelled machines (and left-as-is ones)", () =>
   hegel.test((tc) => {
     const { g, m } = modelledLedger(tc);
     const parentPart = tc.draw(gs.booleans(), "parent in part");

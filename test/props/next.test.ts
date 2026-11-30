@@ -39,6 +39,8 @@ const INJECT: Record<string, (tc: TestCase, l: J) => boolean> = {
   },
   error: (_tc, l) => ((l.scope = "has_snake_case"), true),
   pending: (_tc, l) => (l.machines.push({ id: "late", name: "Late", loss: "l", treatment: "pending", why: "w" }), true),
+  // a machine left as is, traced in full, whose interleavings score says it is not two plain phases
+  "left as is does not hold": (_tc, l) => (l.coverage.push({ area: "src/lax", inScope: true, files: 1, read: "in full", by: "agent", machines: [] }), l.machines.push({ ...traced(), carriers: [{ what: "w", at: ["src/lax/f.ts:1"] }], id: "lax", name: "Lax", loss: "l", treatment: "left as is", why: "w", scores: { harm: "low", interleavings: 1, noMeaning: 0, modules: 1 } }), true),
   "not analysed": (_tc, l) => {
     const m = l.machines.find((x: J) => x.cells?.length);
     if (!m) return false;
@@ -104,6 +106,11 @@ const INJECT: Record<string, (tc: TestCase, l: J) => boolean> = {
   },
 };
 
+// the table and kinds of a one-state, one-event machine, traced in full
+function traced(): J {
+  return { carriers: [], writers: [], states: [{ id: "a", name: "A", kind: "start", means: "x", stored: "y" }], events: [{ id: "e", name: "E", by: "request", creates: false }], cells: [{ state: "a", event: "e", results: [{ outcome: "cannot happen" }] }], kinds: KINDS.map((k) => ({ kind: k, leads: [], none: "n" })), leads: [{ id: "L1", kind: "a case that nothing handles", text: "t", result: "cleared", mark: "checked" }] };
+}
+
 function drawOpen(tc: TestCase): Gen {
   const g = drawLedger(tc, { minMachines: 1, modelled: true });
   for (const k of Object.keys(INJECT)) if (tc.draw(gs.booleans(), "inject " + k)) INJECT[k](tc, g.ledger);
@@ -131,7 +138,9 @@ function repair(l: J, kind: string, p: string): void {
   const m = l.machines[mi];
   const at = (m?.carriers?.[0]?.at?.[0] as string) ?? "src/m0/f.ts:1";
   const li = Number(/\.leads\[(\d+)\]/.exec(p)?.[1]);
-  if (kind === "pending") Object.assign(m, { treatment: "left as is", scores: { harm: "low", interleavings: 0, noMeaning: 0, modules: 1 }, carriers: [], writers: [], states: [], events: [], cells: [], kinds: [], leads: [] });
+  // a machine left as is is traced in full: its table and its kinds (left-as-is rule)
+  if (kind === "pending") Object.assign(m, { ...traced(), treatment: "left as is", scores: { harm: "low", interleavings: 0, noMeaning: 0, modules: 1 } });
+  else if (kind === "left as is does not hold") Object.assign(m, { treatment: "modelled", model: null });
   else if (kind === "not analysed") {
     const ci = /\.cells\[(\d+)\]\.results\[(\d+)\]/.exec(p);
     if (ci) m.cells[Number(ci[1])].results[Number(ci[2])] = { outcome: "cannot happen", ...(m.cells[Number(ci[1])].results.length > 1 ? { when: "w" + ci[2] } : {}) };
@@ -202,6 +211,12 @@ test("next: doing what it says removes that item and brings back no earlier kind
         delete c.note;
       } else repair(g.ledger, n.kind, n.path as string);
       f = validate(g.ledger, ctxOf(g));
+      // setting the treatment to modelled leaves the model to write: next's "no model" step, and nothing else
+      if (n.kind === "left as is does not hold") {
+        const mp = /^machines\[\d+\]/.exec(n.path as string)?.[0];
+        if (!f.errors.length || f.errors.some((e) => kindOf(e, true) !== "no model" || e.path !== mp + ".model")) throw new Error("repair of " + n.kind + " gave " + show(f.errors));
+        return;
+      }
       if (f.errors.length) throw new Error("repair of " + n.kind + " gave errors " + show(f.errors));
       const after = [...f.open].map((i) => kindOf(i, false) + " " + i.path);
       if (n.kind !== "ready question" && after.includes(n.kind + " " + n.path)) throw new Error(n.kind + " at " + n.path + " still open after its repair");

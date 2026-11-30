@@ -20,8 +20,8 @@ export function drawCommit(tc: TestCase, label = "commit"): string {
   return tc.draw(gs.arrays(gs.sampledFrom([..."0123456789abcdef"]), { minSize: 7, maxSize: 40 }), label).join("");
 }
 
-// fixed: machine 0 holds a fixed lead (it has cells: use it with modelled)
-export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?: boolean; verifySkill?: boolean; fixed?: boolean } = {}): Gen {
+// fixed: machine 0 holds a fixed lead (it has cells: use it with modelled); leftAsIs: machine 0 is left as is
+export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?: boolean; verifySkill?: boolean; fixed?: boolean; leftAsIs?: boolean } = {}): Gen {
   const files = new Set<string>();
   const nMachines = tc.draw(gs.integers({ minValue: opts.minMachines ?? 0, maxValue: 4 }), "machines");
   const machines: J[] = [];
@@ -29,7 +29,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
   const questionLeads: string[] = [];
   for (let mi = 0; mi < nMachines; mi++) {
     const id = "m" + mi + (mi % 2 ? "-x" : "");
-    const treatment = opts.modelled && mi === 0 ? "modelled" : opts.verifySkill && mi === 1 ? "verify skill" : tc.draw(gs.sampledFrom(["modelled", "left as is", "verify skill", "pending"]), "treatment");
+    const treatment = opts.modelled && mi === 0 ? "modelled" : opts.leftAsIs && mi === 0 ? "left as is" : opts.verifySkill && mi === 1 ? "verify skill" : tc.draw(gs.sampledFrom(["modelled", "left as is", "verify skill", "pending"]), "treatment");
     const area = "src/" + id;
     coverage.push({ area, inScope: true, files: 1, read: "in full", by: "agent", machines: [id] });
     // a sibling area that is a string prefix of this one, to test segment-wise containment
@@ -41,11 +41,13 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
     if (treatment !== "modelled") m.why = words(tc, "why");
     machines.push(m);
     if (treatment === "pending") continue;
-    m.scores = { harm: "high", interleavings: 1, noMeaning: 0, modules: 1 };
+    // a machine left as is is honest (rule 10): at most two states, interleavings 0, no lead a finding or a question
+    const honest = treatment === "left as is";
+    m.scores = { harm: "high", interleavings: honest ? 0 : 1, noMeaning: 0, modules: 1 };
     m.carriers = [{ what: words(tc, "what"), at: [at] }];
     m.writers = [{ what: words(tc, "what"), by: "worker", at: [tc.draw(gs.booleans(), "outside") ? "lib/" + id + ".ts:4" : at] }];
     const withCells = treatment !== "verify skill";
-    const nStates = withCells ? tc.draw(gs.integers({ minValue: 1, maxValue: 5 }), "states") : 0;
+    const nStates = withCells ? tc.draw(gs.integers({ minValue: 1, maxValue: honest ? 2 : 5 }), "states") : 0;
     const nEvents = withCells ? tc.draw(gs.integers({ minValue: 1, maxValue: 4 }), "events") : 0;
     m.states = [];
     for (let i = 0; i < nStates; i++) {
@@ -62,7 +64,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       if (noMeaning.length) l1.states = noMeaning;
       m.leads.push(l1);
     }
-    if (withCells && tc.draw(gs.booleans(), "question lead")) {
+    if (withCells && !honest && tc.draw(gs.booleans(), "question lead")) {
       // a question lead of a high-harm machine owes a replay attempt (rule 12); the only outcome that keeps it a
       // question is "could not build"
       m.leads.push({ id: "L10", kind: "a stuck state", text: words(tc, "lead text"), result: "question", mark: "read", question: "Q1",
@@ -70,7 +72,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       questionLeads.push(id + "/L10");
     }
     // findings, replay attempts of each outcome, and an assumption (review: the valid ledger reaches them)
-    if (withCells && tc.draw(gs.booleans(), "finding")) {
+    if (withCells && !honest && tc.draw(gs.booleans(), "finding")) {
       const f: J = { id: "L-found", kind: "events in another order", text: words(tc, "lead text"), result: "finding", mark: "replayed", replay: "tests/found.test.ts",
         steps: [{ does: words(tc, "step"), at }], missing: { does: words(tc, "missing"), at }, harm: words(tc, "harm"),
         attempt: { outcome: "reproduced", test: "tests/found.test.ts", harmShown: tc.draw(gs.booleans(), "harm shown") } };
@@ -89,7 +91,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
       m.leads.push({ id: "L-refused", kind: "a step that nothing checks", text: words(tc, "lead text"), result: "cleared", mark: "checked", clearedBy: [at],
         attempt: { outcome: "refused by the code", test: "tests/refused.test.ts", at, harmShown: false } });
     }
-    if (withCells && tc.draw(gs.booleans(), "assumed")) {
+    if (withCells && !honest && tc.draw(gs.booleans(), "assumed")) {
       m.leads.push({ id: "L-assumed", kind: "check, then act", text: words(tc, "lead text"), result: "question", mark: "checked under an assumption", assumes: words(tc, "assumes"), question: "Q1", gap: { at, what: words(tc, "gap") },
         attempt: { outcome: "could not build", why: words(tc, "why"), harmShown: false } });
       questionLeads.push(id + "/L-assumed");

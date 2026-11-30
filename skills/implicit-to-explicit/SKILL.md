@@ -46,7 +46,7 @@ For each machine that `next` names:
 3. **Events.** Each thing that can happen to the entity, also the event that creates it.
 4. **Cells.** For each state and event, read the handler as it runs in that state: `moves`; `refused` at the check that rejects it; `unspecified` when no check in the handler reads this state, so the unguarded code decides (a lead); `cannot happen` when the event cannot arrive. A cell holds one event; orders of events are leads.
 5. **Kinds.** Run every kind and every parity of [`references/state-bugs.md`](references/state-bugs.md) over the machine. Each hit is a lead; a kind with none says why.
-6. **Treatment.** `left as is`, with its reason, for a machine with two phases, one writer, no point where other code runs between a read and a write, and no lead. `modelled` for every other machine.
+6. **Treatment.** `left as is`, with its reason, only when all of this holds: two phases, one writer, no point where other code runs between a read and the write that follows, and every lead cleared. Its table and its `kinds` are filled as for a modelled machine. `modelled` for every other machine.
 
 ## Model
 
