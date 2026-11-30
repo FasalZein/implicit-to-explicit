@@ -49,7 +49,8 @@ code,.mono{font-family:var(--mono);font-size:12.5px}
 .nav .marks{display:flex;gap:3px;flex:none}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
 .dot.finding{background:var(--red)}.dot.lead{background:var(--amber)}.dot.question{background:var(--accent)}.dot.none{background:var(--line-strong)}
-.main{min-width:0;padding:32px 40px 64px;max-width:1240px}
+.main{min-width:0;padding:32px 40px 64px}
+.main>*{max-width:1240px}.main>#workbench{max-width:none}
 .main>section+section{margin-top:48px}
 .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 .lede{max-width:72ch;margin-top:8px;color:var(--muted)}
@@ -121,7 +122,8 @@ a.mrow:hover{background:var(--sunken)}
 .broken-box .col{flex-direction:row;flex-wrap:wrap;width:auto}
 .broken-box .scard{width:172px;border-style:dotted}
 .maplegend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin-top:8px}
-.panel{padding:16px 20px;display:grid;gap:12px;max-width:860px}
+.panel{padding:16px 20px;display:grid;gap:12px}
+.panel>*{max-width:860px}.panel>.evlist{max-width:none;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));align-items:start}
 .panel h3{font-size:18px}
 .evlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .ev{border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;background:var(--surface)}
@@ -223,8 +225,8 @@ dialog .pele{--pele-bg:var(--surface);--pele-surface:var(--bg)}
 .map-svg .pele-edge.trail .pele-marker,.map-svg .pele-edge.chosen .pele-marker{fill:var(--accent)}
 .map-svg .pele-edge-label.trail text,.map-svg .pele-edge-label.chosen text{font-weight:600}
 .map-svg .pele-edge-label.trail rect,.map-svg .pele-edge-label.chosen rect{stroke:var(--accent);stroke-width:1.5}
-.map-svg.focusing .pele-edge:not(.near),.map-svg.focusing .pele-edge-label:not(.near){opacity:.12}
-.map-svg.focusing .pele-node:not(.near):not(.pele-state-start){opacity:.4}
+.map-svg.focusing .pele-edge:not(.near),.map-svg.focusing .pele-edge-label:not(.near){opacity:.42}
+.map-svg.focusing .pele-node:not(.near):not(.pele-state-start){opacity:.6}
 .map-svg .pele-edge.near path:not(.pele-marker):not(.hit){stroke-width:2.5}
 .map-svg .pele-edge-label.near rect{stroke:var(--line-strong)}
 .map-svg .pele-edge-label:focus-visible rect{stroke:var(--accent);stroke-width:2.5;stroke-dasharray:4 2}
@@ -474,11 +476,11 @@ function questionCard(q) {
 function leadShort(l) { const t = l.text; return t.length > 90 ? t.slice(0, t.lastIndexOf(" ", 88)) + "…" : t; }
 
 /* ---------- machine ---------- */
-const ui = { mode: "explore", sel: null, edge: null, walk: [], run: null, step: 0, zoom: new Map(), scroll: new Map() };
+const ui = { mode: "explore", sel: null, picked: false, edge: null, walk: [], run: null, step: 0, zoom: new Map(), scroll: new Map() };
 let uiMachine = null;
 function machineView(id) {
   const x = MI.get(id); const m = x.m;
-  if (uiMachine !== id) { uiMachine = id; Object.assign(ui, { mode: "explore", sel: null, edge: null, walk: [], run: null, step: 0 }); }
+  if (uiMachine !== id) { uiMachine = id; Object.assign(ui, { mode: "explore", sel: null, picked: false, edge: null, walk: [], run: null, step: 0 }); }
   const start = m.states.find((s) => s.kind === "start");
   if (!ui.sel && start) ui.sel = start.id;
   if (!ui.walk.length && start) ui.walk = [{ state: start.id }];
@@ -520,7 +522,7 @@ function stateCard(x, s) {
     h("span", { class: "sm" }, STATEKIND[s.kind] && s.kind !== "broken only" ? h("span", { class: "chip " + (s.kind === "no meaning" ? "amber" : "") }, STATEKIND[s.kind]) : null,
       u ? h("span", { class: "chip hatch" }, u + " undecided") : null));
 }
-function selectState(x, sid) { ui.mode = "explore"; ui.sel = sid; ui.edge = null; go(x.m.id + "/state/" + sid, true); }
+function selectState(x, sid) { ui.mode = "explore"; ui.sel = sid; ui.picked = true; ui.edge = null; go(x.m.id + "/state/" + sid, true); }
 function inMap(x, sid) { return !!(x.map && x.nodeOf.has(sid)); }
 function workbench(x) {
   const m = x.m;
@@ -551,7 +553,7 @@ function workbench(x) {
   if (svg) {
     enablePan(frameEl);
     requestAnimationFrame(() => {
-      if (!ui.zoom.has(m.id)) { const f = fitZoom(x, frameEl); ui.zoom.set(m.id, f >= 0.85 ? Math.min(f, 1) : 0.85); }
+      if (!ui.zoom.has(m.id)) { const f = fitZoom(x, frameEl); ui.zoom.set(m.id, Math.min(f, 1)); }
       applyZoom(x, frameEl);
       const sc = ui.scroll.get(m.id); if (sc) { frameEl.scrollLeft = sc[0]; frameEl.scrollTop = sc[1]; }
       keepInView(frameEl);
@@ -643,7 +645,8 @@ function decorateMap(x, svg) {
   const chosen = ui.edge && x.map.edges.find((e) => e.id === ui.edge);
   if (chosen && ui.mode !== "play") emphasizeEdge(svg, chosen); else emphasize(x, svg, baseFocus());
 }
-function baseFocus() { return ui.mode === "explore" ? ui.sel : ui.mode === "walk" ? ui.walk[ui.walk.length - 1].state : null; }
+// The map opens with nothing faded: the start state is shown in the panel, but only a state the reader picked dims the rest.
+function baseFocus() { return ui.mode === "explore" ? (ui.picked ? ui.sel : null) : ui.mode === "walk" ? ui.walk[ui.walk.length - 1].state : null; }
 function emphasize(x, svg, sid) {
   svg.querySelectorAll(".near").forEach((n) => n.classList.remove("near"));
   if (!sid || !x.nodeOf.has(sid)) { svg.classList.remove("focusing"); const ch = ui.edge && x.map.edges.find((e) => e.id === ui.edge); if (ch && ui.mode !== "play") emphasizeEdge(svg, ch); return; }
@@ -889,9 +892,9 @@ function render(soft) {
   if (route.view === "machine") {
     const x = MI.get(route.m);
     if (uiMachine !== route.m) { uiMachine = null; }
-    content = (() => { if (uiMachine !== route.m) { uiMachine = route.m; Object.assign(ui, { mode: "explore", sel: null, edge: null, walk: [], run: null, step: 0 }); }
+    content = (() => { if (uiMachine !== route.m) { uiMachine = route.m; Object.assign(ui, { mode: "explore", sel: null, picked: false, edge: null, walk: [], run: null, step: 0 }); }
       if (!soft) {
-        if (route.state && x.st.has(route.state)) { ui.mode = "explore"; ui.sel = route.state; }
+        if (route.state && x.st.has(route.state)) { ui.mode = "explore"; ui.sel = route.state; ui.picked = true; }
         if (route.run && x.runs.some((r) => x.runKey(r) === route.run)) { const r = x.runs.find((r) => x.runKey(r) === route.run); if (r.checked && r.checked.path && r.checked.path.length) { if (ui.mode !== "play" || ui.run !== route.run) { ui.mode = "play"; ui.run = route.run; ui.step = 0; } } }
         if (route.walk) ui.mode = "walk";
       }
