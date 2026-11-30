@@ -346,6 +346,8 @@ test("3 all or nothing: when merge exits 1, FILE and every part are byte-identic
 test("7 untouched part round trip: init --from per pending machine, merge with no edit, FILE byte-identical; each part has 0 errors", () =>
   hegel.testAsync(async (tc) => {
     const c = drawCase(tc);
+    // an area that lists several machines, in an order other than the machines' own
+    c.main.coverage[0].machines = c.main.machines.map((m: J) => m.id).reverse();
     const root = repo({ ...c, parts: [] });
     const before = fs.readFileSync(at(root, FILE), "utf8");
     const pending = c.main.machines.filter((m: J) => m.treatment === "pending").map((m: J) => m.id);
@@ -367,45 +369,47 @@ test("7 untouched part round trip: init --from per pending machine, merge with n
 test("13 init --from refuses each bad case, naming the bad value, writing nothing", () =>
   hegel.testAsync(async (tc) => {
     const c = drawCase(tc);
-    const how = tc.draw(gs.sampledFrom(["exists", "other folder", "file itself", "unknown id", "not pending", "no machine", "scope", "file error"]), "how");
-    const main0 = copy(c.main);
-    if (how === "file error") main0.machines[0].treatment = "not modelled";
-    const root = repo({ ...c, main: main0, parts: how === "exists" ? c.parts.slice(0, 1) : [] });
-    fs.mkdirSync(at(root, "other"));
-    const pending = main0.machines.find((m: J) => m.treatment === "pending");
-    const done = main0.machines.find((m: J) => m.treatment !== "pending" && m.treatment !== "not modelled");
-    let part = at(root, "docs/state-machines.part.json");
-    let ids = [pending?.id ?? main0.machines[0].id];
-    let extra: string[] = [];
-    let named = "";
-    if (how === "exists" || how === "other folder" || how === "file itself") {
-      part = at(root, how === "exists" ? c.parts[0].name : how === "other folder" ? "other/part.json" : FILE);
-      named = part;
+    // every case of the contract's list, on the same drawn ledgers
+    for (const how of ["exists", "other folder", "file itself", "unknown id", "not pending", "no machine", "scope", "file error"]) {
+      // "not pending" needs a machine that is not pending: L is the complete ledger
+      const main0 = copy(how === "not pending" ? c.L : c.main);
+      if (how === "file error") main0.machines[0].treatment = "not modelled";
+      const done = main0.machines.find((m: J) => m.treatment !== "pending");
+      if (how === "not pending" && done === undefined) continue;
+      const root = repo({ ...c, main: main0, parts: how === "exists" ? c.parts.slice(0, 1) : [] });
+      fs.mkdirSync(at(root, "other"));
+      let part = at(root, "docs/state-machines.part.json");
+      let ids = [main0.machines[0].id];
+      let extra: string[] = [];
+      let named = "";
+      if (how === "exists" || how === "other folder" || how === "file itself") {
+        part = at(root, how === "exists" ? c.parts[0].name : how === "other folder" ? "other/part.json" : FILE);
+        named = part;
+      }
+      if (how === "unknown id") {
+        ids = ["no-such"];
+        named = '"no-such"';
+      }
+      if (how === "not pending") {
+        ids = [done.id];
+        named = show(done.id);
+      }
+      if (how === "no machine") {
+        ids = [];
+        named = "--machine";
+      }
+      if (how === "scope") {
+        extra = [tc.draw(gs.sampledFrom(["--scope", "--project", "--date"]), "flag"), "x"];
+        named = extra[0];
+      }
+      if (how === "file error") named = "not modelled";
+      const before = snapshot(root);
+      const q = quiet();
+      const code = await main(["init", part, "--from", at(root, FILE), ...ids.flatMap((id) => ["--machine", id]), ...extra], tools, q.io);
+      const msg = q.o.join("");
+      if (code !== 1) throw new Error(how + ": exit " + code);
+      if (!msg.includes("init") || !msg.includes(named)) throw new Error(how + ": message does not name " + named + ": " + msg);
+      if (!same(before, snapshot(root))) throw new Error(how + ": wrote a file");
+      fs.rmSync(root, { recursive: true });
     }
-    if (how === "unknown id") {
-      ids = ["no-such"];
-      named = '"no-such"';
-    }
-    if (how === "not pending") {
-      tc.assume(done !== undefined);
-      ids = [done.id];
-      named = show(done.id);
-    }
-    if (how === "no machine") {
-      ids = [];
-      named = "--machine";
-    }
-    if (how === "scope") {
-      extra = ["--scope", "everything"];
-      named = "--scope";
-    }
-    if (how === "file error") named = "not modelled";
-    const before = snapshot(root);
-    const q = quiet();
-    const code = await main(["init", part, "--from", at(root, FILE), ...ids.flatMap((id) => ["--machine", id]), ...extra], tools, q.io);
-    const msg = q.o.join("");
-    if (code !== 1) throw new Error(how + ": exit " + code);
-    if (!msg.includes("init") || !msg.includes(named)) throw new Error(how + ": message does not name " + named + ": " + msg);
-    if (!same(before, snapshot(root))) throw new Error(how + ": wrote a file");
-    fs.rmSync(root, { recursive: true });
   }, CASES));
