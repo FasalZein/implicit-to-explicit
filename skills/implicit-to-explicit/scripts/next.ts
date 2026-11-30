@@ -56,7 +56,7 @@ export function next(l: J, f: Findings, file: string): Next {
     const ci = /\.cells\[(\d+)\]/.exec(i.path);
     const cell = ci && m ? m.cells[Number(ci[1])] : null;
     const message = cell ? "state " + JSON.stringify(cell.state) + " and event " + JSON.stringify(cell.event) + " of " + JSON.stringify(m.id) : i.message.slice(i.path.length + 2);
-    return { path: i.path, message, machine: m?.id ?? "?", lead: li && m ? m.leads[Number(li[1])]?.id : "?" };
+    return { path: i.path, message: /[.!?:]$/.test(message) ? message : message + ".", machine: m?.id ?? "?", lead: li && m ? m.leads[Number(li[1])]?.id : "?" };
   };
   // errors first, the first one; a missing model is the scaffold step
   if (f.errors.length) {
