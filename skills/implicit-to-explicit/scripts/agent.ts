@@ -11,9 +11,31 @@ function runFor(m: J, rule: string): J | null {
 }
 
 type Step = { step: string; before: J; after: J; events: string[]; lines: string[]; assumed: string | null };
-type Plan = { m: J; lead: J; run: J; rule: J; steps: Step[]; stateName: (id: string | null, label: string) => string };
+// run is null when no checked run shows the lead's rule breaking (or the lead names no rule): then start and
+// steps come from the lead's own cells and states, each step marked as not checked by the model.
+type Plan = { m: J; lead: J; run: J | null; why: string | null; rule: J | null; start: Place | null; steps: Step[]; stateName: (id: string | null, label: string) => string };
 
-// The lead, its run and the steps of its checked bug path. Throws with the bad value when it cannot.
+const UNCHECKED = "the model has not checked this step";
+
+// The steps of a lead that no checked run shows: one step for each of its cells, from the table.
+type Place = { state: string | null; label: string };
+function leadSteps(m: J, lead: J): { start: Place | null; steps: Step[] } {
+  const at = (id: string) => ({ state: id, label: m.states.find((s: J) => s.id === id).name as string });
+  const steps: Step[] = (lead.cells ?? []).map((lc: J) => {
+    const cell = (m.cells ?? []).find((c: J) => c.state === lc.state && c.event === lc.event);
+    const results: J[] = cell?.results ?? [];
+    const tos = [...new Set(results.filter((r) => (r.outcome === "moves" || r.outcome === "unspecified") && r.to).map((r) => r.to as string))];
+    const event = m.events.find((e: J) => e.id === lc.event).name as string;
+    const before = at(lc.state);
+    const after = tos.length === 1 ? at(tos[0]) : tos.length ? { state: null, label: "one of " + tos.map((t) => at(t).label).join(", ") } : before;
+    return { step: event + " in " + before.label, before, after, events: [event], lines: results.flatMap((r) => r.at ?? []), assumed: UNCHECKED };
+  });
+  const start: Place | null = steps.length ? (steps[0].before as Place) : lead.states?.length ? at(lead.states[0]) : null;
+  return { start, steps };
+}
+
+// The lead, its run and the steps of its checked bug path; without such a run, the lead's own cells.
+// Throws with the bad value when the reference names no lead.
 function plan(l: J, ref: string): Plan {
   const parts = ref.split("/");
   if (parts.length !== 2) throw new Error("outline: write machine-id/lead-id, got " + show(ref));
@@ -21,14 +43,17 @@ function plan(l: J, ref: string): Plan {
   if (!m) throw new Error("outline: no machine " + show(parts[0]));
   const lead = (m.leads ?? []).find((x: J) => x.id === parts[1]);
   if (!lead) throw new Error("outline: no lead " + show(parts[1]) + " in machine " + show(m.id));
-  if (!lead.rule) throw new Error("outline: the lead " + show(ref) + " names no model rule");
-  const run = runFor(m, lead.rule);
-  if (!run) throw new Error("outline: no checked run of " + show(m.id) + " shows the rule " + show(lead.rule) + " breaking; run ledger runs first");
   const stateName = (id: string | null, label: string) => {
     if (id === null) return "no single state (" + label + ")";
     const name = m.states.find((s: J) => s.id === id).name;
     return name === label ? name : name + " (" + label + ")";
   };
+  const rule = lead.rule ? (m.model?.rules ?? []).find((r: J) => r.id === lead.rule) ?? null : null;
+  const run = lead.rule ? runFor(m, lead.rule) : null;
+  if (!run) {
+    const why = !lead.rule ? "the lead names no model rule" : "no checked run of " + show(m.id) + " shows the rule " + show(lead.rule) + " breaking";
+    return { m, lead, run: null, why, rule, stateName, ...leadSteps(m, lead) };
+  }
   const path: J[] = run.checked.path;
   const steps: Step[] = [];
   for (let i = 1; i < path.length; i++) {
@@ -42,17 +67,17 @@ function plan(l: J, ref: string): Plan {
     const assumed = cells.length === 0 ? "the table has no cell that takes this step" : unspecified ? "the code leaves this step unspecified" : null;
     steps.push({ step: after.step, before, after, events, lines, assumed });
   }
-  return { m, lead, run, rule: m.model.rules.find((r: J) => r.id === lead.rule), steps, stateName };
+  return { m, lead, run, why: null, rule, start: path[0] as Place, steps, stateName };
 }
 
 // The test outline of a lead, as text for an agent.
 export function outline(l: J, ref: string): string {
-  const { m, lead, run, rule, steps, stateName } = plan(l, ref);
+  const { m, lead, run, why, rule, start, steps, stateName } = plan(l, ref);
   const o: string[] = [];
   o.push("Test outline for " + m.id + "/" + lead.id + ": " + lead.text);
-  o.push("From the bug path of the run " + run.config + ". Write it as a test of the project's own kind.", "");
-  const first = run.checked.path[0];
-  o.push("Start: " + stateName(first.state, first.label) + ".");
+  if (run) o.push("From the bug path of the run " + run.config + ". Write it as a test of the project's own kind.", "");
+  else o.push("From the lead's own cells and states: " + why + ", so the model has checked none of these steps. Write it as a test of the project's own kind that shows what the code does today.", "");
+  o.push("Start: " + (start ? stateName(start.state, start.label) : "the lead names no state; find it in the code first") + ".");
   steps.forEach((s, k) => {
     let line = k + 1 + ". " + s.step + " (event: " + (s.events.length ? s.events.join(" or ") : "no cell of the table takes this step") + "): from " + stateName(s.before.state, s.before.label) + " to " + stateName(s.after.state, s.after.label) + ".";
     line += s.lines.length ? " Code: " + s.lines.join(", ") + "." : "";
@@ -60,7 +85,7 @@ export function outline(l: J, ref: string): string {
     o.push(line);
   });
   if (lead.assumes) o.push("", "ASSUMED by the lead: " + lead.assumes + " Prove this in the real code first.");
-  o.push("", "The rule that must break: " + rule.id + ": " + rule.says);
+  o.push("", rule ? "The rule that must break: " + rule.id + ": " + rule.says : "The rule that must break: none in the model; the lead says: " + lead.text);
   o.push("The loss to assert on: " + m.loss + (lead.harm ? " (" + lead.harm + ")" : ""));
   return o.join("\n") + "\n";
 }
@@ -73,11 +98,12 @@ const lit = (s: string) => JSON.stringify(s).replace(/\u2028/g, "\\u2028").repla
 // The test of a lead as TypeScript on fast-check's commands and scheduler. Text only: the tool does not
 // depend on fast-check. The model side comes from the table; the real side is a marked place.
 export function outlineFastCheck(l: J, ref: string): string {
-  const { m, lead, run, rule, steps, stateName } = plan(l, ref);
-  const first = run.checked.path[0];
+  const { m, lead, run, why, rule, start, steps, stateName } = plan(l, ref);
+  const first = start ?? { state: null, label: "the lead names no state" };
   const o: string[] = [];
   o.push("// Test for " + cm(m.id + "/" + lead.id) + ": " + cm(lead.text));
-  o.push("// From the bug path of the run " + cm(run.config) + " (rule " + cm(rule.id) + ": " + cm(rule.says) + ").");
+  if (run && rule) o.push("// From the bug path of the run " + cm(run.config) + " (rule " + cm(rule.id) + ": " + cm(rule.says) + ").");
+  else o.push("// From the lead's own cells and states: " + cm(why ?? "") + "; the model has checked none of these steps.");
   o.push("// Ask the owner before adding fast-check to the project. The scheduler orders only the waits this test");
   o.push("// wraps with it (s.schedule, s.scheduleFunction), not another process.");
   const assumed = steps.map((s, k) => [s, k] as const).filter(([s]) => s.assumed);

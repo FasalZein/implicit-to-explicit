@@ -7,7 +7,8 @@ import type { TestCase } from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import { validate } from "../../skills/implicit-to-explicit/scripts/validate.ts";
 import { KINDS } from "../../skills/implicit-to-explicit/scripts/kinds.ts";
-import { ready } from "../../skills/implicit-to-explicit/scripts/agent.ts";
+import { ready, outline, outlineFastCheck } from "../../skills/implicit-to-explicit/scripts/agent.ts";
+import { stripTypeScriptTypes } from "node:module";
 import { next, NEXT, kindOf } from "../../skills/implicit-to-explicit/scripts/next.ts";
 import { drawLedger, ctxOf, type Gen } from "./gen.ts";
 
@@ -305,4 +306,49 @@ test("next: its sentences read whole, an error under checked sends the agent to 
     const empty = { schema: g.ledger.schema, project: "p", scope: "s", commit: "abc1234", coverage: [], machines: [], questions: [] };
     const e = next(empty, validate(empty, ctxOf(g)), "L.json");
     if (e.kind !== "empty") throw new Error("empty ledger: " + e.kind);
+  }));
+
+// property 6: the "no attempt" instruction is doable for a question lead from reading: the outline it names
+// runs on a lead with no rule, or with a rule no checked run breaks, and works from the lead's own cells.
+test("next: for a question lead with no rule (or one no run breaks), the outline that 'no attempt' names runs, from the lead's cells", () =>
+  hegel.test((tc) => {
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    const m = g.ledger.machines[0];
+    m.scores.harm = "high";
+    const lead: J = { id: "LQ", kind: "a stuck state", text: "t", result: "question", mark: tc.draw(gs.sampledFrom(["read", "read (helper)"]), "mark"), question: "Q7" };
+    // TypeOK holds in every run of the drawn model: no checked run breaks it
+    if (tc.draw(gs.booleans(), "rule no run breaks")) lead.rule = "TypeOK";
+    const nCells = tc.draw(gs.integers({ minValue: 0, maxValue: 3 }), "lead cells");
+    lead.cells = Array.from({ length: nCells }, (_, k) => ({ state: m.states[tc.draw(gs.integers({ minValue: 0, maxValue: m.states.length - 1 }), "cell state " + k)].id, event: m.events[tc.draw(gs.integers({ minValue: 0, maxValue: m.events.length - 1 }), "cell event " + k)].id }));
+    if (!nCells) delete lead.cells;
+    if (tc.draw(gs.booleans(), "lead states")) lead.states = [m.states[m.states.length - 1].id];
+    m.leads.push(lead);
+    g.ledger.questions.push({ id: "Q7", leads: [m.id + "/LQ"], asks: "a", recommended: "r", because: "b", answer: null });
+    const f = validate(g.ledger, ctxOf(g));
+    if (f.errors.length) throw new Error("errors " + show(f.errors));
+    const item = f.open.find((i) => i.path === "machines[0].leads[" + (m.leads.length - 1) + "].attempt");
+    if (!item) throw new Error("no rule 12 item for the question lead: " + show(f.open));
+    // next on that item alone: its instruction
+    const n = next(g.ledger, { errors: [], open: [item] }, "L.json");
+    if (n.kind !== "no attempt") throw new Error(n.kind);
+    const cmd = /run ledger outline L\.json (\S+) --fast-check/.exec(n.do);
+    if (!cmd || cmd[1] !== m.id + "/LQ") throw new Error("names no outline of the lead: " + n.do);
+    const text = outline(g.ledger, cmd[1]);
+    const ts = outlineFastCheck(g.ledger, cmd[1]);
+    stripTypeScriptTypes(ts); // throws on a syntax error
+    // each of the lead's cells is a step, marked as not checked by the model
+    // names may hold line breaks: a step is the text from "\nK. " to the next step or the rule line
+    const cells: J[] = lead.cells ?? [];
+    let from = 0;
+    for (const [k, c] of cells.entries()) {
+      const ev = m.events.find((e: J) => e.id === c.event).name;
+      const start = text.indexOf("\n" + (k + 1) + ". " + ev + " in ", from);
+      if (start < 0) throw new Error("step " + (k + 1) + " missing or out of order:\n" + text);
+      const end = k + 1 < cells.length ? text.indexOf("\n" + (k + 2) + ". ", start + 1) : text.indexOf("\n\nThe rule that must break: ", start);
+      if (!text.slice(start, end).includes("the model has not checked this step")) throw new Error("step " + (k + 1) + " not marked:\n" + text);
+      if (!ts.includes("class Step" + (k + 1) + " ")) throw new Error("fast-check step " + (k + 1) + ":\n" + ts);
+      from = start + 1;
+    }
+    if (ts.includes("class Step" + (cells.length + 1) + " ")) throw new Error("one step too many:\n" + ts);
+    if (!text.includes("The loss to assert on: " + m.loss)) throw new Error("loss:\n" + text);
   }));
