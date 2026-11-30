@@ -33,7 +33,7 @@ Layout: shell 272px side list + content; top bar 48px (side-list toggle, crumbs,
 
 Components:
 - Side list: Overview, Questions (with a count pill of open questions), "Machines" with a count, each machine as rank, name (wraps), marks as dots with an aria-label.
-- Marks: icon + words; bug (red) "reproduced finding", flask (amber) "breaks only in the model", question (accent) "open question", dashed circle (amber) "cases nobody decided", check (faint) "Nothing found", hourglass (faint) "Not traced yet". Icons: Phosphor regular, 16px, one set (MIT, embedded paths).
+- Marks: icon + words; bug (red) "reproduced finding", flask (amber) "breaks only in the model", question (accent) "open question", check (green) "finding fixed" (a lead with the label "Fixed": not counted as a finding, listed after findings and questions and before cleared leads, its details give the commit that fixed it), dashed circle (amber) "cases nobody decided", check (faint) "Nothing found", hourglass (faint) "Not traced yet". Icons: Phosphor regular, 16px, one set (MIT, embedded paths).
 - Harm: a three-bar meter + "High", "Medium" or "Low" (+ " harm" on the machine page), with the scale in a title.
 - Machine table: rank, name + loss, harm + how it was checked, marks; a header row above 1100px.
 - Map card: modes as a segmented control, zoom as icon buttons (minus, value, plus, fit), the map on the sunken surface, a foot with the legend and the states reached only with a guard removed (as dashed chips).
