@@ -199,7 +199,7 @@ export function renderReport(l: J, ledgerDir: string): string {
   const list = (xs: string[] | undefined) => (xs ?? []).map((x) => "`" + x.replace(/`/g, "") + "`").join(", ");
   o.push("# State machines: " + e(l.project), "");
   o.push(e(l.scope), "");
-  o.push("Commit " + e(l.commit) + ", updated " + e(l.updated) + ".", "");
+  o.push("Commit " + e(l.commit) + (l.updated !== undefined ? ", updated " + e(l.updated) : "") + ".", "");
   o.push("## Coverage", "");
   const cov = [...l.coverage.filter((c: J) => c.read !== "in full"), ...l.coverage.filter((c: J) => c.read === "in full")];
   for (const c of cov) {

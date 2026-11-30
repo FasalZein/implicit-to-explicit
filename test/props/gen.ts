@@ -162,7 +162,7 @@ export function drawLedger(tc: TestCase, opts: { minMachines?: number; modelled?
     ? [{ id: "Q1", leads: questionLeads, asks: words(tc, "asks"), ...(tc.draw(gs.booleans(), "options") ? { options: [{ id: "yes", text: words(tc, "option") }, { id: "no-way", text: words(tc, "option") }], recommended: tc.draw(gs.sampledFrom(["yes", "no-way"]), "rec") } : { recommended: words(tc, "rec") }), because: words(tc, "because"), at: [coverage[0].area + "/f.ts:3"], answer: null }]
     : [];
   return {
-    ledger: { schema: "implicit-to-explicit/ledger@1", project: "shop", scope: words(tc, "scope"), commit: "abc1234", updated: "2026-11-30", coverage, machines, questions },
+    ledger: { schema: "implicit-to-explicit/ledger@1", project: "shop", scope: words(tc, "scope"), commit: "abc1234", ...(tc.draw(gs.booleans(), "dated") ? { updated: "2026-11-30" } : {}), coverage, machines, questions },
     files,
   };
 }

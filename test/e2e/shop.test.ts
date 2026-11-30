@@ -162,3 +162,26 @@ test("e2e 5: a ledger with no .git above it exits 1 naming the folder", () => {
   if (r.status !== 1 || !r.out.includes("no .git above")) throw new Error(r.out);
   fs.rmSync(dir, { recursive: true });
 });
+
+// init without --date writes no "updated" (the field is optional): the run's last step must still work, and nothing may print "undefined".
+test("e2e: a ledger with no date: all exits 0, and the report and the page name no date and print no 'undefined'", () => {
+  const { dir, shop, ledger: file } = setup();
+  const l = JSON.parse(fs.readFileSync(file, "utf8"));
+  delete l.updated;
+  fs.writeFileSync(file, JSON.stringify(l, null, 2) + "\n");
+  const r = ledger(dir, ["all", file], shop);
+  if (r.status !== 0) throw new Error("all on a ledger with no date: exit " + r.status + "\n" + r.out.slice(-600));
+  const md = fs.readFileSync(path.join(shop, "docs/state-machines.md"), "utf8");
+  if (/undefined|updated/i.test(md.split("\n").slice(0, 6).join("\n"))) throw new Error("report head: " + md.split("\n").slice(0, 6).join(" / "));
+  const session = "ledger-nodate-" + process.pid;
+  const ab = (...a: string[]) => spawnSync("agent-browser", ["--session", session, ...a], { encoding: "utf8", timeout: 60_000 });
+  try {
+    const open = ab("open", "file://" + path.join(shop, "docs/state-machines/index.html"));
+    if (open.status !== 0) throw new Error(open.stdout + open.stderr);
+    ab("wait", "--fn", "document.body.innerText.length > 200");
+    const seen = JSON.parse(JSON.parse(ab("eval", "JSON.stringify({ undef: /undefined/.test(document.body.innerText), date: /Updated/.test(document.body.innerText), project: document.body.innerText.includes('made-up-shop') })").stdout.trim()));
+    if (seen.undef || seen.date || !seen.project) throw new Error("page with no date: " + JSON.stringify(seen));
+  } finally {
+    ab("close");
+  }
+});
