@@ -24,16 +24,14 @@ function withFixed(tc: TC) {
 
 test("fixed 1: a valid ledger with a fixed lead has no error, and the fixed lead adds no open item", () =>
   hegel.test((tc) => {
-    const { g, m, i } = withFixed(tc);
+    const { g } = withFixed(tc);
     const f = validate(g.ledger, ctxOf(g));
     if (f.errors.length) throw new Error("false errors: " + show(f.errors));
-    const before = keys(f.open);
-    m.leads.splice(i, 1);
-    const without = validate(g.ledger, ctxOf(g));
-    if (without.errors.length) throw new Error("removing the fixed lead gave errors: " + show(without.errors));
-    // the fixed lead was the last lead added before refused/assumed ones; paths of later leads shift, so compare messages without lead paths
-    const strip = (xs: string[]) => xs.filter((x) => !/\.leads\[/.test(x));
-    if (show(strip(before)) !== show(strip(keys(without.open))) || before.some((x) => x.includes("leads[" + i + "]"))) throw new Error("the fixed lead added open work: " + show(before) + " vs " + show(keys(without.open)));
+    // every fixed lead of the ledger (others are drawn at random), with harmShown true or false
+    const fixedAt: string[] = [];
+    g.ledger.machines.forEach((m: J, k: number) => (m.leads ?? []).forEach((l: J, j: number) => l.result === "fixed" && fixedAt.push("machines[" + k + "].leads[" + j + "]")));
+    const bad = f.open.filter((o) => fixedAt.some((p) => o.path === p || o.path.startsWith(p + ".")));
+    if (bad.length) throw new Error("a fixed lead adds open work: " + show(bad));
   }));
 
 test("fixed 2: fixedIn is present exactly on a fixed lead, as a commit hash of 7 to 40 lowercase hex digits", () =>
