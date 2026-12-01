@@ -240,3 +240,31 @@ test("pictures removes the picture field and files of a machine that no longer h
     if ("picture" in after || files.some((f) => fs.existsSync(f))) throw new Error("stale picture kept");
     fs.rmSync(root, { recursive: true });
   }, { testCases: 10 }));
+
+test("page draws each machine with cells that has no picture first, as pictures does: the page has its wide and tall drawing", () =>
+  hegel.testAsync(async (tc) => {
+    // a long run never ran pictures (only all does); page once skipped such a machine and exited 0 with "maps": {}
+    const g = drawLedger(tc, { minMachines: 1, modelled: true });
+    // no tool output yet: no picture, and no checked run whose chart file page would need
+    for (const m of g.ledger.machines) {
+      delete m.picture;
+      for (const r of m.model?.runs ?? []) delete r.checked;
+    }
+    const { root, file } = repo(g);
+    const q = quiet();
+    const code = await main(["page", file], fakeTools(null, g.ledger), q.io);
+    if (code !== 0) throw new Error("page exit " + code + ": " + q.o.join(""));
+    const html = fs.readFileSync(path.join(root, "docs", "state-machines", "index.html"), "utf8");
+    const data = JSON.parse(html.split('<script id="ledger-data" type="application/json">')[1].split("</script>")[0]);
+    const after = JSON.parse(fs.readFileSync(file, "utf8"));
+    const drawn = g.ledger.machines.filter((m: J) => m.cells?.length > 0);
+    tc.assume(drawn.length > 0);
+    for (const m of drawn) {
+      const map = data.maps[m.id];
+      if (!map || !String(map.wide?.svg).includes("<svg") || !String(map.tall?.svg).includes("<svg")) throw new Error("no wide and tall drawing of " + m.id + " in the page");
+      if (after.machines.find((x: J) => x.id === m.id).picture !== "docs/state-machines/" + m.id + "/" + m.id + ".svg") throw new Error("picture of " + m.id + " not set");
+    }
+    for (const m of g.ledger.machines) if (!(m.cells?.length > 0) && data.maps[m.id] !== undefined) throw new Error("a machine without cells got a drawing: " + m.id);
+    fs.rmSync(root, { recursive: true });
+  }, CASES));
+

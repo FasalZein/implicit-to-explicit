@@ -11,7 +11,7 @@ export const NEXT: { kind: string; does: string }[] = [
   { kind: "run failed", does: "The run at {path} did not give a result: {message} Fix what made it fail (the model, its bounds, its view or the chartStates), then run ledger runs {file} --machine {machine} again. Do not edit checked: only runs writes it." },
   { kind: "empty", does: "Start the sweep: read the code the scope names, add a coverage entry for each area (ledger areas {file} prints the file counts) and a machine for each state machine you find." },
   { kind: "no model", does: "Run ledger scaffold {file} {machine}, then add outside the markers what the table cannot hold." },
-  { kind: "pending", does: "Trace machine {machine}: read its code, fill its states, events and cells, and set its treatment." },
+  { kind: "pending", does: "Trace machine {machine}: read its code, fill its states, events and cells, and set its treatment. Then run ledger page {file}: it draws the machine." },
   { kind: "left as is does not hold", does: "Machine {machine} is left as is, but {message} Set its treatment to modelled, then run ledger next {file} again." },
   { kind: "not analysed", does: "Read the code for {message} and write the cell's result: moves, refused, unspecified or cannot happen." },
   { kind: "kind not considered", does: "Look for this kind of state bug in machine {machine} ({message}) and add its kinds entry: the leads, or why none can occur." },

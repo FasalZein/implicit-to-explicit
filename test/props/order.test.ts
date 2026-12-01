@@ -51,7 +51,7 @@ test("52 report and page are byte-identical across folders, time zones and local
     fs.cpSync(fixture, root, { recursive: true });
     execFileSync("git", ["init", "-q"], { cwd: root });
     commitFixture(root);
-    // the page needs no picture or chart when the ledger names none
+    // the ledger names no picture or chart: page draws the machine that has cells (Pele is deterministic)
     for (const cmd of ["report", "page"]) {
       const r = spawnSync(LEDGER, [cmd, path.join(root, "docs", "state-machines.json")], { env: { ...process.env, ...env }, encoding: "utf8" });
       if (r.status !== 0) throw new Error(cmd + ": " + r.stderr + r.stdout);

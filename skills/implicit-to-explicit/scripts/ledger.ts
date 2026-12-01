@@ -194,38 +194,43 @@ function guard(l: Loaded, io: Io, what: string, skip: (path: string) => boolean 
 
 const abs = (l: Loaded, p: string) => path.join(l.root, ...p.split("/"));
 
+// Draws one machine (pictures, and page for a machine with cells and no picture yet). False when Pele
+// fails or loses a state or an arrow; the error names the command and the machine.
+async function drawMachine(l: Loaded, m: J, tools: Tools, io: Io, op: string): Promise<boolean> {
+  const base = generatedBase(l.ledgerDir);
+  const dir = abs(l, base + "/" + m.id);
+  for (const f of [".mmd", ".svg", ".tall.svg", ".map.json"]) fs.rmSync(path.join(dir, m.id + f), { force: true });
+  if (!m.cells || m.cells.length === 0) {
+    // a machine with no cells has no picture: its old files and field go
+    delete m.picture;
+    return true;
+  }
+  // two drawings: wide (left to right, the report's) and tall (top to bottom); the page picks
+  const d = machineMermaid(m, "LR");
+  const t = machineMermaid(m, "TB");
+  let wide, tall;
+  try {
+    const rw = await tools.renderMermaid(d.text);
+    wide = machineMap(m.id, d, rw.graph, rw.svg);
+    const rt = await tools.renderMermaid(t.text);
+    tall = machineMap(m.id, t, rt.graph, rt.svg);
+  } catch (e) {
+    io.err(op + ": machine " + JSON.stringify(m.id) + ": " + (e as Error).message + "\n" + d.text);
+    return false;
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, m.id + ".mmd"), d.text);
+  fs.writeFileSync(path.join(dir, m.id + ".svg"), wide.svg);
+  fs.writeFileSync(path.join(dir, m.id + ".tall.svg"), tall.svg);
+  const both = { wide: { nodes: wide.nodes, edges: wide.edges }, tall: { nodes: tall.nodes, edges: tall.edges } };
+  fs.writeFileSync(path.join(dir, m.id + ".map.json"), JSON.stringify(both, null, 2) + "\n");
+  m.picture = base + "/" + m.id + "/" + m.id + ".svg";
+  return true;
+}
+
 async function pictures(l: Loaded, tools: Tools, io: Io): Promise<number> {
   if (!guard(l, io, "pictures")) return 1;
-  const base = generatedBase(l.ledgerDir);
-  for (const m of l.ledger.machines) {
-    const dir = abs(l, base + "/" + m.id);
-    for (const f of [".mmd", ".svg", ".tall.svg", ".map.json"]) fs.rmSync(path.join(dir, m.id + f), { force: true });
-    if (!m.cells || m.cells.length === 0) {
-      // a machine with no cells has no picture: its old files and field go
-      delete m.picture;
-      continue;
-    }
-    // two drawings: wide (left to right, the report's) and tall (top to bottom); the page picks
-    const d = machineMermaid(m, "LR");
-    const t = machineMermaid(m, "TB");
-    let wide, tall;
-    try {
-      const rw = await tools.renderMermaid(d.text);
-      wide = machineMap(m.id, d, rw.graph, rw.svg);
-      const rt = await tools.renderMermaid(t.text);
-      tall = machineMap(m.id, t, rt.graph, rt.svg);
-    } catch (e) {
-      io.err("pictures: machine " + JSON.stringify(m.id) + ": " + (e as Error).message + "\n" + d.text);
-      return 1;
-    }
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, m.id + ".mmd"), d.text);
-    fs.writeFileSync(path.join(dir, m.id + ".svg"), wide.svg);
-    fs.writeFileSync(path.join(dir, m.id + ".tall.svg"), tall.svg);
-    const both = { wide: { nodes: wide.nodes, edges: wide.edges }, tall: { nodes: tall.nodes, edges: tall.edges } };
-    fs.writeFileSync(path.join(dir, m.id + ".map.json"), JSON.stringify(both, null, 2) + "\n");
-    m.picture = base + "/" + m.id + "/" + m.id + ".svg";
-  }
+  for (const m of l.ledger.machines) if (!(await drawMachine(l, m, tools, io, "pictures"))) return 1;
   save(l);
   return 0;
 }
@@ -365,8 +370,17 @@ function report(l: Loaded, io: Io): number {
   return 0;
 }
 
-function page(l: Loaded, io: Io): number {
+async function page(l: Loaded, tools: Tools, io: Io): Promise<number> {
   if (!guard(l, io, "page")) return 1;
+  // a machine with cells and no picture yet (pictures runs only in all) is drawn first, so the page is complete
+  let drew = false;
+  for (const m of l.ledger.machines)
+    if (m.cells?.length > 0 && m.picture === undefined) {
+      if (!(await drawMachine(l, m, tools, io, "page"))) return 1;
+      io.out("page: drew machine " + JSON.stringify(m.id) + ", which had cells and no picture\n");
+      drew = true;
+    }
+  if (drew) save(l);
   const maps: J = {};
   const charts: J = {};
   const read = (p: string): string | null => {
@@ -715,7 +729,7 @@ export async function main(argv: string[], tools: Tools, io: Io): Promise<number
   if (cmd === "pictures") return pictures(l, tools, io);
   if (cmd === "runs") return runs(l, tools, io, only ?? null);
   if (cmd === "report") return report(l, io);
-  if (cmd === "page") return page(l, io);
+  if (cmd === "page") return page(l, tools, io);
   if (cmd === "changed") return changed(l, io, flags.has("--lines"));
   if (cmd === "try") {
     const n = (flag: string, d: number) => {
