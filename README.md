@@ -37,4 +37,4 @@ From the `stately` skill of [statelyai/skills](https://github.com/statelyai/skil
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The page embeds two fonts (SIL Open Font License 1.1) and Phosphor icons (MIT): their notices are in [`skills/implicit-to-explicit/assets/THIRD-PARTY-NOTICES.md`](skills/implicit-to-explicit/assets/THIRD-PARTY-NOTICES.md).
